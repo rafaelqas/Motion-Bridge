@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "motionbridge"
-version = "0.2.0"
+version = "0.3.0"
 name = "MotionBridge"
 tagline = "Semantic animation controls for AI agents and artists"
 maintainer = "MotionBridge Contributors"
@@ -17,6 +17,7 @@ copyright = ["2026 MotionBridge Contributors"]
 
 [permissions]
 files = "Read/write rig profiles, JSON commands and reports"
+network = "Optional agent bridge on 127.0.0.1, off until started"
 
 [build]
 paths_exclude_pattern = [

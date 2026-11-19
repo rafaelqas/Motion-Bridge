@@ -46,6 +46,13 @@ pedir explicitamente uma política (todas afetam só clips do próprio MotionBri
 Exemplos prontos: [`examples/m2_gestures_plan.json`](../examples/m2_gestures_plan.json) (todos os gestos novos num
 plano) e [`examples/m2_blend_layer.json`](../examples/m2_blend_layer.json) (camada com `blend`).
 
+## Via MCP, no Blender aberto (recomendado)
+
+1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.
+2. Registre o servidor uma vez: `claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_mcp.py"`.
+3. O agente usa as ferramentas `motionbridge_*`, com o mesmo fluxo acima. Para conferir uma pose, use
+   `motionbridge_capture_frame`, que devolve uma imagem da mão.
+
 ## Dentro do Blender
 
 ```python
@@ -79,5 +86,5 @@ algum comando falhou.
 ## Segurança
 
 Comandos são dados validados por schema; nada é avaliado como código. Arquivos de comando são limitados a 1 MiB.
-Ainda não existe servidor de rede: o servidor MCP local (somente loopback, token por sessão, desligado por padrão)
-é o marco M4.
+A ponte para agentes vem desligada. Quando ligada pela pessoa (painel *Agent Bridge*), escuta só em `127.0.0.1`, com
+token por sessão. Veja [mcp_server/README.md](../mcp_server/README.md).

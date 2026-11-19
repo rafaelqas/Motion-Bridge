@@ -539,7 +539,36 @@ class MOTIONBRIDGE_OT_export_response(ExportHelper, bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MOTIONBRIDGE_OT_bridge_start(bpy.types.Operator):
+    bl_idname = "motionbridge.bridge_start"
+    bl_label = "Start Agent Bridge"
+    bl_description = ("Let local AI agents (MCP) send MotionBridge commands to this Blender: 127.0.0.1 only, "
+                      "with a new random token; stop it any time")
+
+    def execute(self, context):
+        try:
+            info = api.start_bridge()
+        except Exception as exc:  # noqa: BLE001 - surfaced to the person who clicked
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Agent bridge listening on 127.0.0.1:{info['port']}")
+        return {"FINISHED"}
+
+
+class MOTIONBRIDGE_OT_bridge_stop(bpy.types.Operator):
+    bl_idname = "motionbridge.bridge_stop"
+    bl_label = "Stop Agent Bridge"
+    bl_description = "Close the local agent bridge and delete its connection file"
+
+    def execute(self, context):
+        api.stop_bridge()
+        self.report({"INFO"}, "Agent bridge stopped")
+        return {"FINISHED"}
+
+
 CLASSES = (
+    MOTIONBRIDGE_OT_bridge_start,
+    MOTIONBRIDGE_OT_bridge_stop,
     MOTIONBRIDGE_OT_inspect_rig,
     MOTIONBRIDGE_OT_analyze_rig,
     MOTIONBRIDGE_OT_test_curl,

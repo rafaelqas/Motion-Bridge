@@ -40,9 +40,13 @@ def _unittest(folder: str) -> dict:
 
 def ui_walkthrough(blender: str) -> dict:
     """Run scripts/ui_walkthrough.py in a real window; any traceback (panel draw included) fails it."""
+    import os
+    import tempfile
+
+    env = dict(os.environ, MOTIONBRIDGE_BRIDGE_FILE=str(Path(tempfile.mkdtemp(prefix="mb_ui_")) / "bridge.json"))
     ui = subprocess.run([sys.executable, str(ROOT / "scripts" / "dev_blender.py"), "--no-build", "--blender", blender, "--",
                          str(ROOT / "assets" / "rig_fixture_a.blend"), "--python", str(ROOT / "scripts" / "ui_walkthrough.py")],
-                        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+                        cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     done = re.search(r"MB-UI-WALK done failures=(\d+)", ui.stdout)
     tracebacks = ui.stdout.count("Traceback") + ui.stderr.count("Traceback")
     report = ROOT / "dist" / "demo" / "ui_walkthrough" / "summary.json"
@@ -100,6 +104,13 @@ def main() -> int:
     else:
         sys.stderr.write(integ.stdout[-4000:] + integ.stderr[-4000:])
         summary["suites"]["integration_blender"] = {"ok": False, "tests": 0, "failures": ["no report produced"]}
+
+    e2e = subprocess.run([sys.executable, str(ROOT / "scripts" / "e2e_mcp.py"), "--blender", blender], cwd=ROOT,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    checks = re.search(r"(\d+)/(\d+) checks", e2e.stdout)
+    if e2e.returncode != 0:
+        sys.stderr.write(e2e.stdout[-4000:] + e2e.stderr[-2000:])
+    summary["suites"]["agent_bridge_e2e"] = {"ok": e2e.returncode == 0, "tests": int(checks.group(2)) if checks else 0}
 
     if args.ui:
         summary["suites"]["ui_walkthrough"] = ui_walkthrough(blender)

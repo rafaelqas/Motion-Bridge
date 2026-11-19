@@ -6,9 +6,9 @@ Um agente envia `{"operation": "animate_gesture", "payload": {"gesture": "fist",
 e o MotionBridge resolve o resto: encontra os dedos do rig, calibra o eixo de flexão de cada articulação, mostra uma
 prévia reversível e grava keyframes editáveis numa Action própria, sem tocar na animação que já existe.
 
-> Estado: **0.2.0** (M0, M1 e M2 concluídos), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada
+> Estado: **0.3.0** (M0, M1, M2 e M4 concluídos; M3 rosto e M5 alvos pendentes), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada
 > por enquanto (decisão do mantenedor). Relatórios: [ciclo 1](docs/reports/cycle-001.md) e
-> [ciclo 2](docs/reports/cycle-002.md).
+> [ciclo 2](docs/reports/cycle-002.md), [ciclo 3](docs/reports/cycle-003.md).
 > Especificação de origem: [docs/plan/MotionBridge_Plano_Mestre.md](docs/plan/MotionBridge_Plano_Mestre.md).
 
 ## O que já funciona (verificado no Blender real)
@@ -35,11 +35,13 @@ prévia reversível e grava keyframes editáveis numa Action própria, sem tocar
 | Gestos 1.1: `relaxed`, `spread`, `pinch`, `ok`, `peace`, `grip`, `count`, `wave_fingers` | RF-013/015 | folhas de contato nos 3 rigs |
 | Perfis 1.0 continuam valendo; upgrade para 1.1 mantém as correções manuais e guarda backup | M2 (migração) | perfil 1.0 real da v0.1.0 |
 
-Fora do escopo até aqui (marcos futuros do plano): rosto e lipsync (M3), servidor MCP (M4), alvos/IK (M5).
+| Agentes de IA no Blender aberto via **MCP**: ponte local (127.0.0.1 + token), 16 ferramentas, captura de imagem | RF-021/022 | `scripts/e2e_mcp.py` (21 verificações) |
+
+Fora do escopo até aqui (marcos futuros do plano): rosto e lipsync (M3), alvos/IK (M5).
 
 ## Instalação rápida
 
-1. Gere o pacote (ou use `dist/motionbridge-0.2.0.zip`):
+1. Gere o pacote (ou use `dist/motionbridge-0.3.0.zip`):
    ```bash
    python scripts/build_extension.py
    ```
@@ -59,6 +61,14 @@ Detalhes, linha de comando e desinstalação: [docs/installation.md](docs/instal
    ou começar depois). **Restore Pose** desfaz qualquer prévia.
 
 ## Uso por agentes
+
+**Recomendado: MCP no Blender aberto.** Ligue *Agent Bridge* na barra lateral e registre o servidor uma vez:
+
+```bash
+claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_mcp.py"
+```
+
+Detalhes e segurança: [mcp_server/README.md](mcp_server/README.md).
 
 Dentro do Blender (scripts, ferramentas que já controlam o Blender):
 

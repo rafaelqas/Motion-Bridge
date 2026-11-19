@@ -10,7 +10,8 @@ import mbtest
 from mbtest import BlenderTestCase, execute
 
 PANELS = ("MOTIONBRIDGE_PT_character", "MOTIONBRIDGE_PT_mapping", "MOTIONBRIDGE_PT_hands", "MOTIONBRIDGE_PT_timing",
-          "MOTIONBRIDGE_PT_timeline", "MOTIONBRIDGE_PT_diagnostics", "MOTIONBRIDGE_PT_about")
+          "MOTIONBRIDGE_PT_timeline", "MOTIONBRIDGE_PT_diagnostics", "MOTIONBRIDGE_PT_bridge",
+          "MOTIONBRIDGE_PT_about")
 HANDLER_NAMES = ("mb_on_frame_change", "mb_on_save_pre", "mb_on_save_post", "mb_on_load_pre")
 HANDLER_LISTS = ("frame_change_post", "save_pre", "save_post", "load_pre")
 

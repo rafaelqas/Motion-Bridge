@@ -144,8 +144,39 @@ def startup() -> None:
     preview_state.register_handlers(_hooks())
 
 
+def _bridge_executor(method: str, params: dict[str, Any]) -> Any:
+    if method == "execute":
+        return execute(params.get("command"))
+    if method == "execute_batch":
+        commands = params.get("commands")
+        if not isinstance(commands, list) or len(commands) > 256:
+            raise MBError("INVALID_PARAMETER", "execute_batch needs a list of at most 256 commands.", {"field": "commands"})
+        return execute_batch(commands)
+    raise MBError("INVALID_PARAMETER", f"Unknown bridge method {method!r}.", {"method": method})
+
+
+def start_bridge(port: int = 0) -> dict[str, Any]:
+    """Open the local agent bridge (127.0.0.1, random token). Off by default; see adapter/bridge_host.py."""
+    from .adapter import bridge_host
+
+    return bridge_host.start(_bridge_executor, _PACKAGE, port)
+
+
+def stop_bridge() -> None:
+    from .adapter import bridge_host
+
+    bridge_host.stop()
+
+
+def bridge_info() -> dict[str, Any]:
+    from .adapter import bridge_host
+
+    return bridge_host.info()
+
+
 def shutdown() -> None:
     global _engine
+    stop_bridge()
     if _engine is not None:
         _engine.shutdown()
     preview_state.unregister_handlers()

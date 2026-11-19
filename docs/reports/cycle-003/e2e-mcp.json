@@ -1,0 +1,135 @@
+{
+  "timestamp": "2026-11-19T16:28:23",
+  "blender": "Blender 5.3.0",
+  "fixture": "rig_fixture_a.blend",
+  "checks": [
+    {
+      "check": "bridge_started_loopback",
+      "ok": true,
+      "detail": 64611
+    },
+    {
+      "check": "mcp_initialize",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mcp_tools_listed",
+      "ok": true,
+      "detail": 16
+    },
+    {
+      "check": "capabilities",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "list_characters",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "calibrate",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "plan",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "check": "validate_plan",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "preview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "capture_returns_png",
+      "ok": true,
+      "detail": 37662
+    },
+    {
+      "check": "cancel_preview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "commit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "validate_committed",
+      "ok": true,
+      "detail": {
+        "passed": true,
+        "max_error_deg": 1.16991,
+        "worst_location": {
+          "bone": "middle_02.R",
+          "frame": 58
+        },
+        "tolerance_deg": 2.5,
+        "missing_bones": []
+      }
+    },
+    {
+      "check": "inspect_operation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "bad_arguments_rejected_cleanly",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "raw_invalid_command_rejected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "wrong_token_rejected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "status_audit",
+      "ok": true,
+      "detail": 13
+    },
+    {
+      "check": "disable_closes_bridge",
+      "ok": true,
+      "detail": {
+        "event": "stopped",
+        "saved": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\mb_e2e_tb_nbaiq\\after_agent.blend",
+        "port_closed_after_disable": true,
+        "connection_file_removed": true
+      }
+    },
+    {
+      "check": "no_tracebacks_in_blender",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "persisted_after_reopen",
+      "ok": true,
+      "detail": [
+        "e2e_count",
+        "e2e_pinch"
+      ]
+    }
+  ],
+  "timings": {
+    "first_call_s": 0.03,
+    "capture_s": 0.997
+  },
+  "passed": true,
+  "work_dir": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\mb_e2e_tb_nbaiq"
+}

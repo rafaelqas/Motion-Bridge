@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.2.0"
+PLUGIN_VERSION = "0.3.0"
 """SemVer of the distributable extension."""
 
 ENGINE_VERSION = "0.2.0"

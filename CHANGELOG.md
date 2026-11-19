@@ -3,6 +3,22 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.3.0] — 2026-11-19 (ciclo 3: M4, ponte para agentes)
+
+O plano numera o M4 como 0.4.0. Ele veio antes do M3 (rosto) por decisão do roteiro, e a versão segue SemVer.
+
+### Adicionado
+- Agent Bridge no Blender (painel *Agent Bridge*): só em 127.0.0.1, token por sessão, fila na thread principal,
+  timeout, limites e log de auditoria; desligada por padrão. Permissão `network` declarada no manifesto.
+- Servidor MCP `mcp_server/motionbridge_mcp.py` (stdio, só biblioteca padrão), com 16 ferramentas geradas dos schemas
+  1.1, inclusive `motionbridge_capture_frame`, que devolve a imagem da mão.
+- `scripts/bridge_host.py` (ponte em Blender sem janela) e `scripts/e2e_mcp.py` (C7 ponta a ponta, 21 verificações).
+- Prévias: escala de câmera automática e `--gestures`/`--side`.
+
+### Corrigido
+- Nomes anatômicos VRM/Unity (`index_proximal`, `little_distal`, `thumbMetacarpal`) contam como numeração e deixam
+  de baixar a confiança (achado no teste com um personagem GLB real).
+
 ## [0.2.0] — 2026-11-19 (ciclo 2: M2)
 
 ### Adicionado

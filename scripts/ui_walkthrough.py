@@ -210,6 +210,41 @@ def s_pinch_preset():
           f"thumb-index tip gap {gap * 1000:.1f} mm ({gap / length:.1%} of the index)")
 
 
+def s_bridge_start():
+    """Agent Bridge with the UI running: the persistent timer must pump jobs between redraws."""
+    import threading
+
+    with _ctx():
+        result = bpy.ops.motionbridge.bridge_start()
+    bridge = importlib.import_module(_module() + ".vendor_core.motionbridge_core.bridge")
+    info = bridge.read_connection_file()
+    STATE["bridge_info"] = info
+    STATE["bridge_ok"] = result == {"FINISHED"} and info is not None
+
+    def client():
+        try:
+            with bridge.BridgeClient(info, timeout=20) as conn:
+                STATE["bridge_reply"] = conn.call("execute", {"command": {
+                    "schema_version": "1.1", "command_id": "ui-bridge", "operation": "list_characters", "payload": {}}})
+        except Exception as exc:  # noqa: BLE001 - reported by the check below
+            STATE["bridge_reply"] = {"ok": False, "error": repr(exc)}
+
+    threading.Thread(target=client, daemon=True).start()
+    return 1.5  # the client waits while the UI timers run
+
+
+def s_bridge_check():
+    reply = STATE.get("bridge_reply") or {}
+    shot("agent_bridge_running")
+    characters = [c["character_id"] for c in reply.get("result", {}).get("data", {}).get("characters", [])]
+    with _ctx():
+        bpy.ops.motionbridge.bridge_stop()
+    bridge = importlib.import_module(_module() + ".vendor_core.motionbridge_core.bridge")
+    check("agent_bridge_ui_timer", STATE["bridge_ok"] and reply.get("ok") is True and RIG in characters
+          and bridge.read_connection_file() is None,
+          f"port={STATE['bridge_info'] and STATE['bridge_info']['port']} characters={characters}")
+
+
 def s_key_count():
     wm = _wm()
     wm.gesture, wm.count_sequence, wm.start_seconds, wm.duration_seconds = "count", "1,2,3", 2.0, 3.0
@@ -414,7 +449,8 @@ def s_finish():
 
 STEPS = [s_setup, s_upgrade_legacy_profile, s_analyze, s_test_curl, s_flip, s_confirm, s_restore_after_mapping,
          s_sliders, s_presets, s_restore_after_presets, s_m2_sliders, s_pinch_preset, s_restore_after_presets,
-         s_preview_play, s_preview_check, s_restore_after_preview, s_key, s_key_count, s_save_reopen,
+         s_preview_play, s_preview_check, s_restore_after_preview, s_key, s_key_count, s_bridge_start,
+         s_bridge_check, s_save_reopen,
          s_after_reopen, s_disable, s_finish]
 
 

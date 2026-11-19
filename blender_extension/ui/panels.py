@@ -289,10 +289,34 @@ class MOTIONBRIDGE_PT_diagnostics(_Base, bpy.types.Panel):
         layout.operator("motionbridge.export_response", icon="EXPORT")
 
 
+class MOTIONBRIDGE_PT_bridge(_Base, bpy.types.Panel):
+    bl_idname = "MOTIONBRIDGE_PT_bridge"
+    bl_label = "Agent Bridge"
+    bl_order = 6
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        info = api.bridge_info()
+        if not info["running"]:
+            _wrapped(layout, "Off. Start it to let a local AI agent (MCP) animate in this Blender.", icon="UNLINKED")
+            layout.operator("motionbridge.bridge_start", icon="PLAY")
+            return
+        box = layout.box()
+        box.label(text=f"Listening on 127.0.0.1:{info['port']}", icon="LINKED")
+        box.label(text=f"Token {info['token_hint']} (in the connection file)")
+        box.label(text=f"{info['requests']} request(s), {info['queued']} queued")
+        if info["auth_failures"]:
+            box.label(text=f"{info['auth_failures']} rejected token(s)", icon="ERROR")
+        for entry in info["audit"][-5:]:
+            layout.label(text=f"{entry['operation'] or entry['method']}: {entry['status']}", icon="DOT")
+        layout.operator("motionbridge.bridge_stop", icon="CANCEL")
+
+
 class MOTIONBRIDGE_PT_about(_Base, bpy.types.Panel):
     bl_idname = "MOTIONBRIDGE_PT_about"
     bl_label = "About"
-    bl_order = 6
+    bl_order = 7
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -350,6 +374,7 @@ CLASSES = (
     MOTIONBRIDGE_PT_timing,
     MOTIONBRIDGE_PT_timeline,
     MOTIONBRIDGE_PT_diagnostics,
+    MOTIONBRIDGE_PT_bridge,
     MOTIONBRIDGE_PT_about,
 )
 

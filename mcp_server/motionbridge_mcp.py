@@ -1,0 +1,271 @@
+"""MotionBridge MCP server (stdio): typed tools for AI agents, forwarded to the Agent Bridge in Blender.
+
+    python mcp_server/motionbridge_mcp.py            # an MCP client starts this; it talks JSON-RPC on stdio
+
+The animation logic stays in Blender (plan section 14): every tool builds the same validated v1 JSON
+command that the UI and the CLI use, checks it locally against the contract, and sends it through the
+local bridge (127.0.0.1 + token from ~/.motionbridge/bridge.json, written when a person clicks
+"Start Agent Bridge"). Standard library only; nothing here can run code inside Blender.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import itertools
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "core") not in sys.path:
+    sys.path.insert(0, str(ROOT / "core"))
+
+from motionbridge_core.bridge import BridgeClient, default_connection_file, read_connection_file  # noqa: E402
+from motionbridge_core.errors import ERROR_CODES, MBError  # noqa: E402
+from motionbridge_core.schema import load_schema, validate_command  # noqa: E402
+from motionbridge_core.version import PLUGIN_VERSION, SCHEMA_VERSION  # noqa: E402
+
+SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+MAX_TEXT = 400_000
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+ENVELOPE = ("character_id", "operation_id", "dry_run")
+NEEDS_CHARACTER = {"inspect_rig", "propose_rig_profile", "calibrate_rig", "set_semantic_pose", "animate_gesture",
+                   "plan_animation", "inspect_animation", "remove_animation"}
+
+INSTRUCTIONS = (
+    "MotionBridge animates character hands in the Blender the user has open, by intent (gestures, curl/spread per "
+    "finger, thumb opposition) instead of raw bone rotations. Recommended flow: get_capabilities -> list_characters "
+    "-> calibrate_rig (once per rig; propose_rig_profile first if unsure) -> animate_gesture or plan_animation with "
+    "output 'plan' -> validate -> preview/capture_frame to look -> commit. Times are seconds, sides are from the "
+    "character's point of view. Never overwrite: on CHANNEL_CONFLICT choose another time or an explicit on_conflict "
+    "policy. If the bridge is not running, ask the user to click 'Start Agent Bridge' in Blender's MotionBridge sidebar."
+)
+
+TOOLS: dict[str, tuple[str, str]] = {
+    # tool name: (operation, description)
+    "motionbridge_get_capabilities": ("get_capabilities", "Versions, available operations, controls, gestures, policies and limits."),
+    "motionbridge_list_characters": ("list_characters", "Armatures in the open file, with profile status and owned clips."),
+    "motionbridge_inspect_rig": ("inspect_rig", "Read-only rig report: bones, finger detection, profile status. Set include_matrices false to keep it short."),
+    "motionbridge_propose_rig_profile": ("propose_rig_profile", "Detect fingers and propose a calibration without saving; read low_confidence before calibrating."),
+    "motionbridge_calibrate_rig": ("calibrate_rig", "Confirm and save the rig profile (mode 'extend_saved' upgrades 0.1 profiles keeping manual fixes)."),
+    "motionbridge_set_semantic_pose": ("set_semantic_pose", "Set curl/spread per finger, thumb_opposition and relax: preview now, or plan/commit a timed pose."),
+    "motionbridge_animate_gesture": ("animate_gesture", "One gesture (fist, point, pinch, ok, peace, count, wave_fingers...) with timing; output plan, preview or commit."),
+    "motionbridge_plan_animation": ("plan_animation", "Plan several clips at once (dry run friendly); returns plan_id, conflicts and cost."),
+    "motionbridge_preview_animation": ("preview_animation", "Show a plan (static or live on the timeline) without saving anything."),
+    "motionbridge_cancel_preview": ("cancel_preview", "Restore the exact pose that existed before previews (all=true for every preview)."),
+    "motionbridge_commit_animation": ("commit_animation", "Write a plan as keyframes in the MotionBridge-owned Action (never touches other animation)."),
+    "motionbridge_validate_animation": ("validate_animation", "Check limits, continuity, timing and key fidelity of a plan or of the committed animation."),
+}
+
+
+def _resolve(schema: Any, root: dict[str, Any], depth: int = 0) -> Any:
+    """Inline $ref (the contract is acyclic) so MCP clients see self-contained input schemas."""
+    if depth > 32:
+        return {}
+    if isinstance(schema, dict):
+        if "$ref" in schema:
+            target = root["$defs"][schema["$ref"].split("/")[-1]]
+            merged = {**copy.deepcopy(target), **{k: v for k, v in schema.items() if k != "$ref"}}
+            return _resolve(merged, root, depth + 1)
+        return {k: _resolve(v, root, depth + 1) for k, v in schema.items()}
+    if isinstance(schema, list):
+        return [_resolve(v, root, depth + 1) for v in schema]
+    return schema
+
+
+def build_tools() -> list[dict[str, Any]]:
+    root = load_schema("command")
+    tools = []
+    for name, (operation, description) in TOOLS.items():
+        payload = _resolve(root["$defs"][f"payload_{operation}"], root)
+        for key in ("allOf", "anyOf", "if", "then"):  # conditional rules are enforced server-side, with clear errors
+            payload.pop(key, None)
+        props = dict(payload.get("properties", {}))
+        props["character_id"] = {"type": "string", "description": "Armature object name (see list_characters)."}
+        props["operation_id"] = {"type": "string", "description": "Stable id of the result, for idempotent re-runs and edits."}
+        props["dry_run"] = {"type": "boolean", "description": "Validate and report without changing the scene."}
+        required = list(payload.get("required", [])) + (["character_id"] if operation in NEEDS_CHARACTER else [])
+        tools.append({"name": name, "description": description,
+                      "inputSchema": {"type": "object", "properties": props, "required": required,
+                                      "additionalProperties": False}})
+    tools.append({
+        "name": "motionbridge_manage_operation",
+        "description": "Inspect or remove one committed operation by operation_id (remove needs confirm=true).",
+        "inputSchema": {"type": "object", "additionalProperties": False, "required": ["character_id", "action"],
+                        "properties": {"character_id": {"type": "string"}, "operation_id": {"type": "string"},
+                                       "action": {"enum": ["inspect", "remove"]}, "confirm": {"type": "boolean"},
+                                       "dry_run": {"type": "boolean"}}},
+    })
+    tools.append({
+        "name": "motionbridge_capture_frame",
+        "description": "Render a small image of one hand at a frame or time, to check a pose visually. Returns the image.",
+        "inputSchema": {"type": "object", "additionalProperties": False, "required": ["character_id"],
+                        "properties": {"character_id": {"type": "string"}, "seconds": {"type": "number", "minimum": 0},
+                                       "frame": {"type": "integer"}, "side": {"enum": ["left", "right"]},
+                                       "view": {"enum": ["palm", "back", "thumb_side", "front"]},
+                                       "size": {"type": "integer", "minimum": 64, "maximum": 1024}}},
+    })
+    tools.append({
+        "name": "motionbridge_execute",
+        "description": "Send raw MotionBridge v1 command(s) (see docs/api_v1.md). Use the typed tools when possible.",
+        "inputSchema": {"type": "object", "additionalProperties": False,
+                        "properties": {"command": {"type": "object"}, "commands": {"type": "array", "items": {"type": "object"}}}},
+    })
+    tools.append({
+        "name": "motionbridge_status",
+        "description": "Is Blender's Agent Bridge running? Shows port, request count and the last requests.",
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}},
+    })
+    return tools
+
+
+class Server:
+    def __init__(self) -> None:
+        self.ids = itertools.count(1)
+        self.tools = build_tools()
+        self.names = {t["name"] for t in self.tools}
+
+    # -- bridge ----------------------------------------------------------------------------------
+    def _bridge(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        info = read_connection_file()
+        if info is None:
+            raise MBError("BLENDER_CONTEXT_UNAVAILABLE",
+                          "Blender's Agent Bridge is not running. Ask the user to open the MotionBridge sidebar in "
+                          "Blender and click 'Start Agent Bridge'.", {"connection_file": str(default_connection_file())},
+                          retryable=True)
+        try:
+            with BridgeClient(info) as client:
+                reply = client.call(method, params)
+        except OSError as exc:
+            raise MBError("BLENDER_CONTEXT_UNAVAILABLE", f"Could not reach the Agent Bridge ({exc}). Is Blender still open?",
+                          {"port": info.get("port")}, retryable=True) from exc
+        if not reply.get("ok"):
+            err = reply.get("error", {})
+            bridge_code = str(err.get("code"))
+            if bridge_code in ERROR_CODES:  # e.g. INVALID_PARAMETER raised by a capture in Blender
+                code = bridge_code
+            elif bridge_code in ("UNAUTHORIZED", "BRIDGE_STOPPED", "BUSY"):
+                code = "BLENDER_CONTEXT_UNAVAILABLE"
+            else:
+                code = "INTERNAL_ERROR"
+            raise MBError(code, f"Bridge: {bridge_code}: {err.get('message')}", {"bridge_error": err},
+                          retryable=bridge_code in ("BUSY", "TIMEOUT", "BRIDGE_STOPPED"))
+        return reply["result"]
+
+    def _command(self, operation: str, args: dict[str, Any]) -> dict[str, Any]:
+        payload = {k: v for k, v in args.items() if k not in ENVELOPE}
+        if operation == "inspect_rig":
+            payload.setdefault("include_matrices", False)
+        command: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "command_id": f"mcp-{next(self.ids):05d}",
+                                   "operation": operation, "payload": payload}
+        for key in ENVELOPE:
+            if key in args:
+                command[key] = args[key]
+        validate_command(command)  # fail fast with the same errors the engine would give
+        return self._bridge("execute", {"command": command})
+
+    # -- tools -----------------------------------------------------------------------------------
+    def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        if name not in self.names:
+            return _text({"error": f"Unknown tool {name}"}, True)
+        try:
+            if name in TOOLS:
+                response = self._command(TOOLS[name][0], args)
+                return _text(response, response.get("status") != "ok")
+            if name == "motionbridge_manage_operation":
+                operation = "inspect_animation" if args.get("action") == "inspect" else "remove_animation"
+                payload = {} if operation == "inspect_animation" else {"confirm": bool(args.get("confirm"))}
+                if operation == "remove_animation" and not payload["confirm"]:
+                    return _text({"error": "remove needs confirm=true"}, True)
+                cmd_args = {k: args[k] for k in ENVELOPE if k in args}
+                response = self._command(operation, {**cmd_args, **payload})
+                return _text(response, response.get("status") != "ok")
+            if name == "motionbridge_capture_frame":
+                result = self._bridge("capture", args)
+                return _image(result)
+            if name == "motionbridge_execute":
+                if "commands" in args:
+                    result = self._bridge("execute_batch", {"commands": args["commands"]})
+                    return _text(result, any(r.get("status") != "ok" for r in result))
+                result = self._bridge("execute", {"command": args.get("command")})
+                return _text(result, result.get("status") != "ok")
+            if name == "motionbridge_status":
+                return _text(self._bridge("status", {}), False)
+        except MBError as err:
+            return _text({"status": "error", "error": err.to_dict()}, True)
+        return _text({"error": "unhandled"}, True)
+
+    # -- JSON-RPC --------------------------------------------------------------------------------
+    def handle(self, message: dict[str, Any]) -> dict[str, Any] | None:
+        method, mid = message.get("method"), message.get("id")
+        if mid is None:  # notification
+            return None
+        params = message.get("params") or {}
+        if method == "initialize":
+            requested = params.get("protocolVersion")
+            version = requested if requested in SUPPORTED_PROTOCOLS else SUPPORTED_PROTOCOLS[0]
+            result = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
+                      "serverInfo": {"name": "motionbridge", "version": PLUGIN_VERSION}, "instructions": INSTRUCTIONS}
+        elif method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": self.tools}
+        elif method == "tools/call":
+            args = params.get("arguments") or {}
+            if not isinstance(args, dict):
+                return _rpc_error(mid, -32602, "arguments must be an object")
+            result = self.call_tool(str(params.get("name")), args)
+        else:
+            return _rpc_error(mid, -32601, f"Method not found: {method}")
+        return {"jsonrpc": "2.0", "id": mid, "result": result}
+
+    def serve(self, stdin=sys.stdin, stdout=sys.stdout) -> None:
+        for line in stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                message = json.loads(line)
+            except ValueError:
+                reply = _rpc_error(None, -32700, "Parse error")
+            else:
+                reply = self.handle(message) if isinstance(message, dict) else _rpc_error(None, -32600, "Invalid request")
+            if reply is not None:
+                stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+                stdout.flush()
+
+
+def _text(data: Any, is_error: bool) -> dict[str, Any]:
+    text = json.dumps(data, ensure_ascii=False)
+    if len(text) > MAX_TEXT:
+        text = text[:MAX_TEXT] + f'... [truncated {len(text) - MAX_TEXT} chars; ask for less, e.g. include_bones false]'
+    return {"content": [{"type": "text", "text": text}], "isError": bool(is_error)}
+
+
+def _image(result: dict[str, Any]) -> dict[str, Any]:
+    path = Path(result["path"])
+    captures = (Path.home() / ".motionbridge" / "captures").resolve()
+    if path.resolve().parent != captures or not path.is_file() or path.stat().st_size > MAX_IMAGE_BYTES:
+        return _text({"error": "capture file not available", "result": result}, True)
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return {"content": [{"type": "image", "data": data, "mimeType": "image/png"},
+                        {"type": "text", "text": json.dumps(result)}], "isError": False}
+
+
+def _rpc_error(mid: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
+
+
+def main() -> None:
+    sys.stdin.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    if os.environ.get("MOTIONBRIDGE_MCP_LOG"):
+        sys.stderr.write(f"motionbridge MCP {PLUGIN_VERSION}, bridge file {default_connection_file()}\n")
+    Server().serve()
+
+
+if __name__ == "__main__":
+    main()
