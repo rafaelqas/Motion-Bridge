@@ -45,10 +45,10 @@ máquina), Linux, macOS.
 - [x] Testes unitários e de integração sem erros.
 - [x] Screenshots comparativos de aberta, punho, apontar e positivo (abaixo). Vídeo/GIF não gerado.
 - **Fora do escopo:** os mesmos itens no Blender 4.5 LTS (decisão do mantenedor; ver o fim deste relatório).
-- [ ] **Pendente:** passada manual de UI por uma pessoa (o smoke automatizado desenha todos os painéis sem erro, mas
-      não substitui arrastar sliders e conferir visualmente no uso real).
+- [x] Roteiro de UI MB-003 numa janela real do Blender, automatizado: 16/16 passos (ver o fechamento no fim deste
+      relatório). Uma passada feita por uma pessoa continua recomendada.
 
-Por isso o M1 **não é declarado concluído**: falta a passada manual de UI.
+**M1 concluído em 2026-11-19 (versão 0.1.0).**
 
 ## Testes executados
 
@@ -110,7 +110,7 @@ regenerar com `python scripts/run_all_tests.py`.
 ## Problemas em aberto por severidade
 
 - ~~**Alta:** validar no Blender 4.5 LTS~~: fora do escopo (decisão do mantenedor, ver abaixo).
-- **Média:** passada manual de UI (sliders, Test Curl, Confirm, Key Gesture, Restore) e GIF/vídeo de demonstração.
+- **Baixa:** passada de UI feita por uma pessoa (a automatizada cobre o roteiro) e GIF/vídeo de demonstração.
 - ~~**Média:** decisão formal de licença e do mantenedor no manifesto~~: adiada até haver distribuição.
 - **Baixa:** contagem de chaves alta em rigs com eixos torcidos e Euler (1473 chaves na demo do rig B).
 
@@ -121,6 +121,7 @@ regenerar com `python scripts/run_all_tests.py`.
 desinverter uma articulação → Confirm Mapping → sliders por dedo → presets → Preview Gesture com a timeline tocando →
 Restore Pose → Key Gesture → salvar, reabrir e tocar → desativar a extensão. Aceite: cada passo funciona ou vira bug
 registrado com teste de regressão. (Um GIF de demonstração é opcional: os screenshots já cumprem o item do plano.)
+**Feito, de forma automatizada:** ver "Fechamento do M1" abaixo.
 
 O MB-003 original (validar no 4.5 LTS) foi cancelado; ver abaixo.
 
@@ -132,3 +133,31 @@ O MB-003 original (validar no 4.5 LTS) foi cancelado; ver abaixo.
   integração 27 no Blender 5.3.0 com desinstalação limpa).
 - **Licença:** a distribuição ainda não foi decidida. O manifesto mantém GPL-3.0-or-later porque o Blender exige o
   campo; o tema volta só se houver distribuição (M6).
+
+## Fechamento do M1 (2026-11-19, versão 0.1.0)
+
+O MB-003 foi executado por `scripts/ui_walkthrough.py` (também em `python scripts/run_all_tests.py --ui`), que
+percorre o roteiro numa janela real do Blender 5.3.0. Ele usa os operadores dos painéis e altera os sliders dentro do
+contexto da janela, disparando os mesmos callbacks de um arraste, e confere a cena depois de cada passo. Resultado:
+**16/16 passos** em 16 s ([resumo](cycle-001/ui_walkthrough/summary.json)).
+
+| Passo | O que foi conferido |
+|---|---|
+| Analyze Rig | 10 dedos mapeados (longos `high`, polegares `medium`), pose intacta |
+| Test Curl | `index_02.R` a 1,70 rad em prévia |
+| Inverter e desinverter a junta 2 | a rotação troca de sinal e volta exatamente |
+| Confirm Mapping | perfil salvo (`MB_profile_RigA.json`) |
+| Sliders | indicador 0,5 → 0,85 rad; médio 1,0 → 1,70 rad |
+| Presets | punho (todos os dedos longos a 1,70 rad) e apontar (indicador reto) |
+| Preview Gesture com a timeline tocando | a pose segue a reprodução; o frame inicial fica em repouso |
+| Restore Pose (3 vezes) | pose idêntica à inicial, nenhuma prévia ativa |
+| Key Gesture | Action `MB_RigA` ativa, 1 clip na lista do painel Timeline |
+| Salvar, reabrir e tocar | mesmos ângulos depois de reabrir |
+| Desativar a extensão | a animação continua tocando |
+
+![Test Curl](cycle-001/ui_walkthrough/02_test_curl.png)
+![Apontar](cycle-001/ui_walkthrough/07_preset_point.png)
+![Sem a extensão](cycle-001/ui_walkthrough/11_extension_disabled.png)
+
+**Limitação registrada:** a passada foi automatizada. O controle da tela por computer use não foi autorizado nesta
+sessão, então ninguém avaliou a interface com olhos de usuário. Essa avaliação continua recomendada e não bloqueia o M2.

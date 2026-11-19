@@ -4,7 +4,7 @@
 
 | Blender | Estado |
 |---|---|
-| 5.3.0 (Windows 10) | **suportado e testado** (`blender_version_min = "5.3.0"`): build, validação, instalação, integração (27 testes), UI smoke, desinstalação |
+| 5.3.0 (Windows 10) | **suportado e testado** (`blender_version_min = "5.3.0"`): build, validação, instalação, integração (27 testes), passada de UI automatizada, desinstalação |
 | 4.5 LTS, 5.0–5.2 | fora do escopo por enquanto (decisão do mantenedor). A API de Actions com slots existe desde o 4.4, mas nada foi testado, então o manifesto recusa a instalação nessas versões |
 | Linux / macOS | não testados |
 

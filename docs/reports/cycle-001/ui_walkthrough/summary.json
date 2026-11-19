@@ -1,0 +1,100 @@
+{
+  "blender": "5.3.0",
+  "steps": [
+    {
+      "step": "setup",
+      "ok": true,
+      "detail": "blender=5.3.0 extension=bl_ext.user_default.motionbridge"
+    },
+    {
+      "step": "analyze_rig",
+      "ok": true,
+      "detail": "{\"left.index\": \"high\", \"left.middle\": \"high\", \"left.pinky\": \"high\", \"left.ring\": \"high\", \"left.thumb\": \"medium\", \"right.index\": \"high\", \"right.middle\": \"high\", \"right.pinky\": \"high\", \"right.ring\": \"high\", \"right.thumb\": \"medium\"}"
+    },
+    {
+      "step": "test_curl",
+      "ok": true,
+      "detail": "bone=index_02.R angle=1.700 rad previews=1"
+    },
+    {
+      "step": "flip_and_unflip",
+      "ok": true,
+      "detail": "dot(flip,base)=-2.890 restored_err=0.00e+00"
+    },
+    {
+      "step": "confirm_mapping",
+      "ok": true,
+      "detail": "text=MB_profile_RigA.json"
+    },
+    {
+      "step": "restore_after_mapping",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "finger_sliders",
+      "ok": true,
+      "detail": "index_02 at 0.5=0.850 rad, middle_02 at 1.0=1.700 rad"
+    },
+    {
+      "step": "presets",
+      "ok": true,
+      "detail": "fist min=1.700 point index=0.0000 middle=1.700"
+    },
+    {
+      "step": "restore_after_presets",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "sliders_reset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "live_preview_on_timeline",
+      "ok": true,
+      "detail": "playing=True at frame 27; angle start=0.0000 end=1.700 rad"
+    },
+    {
+      "step": "restore_after_preview",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "key_gesture",
+      "ok": true,
+      "detail": "action=MB_RigA placement=active_action clips=1 angle=1.700"
+    },
+    {
+      "step": "save",
+      "ok": true,
+      "detail": "dist/demo/ui_walkthrough/rig_a_walkthrough.blend"
+    },
+    {
+      "step": "reopen_and_play",
+      "ok": true,
+      "detail": "angle start=0.0000 end=1.700 (before save 1.700)"
+    },
+    {
+      "step": "plays_without_extension",
+      "ok": true,
+      "detail": "angle=1.700"
+    }
+  ],
+  "screenshots": [
+    "dist/demo/ui_walkthrough/01_analyze.png",
+    "dist/demo/ui_walkthrough/02_test_curl.png",
+    "dist/demo/ui_walkthrough/03_flip_joint_2.png",
+    "dist/demo/ui_walkthrough/04_confirmed.png",
+    "dist/demo/ui_walkthrough/05_sliders.png",
+    "dist/demo/ui_walkthrough/06_preset_fist.png",
+    "dist/demo/ui_walkthrough/07_preset_point.png",
+    "dist/demo/ui_walkthrough/08_preview_playing.png",
+    "dist/demo/ui_walkthrough/09_keyed.png",
+    "dist/demo/ui_walkthrough/10_reopened.png",
+    "dist/demo/ui_walkthrough/11_extension_disabled.png"
+  ],
+  "failures": 0,
+  "duration_seconds": 16.6
+}

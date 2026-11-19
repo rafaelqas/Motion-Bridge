@@ -6,7 +6,7 @@
 2. core unit + contract tests on this interpreter (no Blender)
 3. the same tests on Blender's embedded Python
 4. build ZIP, install into an isolated profile, integration tests in Blender, uninstall check
-5. (--ui) UI smoke test: opens a real Blender window for a few seconds and screenshots panels
+5. (--ui) UI walkthrough of the manual checklist: opens a real Blender window for ~20 s
 """
 
 from __future__ import annotations
@@ -38,10 +38,26 @@ def _unittest(folder: str) -> dict:
     return {"ok": ok, "tests": int(ran.group(1)) if ran else 0, "python": platform.python_version()}
 
 
+def ui_walkthrough(blender: str) -> dict:
+    """Run scripts/ui_walkthrough.py in a real window; any traceback (panel draw included) fails it."""
+    ui = subprocess.run([sys.executable, str(ROOT / "scripts" / "dev_blender.py"), "--no-build", "--blender", blender, "--",
+                         str(ROOT / "assets" / "rig_fixture_a.blend"), "--python", str(ROOT / "scripts" / "ui_walkthrough.py")],
+                        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    done = re.search(r"MB-UI-WALK done failures=(\d+)", ui.stdout)
+    tracebacks = ui.stdout.count("Traceback") + ui.stderr.count("Traceback")
+    report = ROOT / "dist" / "demo" / "ui_walkthrough" / "summary.json"
+    steps = json.loads(report.read_text(encoding="utf-8"))["steps"] if done and report.exists() else []
+    if not done or done.group(1) != "0" or tracebacks:
+        sys.stderr.write(ui.stdout[-6000:] + ui.stderr[-3000:])
+    return {"ok": bool(done) and done.group(1) == "0" and tracebacks == 0, "tests": len(steps),
+            "failed_steps": [s["step"] for s in steps if not s["ok"]], "tracebacks": tracebacks,
+            "report": "dist/demo/ui_walkthrough/summary.json"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--blender")
-    parser.add_argument("--ui", action="store_true", help="also run the UI smoke test (opens a window)")
+    parser.add_argument("--ui", action="store_true", help="also run the UI walkthrough (opens a window)")
     args = parser.parse_args()
     blender = blender_tools.find_blender(args.blender)
     started = time.time()
@@ -86,14 +102,7 @@ def main() -> int:
         summary["suites"]["integration_blender"] = {"ok": False, "tests": 0, "failures": ["no report produced"]}
 
     if args.ui:
-        ui = subprocess.run([sys.executable, str(ROOT / "scripts" / "dev_blender.py"), "--no-build", "--blender", blender, "--",
-                             str(ROOT / "assets" / "rig_fixture_a.blend"), "--python", str(ROOT / "scripts" / "ui_smoke.py")],
-                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
-        done = re.search(r"MB-UI-SMOKE done errors=(\d+)", ui.stdout)
-        tracebacks = ui.stdout.count("Traceback") + ui.stderr.count("Traceback")
-        summary["suites"]["ui_smoke"] = {"ok": bool(done) and done.group(1) == "0" and tracebacks == 0,
-                                        "panel_draw_tracebacks": tracebacks,
-                                        "screenshots": ["dist/demo/ui_smoke.png", "dist/demo/ui_smoke_lower_panels.png"]}
+        summary["suites"]["ui_walkthrough"] = ui_walkthrough(blender)
 
     summary["successful"] = all(s.get("ok") for s in summary["suites"].values())
     summary["duration_seconds"] = round(time.time() - started, 1)

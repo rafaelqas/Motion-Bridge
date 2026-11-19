@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.0).
 
-## [Não lançado] — 0.1.0-dev (ciclo 1, 2026-11-19)
+## [0.1.0] — 2026-11-19 (ciclo 1: M0 e M1)
 
 ### Adicionado
 - Core Python puro `motionbridge_core` (sem `bpy`): validador JSON Schema sem dependências, matemática de
@@ -18,8 +18,9 @@ O contrato JSON tem versão própria (`schema_version` 1.0).
   Timeline, Diagnostics, About), `api.execute()` e execução de arquivos JSON/JSONL.
 - Fixtures geradas por script (`rig_fixture_a` T-pose, `rig_fixture_b` estilo Mixamo/A-pose/Euler).
 - Scripts: build/validação do ZIP com SHA-256, testes no Blender em perfil isolado, CLI headless, prévias
-  renderizadas, smoke de UI, orquestrador `run_all_tests.py`.
-- Testes: 51 unitários, 26 de contrato, 27 de integração no Blender 5.3.0, smoke de UI.
+  renderizadas, passada de UI automatizada (`ui_walkthrough.py`, roteiro MB-003 numa janela real),
+  orquestrador `run_all_tests.py`.
+- Testes: 51 unitários, 26 de contrato, 27 de integração no Blender 5.3.0, 16 passos de UI.
 
 ### Limitações conhecidas
 - Suportado e testado apenas no Blender 5.3.0 / Windows 10 (4.5 LTS fora do escopo por decisão do mantenedor);

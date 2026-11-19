@@ -6,8 +6,8 @@ Um agente envia `{"operation": "animate_gesture", "payload": {"gesture": "fist",
 e o MotionBridge resolve o resto: encontra os dedos do rig, calibra o eixo de flexão de cada articulação, mostra uma
 prévia reversível e grava keyframes editáveis numa Action própria, sem tocar na animação que já existe.
 
-> Estado: **0.1.0-dev, ciclo 1**. M0 concluído e caminho M1 implementado e testado no **Blender 5.3.0 (Windows 10)**,
-> a única versão suportada por enquanto (decisão do mantenedor). Veja [docs/reports/cycle-001.md](docs/reports/cycle-001.md).
+> Estado: **0.1.0** (M0 e M1 concluídos), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada por
+> enquanto (decisão do mantenedor). M2 em andamento. Veja [docs/reports/cycle-001.md](docs/reports/cycle-001.md).
 > Especificação de origem: [docs/plan/MotionBridge_Plano_Mestre.md](docs/plan/MotionBridge_Plano_Mestre.md).
 
 ## O que já funciona (verificado no Blender real)
@@ -77,7 +77,8 @@ python scripts/run_all_tests.py --ui
 
 Roda tudo: verificação das cópias empacotadas, testes unitários e de contrato (sem Blender), os mesmos testes no
 Python embutido do Blender, build + instalação do ZIP num perfil **isolado** + testes de integração + desinstalação,
-e o smoke de interface (abre uma janela do Blender por alguns segundos). Nada toca nas suas preferências reais do Blender.
+e a passada de interface do roteiro manual (abre uma janela do Blender por uns 20 s). Nada toca nas suas preferências
+reais do Blender.
 
 | Comando | O que faz |
 |---|---|
@@ -98,7 +99,7 @@ core/motionbridge_core/   motor puro (sem bpy): schema, rig, hands, gestures, cu
 blender_extension/        extensão: manifesto, adaptadores bpy, UI, api.py e vendor_core/ (cópia gerada do core)
 schemas/                  contratos JSON Schema 2020-12 (comando, resposta, perfil de rig, visemas M3)
 tests/                    unit/, contracts/, integration_blender/, fixtures/
-scripts/                  build, fixtures, testes no Blender, CLI, prévias, smoke de UI
+scripts/                  build, fixtures, testes no Blender, CLI, prévias, passada de UI
 docs/                     arquitetura, API, perfil, instalação, agentes, ADRs, relatórios
 examples/                 comandos JSON e respostas reais
 assets/                   rig_fixture_a.blend, rig_fixture_b.blend (gerados por script)

@@ -28,5 +28,7 @@ Blender alvo e guardar o resultado). Resultados relevantes no 5.3.0:
 - Quaternion não normalizado (2,0,0,0) é guardado como está e normalizado na avaliação da matriz.
 - ID property string de 100 000 caracteres em Action funciona (estado JSON).
 - `BLENDER_USER_RESOURCES` isola config, scripts e extensões (repositório `user_default` passa a viver na pasta temporária).
-- `Region.active_panel_category` é **somente leitura** (o smoke de UI não consegue trocar de aba por script).
+- `Region.active_panel_category` é **somente leitura** (a passada de UI automatizada não consegue trocar de aba por script).
+- `bpy.ops.screen.screenshot` chamado de um timer captura o último quadro desenhado; é preciso forçar um redesenho
+  antes (`wm.redraw_timer(type="DRAW_WIN_SWAP", iterations=1)`), senão a captura mostra o passo anterior.
 - `bpy.app.online_access` = False com `--factory-startup`.
