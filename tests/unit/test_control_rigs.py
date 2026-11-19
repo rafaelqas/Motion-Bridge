@@ -66,5 +66,28 @@ class RigifyDetectionTests(unittest.TestCase):
             self.assertEqual(self.profile["sides"][side]["fingers"]["thumb"]["opposition"]["confidence"], "medium")
 
 
+class AnatomicalNamesTests(unittest.TestCase):
+    """VRM / Unity Humanoid names (found on a real GLB character): proximal/intermediate/distal."""
+
+    def test_segment_words(self):
+        from motionbridge_core.rig import parse_bone_name
+
+        self.assertEqual(parse_bone_name("index_proximal.L").segment, 1)
+        self.assertEqual(parse_bone_name("little_distal.R").finger, "pinky")
+        self.assertEqual(parse_bone_name("LeftThumbMetacarpal").segment, 0)
+        self.assertEqual(parse_bone_name("middle_intermediate.R").finger, "middle")
+
+    def test_vrm_chain_is_high_confidence(self):
+        spec = []
+        for i, (word, x) in enumerate((("proximal", 0.0), ("intermediate", 0.03), ("distal", 0.05))):
+            spec.append({"name": f"index_{word}.R", "parent": "hand.R" if i == 0 else spec[-1]["name"],
+                         "head": (-x - 0.1, 0, 1), "tail": (-x - 0.13, 0, 1), "roll": 0.0, "connect": i > 0,
+                         "deform": True, "rotation_mode": "QUATERNION"})
+        spec.insert(0, {"name": "hand.R", "parent": None, "head": (0, 0, 1), "tail": (-0.1, 0, 1), "roll": 0.0,
+                        "connect": False, "deform": True, "rotation_mode": "QUATERNION"})
+        det = detect_fingers(helpers.rig_from_spec("Vrm", spec), ["right"])
+        self.assertEqual(det["sides"]["right"]["fingers"]["index"]["confidence"], "high")
+
+
 if __name__ == "__main__":
     unittest.main()

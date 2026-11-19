@@ -60,13 +60,19 @@ def _hand_frame(obj: bpy.types.Object, side: dict) -> tuple[Vector, Vector, Vect
     return center, normal, across, forward
 
 
-def render_demo(path: Path) -> Path:
+def render_demo(path: Path, override: list | None = None, side_name: str = "right") -> Path:
     bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False)
     scene = bpy.context.scene
-    armature = next(o for o in scene.objects if o.type == "ARMATURE")
+    armature = next(o for o in scene.objects if o.type == "ARMATURE" and any(
+        t.name.startswith("MB_profile_") for t in bpy.data.texts))
     profile = _profile(armature.name)
-    side = profile["sides"]["right"]
-    gestures = [tuple(g) for g in json.loads(scene["mb_demo_gestures"])] if "mb_demo_gestures" in scene else list(GESTURES)
+    side = profile["sides"][side_name]
+    if override:
+        gestures = override
+    elif "mb_demo_gestures" in scene:
+        gestures = [tuple(g) for g in json.loads(scene["mb_demo_gestures"])]
+    else:
+        gestures = list(GESTURES)
 
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "STUDIO"
@@ -91,6 +97,10 @@ def render_demo(path: Path) -> Path:
 
     scene.frame_set(1)
     center, normal, across, forward = _hand_frame(armature, side)
+    mw = armature.matrix_world
+    points = [mw @ armature.pose.bones[f["joints"][-1]].tail for f in side["fingers"].values()]
+    points += [mw @ armature.pose.bones[side["hand_bone"]].head] if side.get("hand_bone") else []
+    cam_data.ortho_scale = max(0.05, 2.4 * max((p - center).length for p in points))  # fits any hand size
     views = {
         "palm": (center + normal * 0.6, forward),
         "thumb_side": (center - across * 0.6, -normal),
@@ -135,7 +145,16 @@ def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="append")
+    parser.add_argument("--gestures", help="name:seconds,... frames to render (default: the demo schedule)")
+    parser.add_argument("--side", default="right")
     args = parser.parse_args(argv)
+    override = None
+    if args.gestures:
+        override = [(item.split(":")[0], float(item.split(":")[1])) for item in args.gestures.split(",")]
+    if args.demo:
+        for demo in args.demo:
+            render_demo(Path(demo), override, args.side)
+        return
     demos = ([Path(p) for p in args.demo] if args.demo else
              sorted((ROOT / "dist" / "demo").glob("motionbridge_demo_*.blend"))
              + sorted((ROOT / "dist" / "demo").glob("motionbridge_m2_demo_*.blend")))

@@ -71,6 +71,10 @@ def tokenize(name: str) -> list[str]:
     return [tok for tok in re.split(r"[^A-Za-z0-9]+", text.lower()) if tok]
 
 
+_SEGMENT_WORDS = {"metacarpal": 0, "proximal": 1, "intermediate": 2, "distal": 3}
+"""Anatomical segment names (VRM / Unity Humanoid: index_proximal, thumbMetacarpal...)."""
+
+
 @dataclass(frozen=True)
 class ParsedName:
     side: str | None
@@ -78,6 +82,7 @@ class ParsedName:
     segment: int | None
     role: str | None
     tokens: tuple[str, ...]
+    segment_from_word: bool = False
 
 
 def parse_bone_name(name: str) -> ParsedName:
@@ -95,13 +100,17 @@ def parse_bone_name(name: str) -> ParsedName:
         if finger:
             break
     segment = None
+    from_word = False
     if finger_pos >= 0:
         for tok in tokens[finger_pos + 1:]:
             if tok.isdigit():
                 segment = int(tok)
                 break
+            if tok in _SEGMENT_WORDS:
+                segment, from_word = _SEGMENT_WORDS[tok], True
+                break
     role = _ROLE_TOKENS.get(tokens[0]) if tokens else None
-    return ParsedName(side, finger, segment, role, tuple(tokens))
+    return ParsedName(side, finger, segment, role, tuple(tokens), from_word)
 
 
 # ---------------------------------------------------------------------------
@@ -213,8 +222,12 @@ def _score_chain(rig: RigData, cand: ChainCandidate, parsed: dict[str, ParsedNam
             reasons.append(f"chain has {n} joint(s); 2-4 expected")
 
     segs = [parsed[b].segment for b in bones]
+    words = all(parsed[b].segment_from_word for b in bones)
     if all(s is not None for s in segs):
-        if all(segs[i + 1] == segs[i] + 1 for i in range(len(segs) - 1)):  # type: ignore[operator]
+        # Numbers must be consecutive (a gap means a missing bone); anatomical words only increasing
+        # (VRM 1.0 thumbs go metacarpal -> proximal -> distal).
+        step_ok = (lambda a, b: b > a) if words else (lambda a, b: b == a + 1)
+        if all(step_ok(segs[i], segs[i + 1]) for i in range(len(segs) - 1)):  # type: ignore[arg-type]
             score += 2
         else:
             conf = _min_conf(conf, "medium")
