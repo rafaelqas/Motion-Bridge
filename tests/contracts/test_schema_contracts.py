@@ -49,10 +49,16 @@ def _load_examples():
     for path in sorted(EXAMPLES.glob("*.json")):
         if path.name == "lip_sync_cues.json":
             continue
-        yield path.name, json.loads(path.read_text(encoding="utf-8").replace("${plan_id}", "plan_0123456789abcdef"))
-    for line_no, line in enumerate((EXAMPLES / "agent_session.jsonl").read_text(encoding="utf-8").splitlines(), 1):
-        if line.strip():
-            yield f"agent_session.jsonl:{line_no}", json.loads(line.replace("${plan_id}", "plan_0123456789abcdef"))
+        data = json.loads(path.read_text(encoding="utf-8").replace("${plan_id}", "plan_0123456789abcdef"))
+        if isinstance(data, list):  # a batch of commands
+            for index, command in enumerate(data):
+                yield f"{path.name}[{index}]", command
+        else:
+            yield path.name, data
+    for session in sorted(EXAMPLES.glob("*.jsonl")):
+        for line_no, line in enumerate(session.read_text(encoding="utf-8").splitlines(), 1):
+            if line.strip():
+                yield f"{session.name}:{line_no}", json.loads(line.replace("${plan_id}", "plan_0123456789abcdef"))
 
 
 class SchemaContractTests(unittest.TestCase):
