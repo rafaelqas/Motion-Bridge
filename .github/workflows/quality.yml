@@ -1,0 +1,25 @@
+# Core quality gate: runs without Blender on Python 3.11 (Blender 4.5 line) and 3.13 (Blender 5.x line).
+# Not executed yet: the repository has no remote. Run locally with `python scripts/run_all_tests.py`.
+name: quality
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Packaged copies match sources
+        run: python scripts/sync_core.py --check
+      - name: Unit tests
+        run: python -m unittest discover -s tests/unit -t tests/unit -v
+      - name: Contract tests
+        run: python -m unittest discover -s tests/contracts -t tests/contracts -v

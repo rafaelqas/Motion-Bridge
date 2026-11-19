@@ -1,0 +1,20 @@
+# Blender integration on a runner that already has Blender installed (self-hosted, label "blender").
+# Set BLENDER_EXE on the runner. Not executed yet: no remote/runner exists for this repository.
+name: blender-smoke
+
+on:
+  workflow_dispatch:
+
+jobs:
+  integration:
+    runs-on: [self-hosted, blender]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, install in an isolated profile, integration tests, uninstall check
+        run: python scripts/run_all_tests.py
+      - name: Keep reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motionbridge-test-reports
+          path: tests/reports/

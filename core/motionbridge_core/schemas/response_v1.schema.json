@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:motionbridge:schema:response:v1",
+  "title": "MotionBridge response envelope (schema 1.x)",
+  "description": "Every operation answers with this envelope. 'data' is present on success, 'error' on failure.",
+  "type": "object",
+  "required": ["schema_version", "command_id", "status", "engine_version", "warnings", "artifacts"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}$"},
+    "command_id": {"oneOf": [{"type": "null"}, {"type": "string", "maxLength": 64}]},
+    "operation": {"oneOf": [{"type": "null"}, {"type": "string", "maxLength": 64}]},
+    "operation_id": {"oneOf": [{"type": "null"}, {"type": "string", "maxLength": 64}]},
+    "status": {"enum": ["ok", "error"]},
+    "engine_version": {"type": "string"},
+    "dry_run": {"type": "boolean"},
+    "data": {"type": "object"},
+    "error": {"$ref": "#/$defs/error"},
+    "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
+    "artifacts": {"type": "array", "items": {"$ref": "#/$defs/artifact"}}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"const": "ok"}}}, "then": {"required": ["data"], "not": {"required": ["error"]}}},
+    {"if": {"properties": {"status": {"const": "error"}}}, "then": {"required": ["error"], "not": {"required": ["data"]}}}
+  ],
+  "$defs": {
+    "error_code": {
+      "enum": [
+        "INVALID_SCHEMA",
+        "UNSUPPORTED_VERSION",
+        "INVALID_PARAMETER",
+        "CHARACTER_NOT_FOUND",
+        "RIG_NOT_CALIBRATED",
+        "AMBIGUOUS_BONE_MAP",
+        "UNSUPPORTED_RIG",
+        "CHANNEL_CONFLICT",
+        "PREVIEW_NOT_FOUND",
+        "ARTIFACT_MODIFIED",
+        "OPERATION_EXISTS_WITH_DIFFERENT_HASH",
+        "FILE_ACCESS_DENIED",
+        "AUDIO_BACKEND_UNAVAILABLE",
+        "UNREACHABLE_TARGET",
+        "SOLVER_FAILED",
+        "BLENDER_CONTEXT_UNAVAILABLE",
+        "TIMEOUT",
+        "INTERNAL_ERROR"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "details", "retryable"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"$ref": "#/$defs/error_code"},
+        "message": {"type": "string"},
+        "details": {"type": "object"},
+        "retryable": {"type": "boolean"}
+      }
+    },
+    "warning": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"},
+        "message": {"type": "string"},
+        "details": {"type": "object"}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["type", "name"],
+      "properties": {
+        "type": {"enum": ["action", "action_slot", "fcurve_set", "nla_track", "nla_strip", "text", "profile_file", "preview", "plan", "report"]},
+        "name": {"type": "string"},
+        "owned": {"type": "boolean"},
+        "operation_ids": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

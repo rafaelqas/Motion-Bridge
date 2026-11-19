@@ -1,0 +1,1 @@
+{"schema_version": "1.0", "command_id": "c-0003", "operation": "inspect_rig", "character_id": "RigA", "payload": {"include_matrices": false}}

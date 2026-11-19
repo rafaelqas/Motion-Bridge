@@ -1,0 +1,94 @@
+{
+  "timestamp": "2026-11-19T05:47:06",
+  "host": {
+    "os": "Windows-10-10.0.19045-SP0",
+    "processor": "Intel64 Family 6 Model 62 Stepping 4, GenuineIntel",
+    "machine": "AMD64"
+  },
+  "blender": "Blender 5.3.0",
+  "suites": {
+    "sync_check": {
+      "ok": true,
+      "problems": []
+    },
+    "unit": {
+      "ok": true,
+      "tests": 51,
+      "python": "3.11.15"
+    },
+    "contracts": {
+      "ok": true,
+      "tests": 26,
+      "python": "3.11.15"
+    },
+    "core_in_blender_python": {
+      "ok": true,
+      "tests": 77,
+      "python": "3.13.13"
+    },
+    "integration_blender": {
+      "ok": true,
+      "tests": 27,
+      "failures": [],
+      "uninstall": {
+        "clean": true,
+        "remove_exit_code": 0,
+        "leftover_package_dirs": []
+      },
+      "report": "tests\\reports\\integration-20261119-054751.json"
+    },
+    "ui_smoke": {
+      "ok": true,
+      "panel_draw_tracebacks": 0,
+      "screenshots": [
+        "dist/demo/ui_smoke.png",
+        "dist/demo/ui_smoke_lower_panels.png"
+      ]
+    }
+  },
+  "metrics": [
+    {
+      "name": "commit_fist",
+      "seconds": 0.0802,
+      "fcurves": 60,
+      "fidelity_deg": 1.07248
+    },
+    {
+      "name": "scene_evaluation_vs_engine",
+      "max_error_deg": 1.0725,
+      "frames": 22
+    },
+    {
+      "name": "demo_rig_fixture_a",
+      "plan_seconds": 0.0471,
+      "commit_seconds": 0.0564,
+      "fcurves": 60,
+      "keys": 348,
+      "fidelity_deg": 1.17115,
+      "max_step_deg_per_frame": 13.1819,
+      "file": "E:\\Motion Bridge\\dist\\demo\\motionbridge_demo_rig_fixture_a.blend"
+    },
+    {
+      "name": "demo_rig_fixture_b",
+      "plan_seconds": 0.0719,
+      "commit_seconds": 0.256,
+      "fcurves": 48,
+      "keys": 1473,
+      "fidelity_deg": 0.13009,
+      "max_step_deg_per_frame": 13.1819,
+      "file": "E:\\Motion Bridge\\dist\\demo\\motionbridge_demo_rig_fixture_b.blend"
+    },
+    {
+      "name": "inspect_rig",
+      "bones": 42,
+      "seconds": 0.0171
+    },
+    {
+      "name": "capabilities",
+      "blender": "5.3.0",
+      "operations": 14
+    }
+  ],
+  "successful": true,
+  "duration_seconds": 120.1
+}

@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "command_id": "c-0006",
+  "operation": "set_semantic_pose",
+  "character_id": "RigA",
+  "payload": {"side": "right", "fingers": {"index": {"curl": 0.0}, "middle": {"curl": 0.5}, "ring": {"curl": 1.0}}, "output": "preview"}
+}

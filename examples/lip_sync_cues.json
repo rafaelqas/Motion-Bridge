@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "audio_path": "assets/voice/linha01.wav",
+  "start_seconds": 0.0,
+  "cues": [
+    {"start_seconds": 0.00, "end_seconds": 0.11, "viseme_id": "silence"},
+    {"start_seconds": 0.11, "end_seconds": 0.27, "viseme_id": "B"},
+    {"start_seconds": 0.27, "end_seconds": 0.40, "viseme_id": "D"},
+    {"start_seconds": 0.40, "end_seconds": 0.53, "viseme_id": "A"}
+  ]
+}

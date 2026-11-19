@@ -1,0 +1,2209 @@
+{
+ "bone_count": 42,
+ "bones": [
+  {
+   "children": [
+    "chest"
+   ],
+   "constraints": [],
+   "depth": 0,
+   "head": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "length": 0.25,
+   "matrix_local": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     1.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "spine",
+   "parent": null,
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.0,
+    0.0,
+    1.25
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "neck",
+    "shoulder.L",
+    "shoulder.R"
+   ],
+   "constraints": [],
+   "depth": 1,
+   "head": [
+    0.0,
+    0.0,
+    1.25
+   ],
+   "length": 0.17,
+   "matrix_local": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     1.25
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "chest",
+   "parent": "spine",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.0,
+    0.0,
+    1.42
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "head"
+   ],
+   "constraints": [],
+   "depth": 2,
+   "head": [
+    0.0,
+    0.0,
+    1.42
+   ],
+   "length": 0.1,
+   "matrix_local": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     1.42
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "neck",
+   "parent": "chest",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.0,
+    0.0,
+    1.52
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 3,
+   "head": [
+    0.0,
+    0.0,
+    1.52
+   ],
+   "length": 0.23,
+   "matrix_local": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     1.52
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "head",
+   "parent": "neck",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.0,
+    0.0,
+    1.75
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "upper_arm.L"
+   ],
+   "constraints": [],
+   "depth": 2,
+   "head": [
+    0.03,
+    0.0,
+    1.4
+   ],
+   "length": 0.130384,
+   "matrix_local": [
+    [
+     0.005882,
+     0.997054,
+     -0.076471,
+     0.03
+    ],
+    [
+     -0.997055,
+     0.0,
+     -0.076696,
+     0.0
+    ],
+    [
+     -0.076471,
+     0.076696,
+     0.994118,
+     1.4
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "shoulder.L",
+   "parent": "chest",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.16,
+    0.0,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "forearm.L"
+   ],
+   "constraints": [],
+   "depth": 3,
+   "head": [
+    0.16,
+    0.0,
+    1.41
+   ],
+   "length": 0.28,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.16
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "upper_arm.L",
+   "parent": "shoulder.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.44,
+    0.0,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "hand.L"
+   ],
+   "constraints": [],
+   "depth": 4,
+   "head": [
+    0.44,
+    0.0,
+    1.41
+   ],
+   "length": 0.26,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.44
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "forearm.L",
+   "parent": "upper_arm.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.7,
+    0.0,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "index_01.L",
+    "middle_01.L",
+    "pinky_01.L",
+    "ring_01.L",
+    "thumb_01.L"
+   ],
+   "constraints": [],
+   "depth": 5,
+   "head": [
+    0.7,
+    0.0,
+    1.41
+   ],
+   "length": 0.09,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.7
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "hand.L",
+   "parent": "forearm.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.79,
+    0.0,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "index_02.L"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    0.79,
+    -0.027,
+    1.41
+   ],
+   "length": 0.04,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.79
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     -0.027
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "index_01.L",
+   "parent": "hand.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.83,
+    -0.027,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "index_03.L"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    0.83,
+    -0.027,
+    1.41
+   ],
+   "length": 0.025,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.83
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     -0.027
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "index_02.L",
+   "parent": "index_01.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.855,
+    -0.027,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    0.855,
+    -0.027,
+    1.41
+   ],
+   "length": 0.02,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.855
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     -0.027
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "index_03.L",
+   "parent": "index_02.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.875,
+    -0.027,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "middle_02.L"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    0.79,
+    -0.009,
+    1.41
+   ],
+   "length": 0.045,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.79
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     -0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "middle_01.L",
+   "parent": "hand.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.835,
+    -0.009,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "middle_03.L"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    0.835,
+    -0.009,
+    1.41
+   ],
+   "length": 0.028,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.835
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     -0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "middle_02.L",
+   "parent": "middle_01.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.863,
+    -0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    0.863,
+    -0.009,
+    1.41
+   ],
+   "length": 0.022,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.863
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     -0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "middle_03.L",
+   "parent": "middle_02.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.885,
+    -0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "pinky_02.L"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    0.79,
+    0.026,
+    1.41
+   ],
+   "length": 0.033,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.79
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.026
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "pinky_01.L",
+   "parent": "hand.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.823,
+    0.026,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "pinky_03.L"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    0.823,
+    0.026,
+    1.41
+   ],
+   "length": 0.021,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.823
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.026
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "pinky_02.L",
+   "parent": "pinky_01.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.844,
+    0.026,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    0.844,
+    0.026,
+    1.41
+   ],
+   "length": 0.018,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.844
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.026
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "pinky_03.L",
+   "parent": "pinky_02.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.862,
+    0.026,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "ring_02.L"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    0.79,
+    0.009,
+    1.41
+   ],
+   "length": 0.042,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.79
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "ring_01.L",
+   "parent": "hand.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.832,
+    0.009,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "ring_03.L"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    0.832,
+    0.009,
+    1.41
+   ],
+   "length": 0.026,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.832
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "ring_02.L",
+   "parent": "ring_01.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.858,
+    0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    0.858,
+    0.009,
+    1.41
+   ],
+   "length": 0.021,
+   "matrix_local": [
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.858
+    ],
+    [
+     -1.0,
+     0.0,
+     0.0,
+     0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "ring_03.L",
+   "parent": "ring_02.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.879,
+    0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "thumb_02.L"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    0.715,
+    -0.022,
+    1.402
+   ],
+   "length": 0.038445,
+   "matrix_local": [
+    [
+     -0.515738,
+     0.780341,
+     0.35367,
+     0.715
+    ],
+    [
+     -0.780341,
+     -0.598261,
+     0.182079,
+     -0.022
+    ],
+    [
+     0.35367,
+     -0.182078,
+     0.917477,
+     1.402
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "thumb_01.L",
+   "parent": "hand.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.745,
+    -0.045,
+    1.395
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "thumb_03.L"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    0.745,
+    -0.045,
+    1.395
+   ],
+   "length": 0.027749,
+   "matrix_local": [
+    [
+     -0.495336,
+     0.828863,
+     0.260055,
+     0.745
+    ],
+    [
+     -0.828863,
+     -0.540563,
+     0.144148,
+     -0.045
+    ],
+    [
+     0.260055,
+     -0.144148,
+     0.954774,
+     1.395
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "thumb_02.L",
+   "parent": "thumb_01.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.768,
+    -0.06,
+    1.391
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    0.768,
+    -0.06,
+    1.391
+   ],
+   "length": 0.021307,
+   "matrix_local": [
+    [
+     -0.475275,
+     0.844782,
+     0.245881,
+     0.768
+    ],
+    [
+     -0.844782,
+     -0.516256,
+     0.140798,
+     -0.06
+    ],
+    [
+     0.245881,
+     -0.140798,
+     0.95902,
+     1.391
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "thumb_03.L",
+   "parent": "thumb_02.L",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    0.786,
+    -0.071,
+    1.388
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "upper_arm.R"
+   ],
+   "constraints": [],
+   "depth": 2,
+   "head": [
+    -0.03,
+    0.0,
+    1.4
+   ],
+   "length": 0.130384,
+   "matrix_local": [
+    [
+     0.005882,
+     -0.997054,
+     0.076471,
+     -0.03
+    ],
+    [
+     0.997055,
+     0.0,
+     -0.076696,
+     0.0
+    ],
+    [
+     0.076471,
+     0.076696,
+     0.994118,
+     1.4
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "shoulder.R",
+   "parent": "chest",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.16,
+    0.0,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "forearm.R"
+   ],
+   "constraints": [],
+   "depth": 3,
+   "head": [
+    -0.16,
+    0.0,
+    1.41
+   ],
+   "length": 0.28,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.16
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "upper_arm.R",
+   "parent": "shoulder.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.44,
+    0.0,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "hand.R"
+   ],
+   "constraints": [],
+   "depth": 4,
+   "head": [
+    -0.44,
+    0.0,
+    1.41
+   ],
+   "length": 0.26,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.44
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "forearm.R",
+   "parent": "upper_arm.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.7,
+    0.0,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "index_01.R",
+    "middle_01.R",
+    "pinky_01.R",
+    "ring_01.R",
+    "thumb_01.R"
+   ],
+   "constraints": [],
+   "depth": 5,
+   "head": [
+    -0.7,
+    0.0,
+    1.41
+   ],
+   "length": 0.09,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.7
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "hand.R",
+   "parent": "forearm.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.79,
+    0.0,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "index_02.R"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    -0.79,
+    -0.027,
+    1.41
+   ],
+   "length": 0.04,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.79
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     -0.027
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "index_01.R",
+   "parent": "hand.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.83,
+    -0.027,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "index_03.R"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    -0.83,
+    -0.027,
+    1.41
+   ],
+   "length": 0.025,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.83
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     -0.027
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "index_02.R",
+   "parent": "index_01.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.855,
+    -0.027,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    -0.855,
+    -0.027,
+    1.41
+   ],
+   "length": 0.02,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.855
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     -0.027
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "index_03.R",
+   "parent": "index_02.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.875,
+    -0.027,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "middle_02.R"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    -0.79,
+    -0.009,
+    1.41
+   ],
+   "length": 0.045,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.79
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     -0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "middle_01.R",
+   "parent": "hand.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.835,
+    -0.009,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "middle_03.R"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    -0.835,
+    -0.009,
+    1.41
+   ],
+   "length": 0.028,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.835
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     -0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "middle_02.R",
+   "parent": "middle_01.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.863,
+    -0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    -0.863,
+    -0.009,
+    1.41
+   ],
+   "length": 0.022,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.863
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     -0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "middle_03.R",
+   "parent": "middle_02.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.885,
+    -0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "pinky_02.R"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    -0.79,
+    0.026,
+    1.41
+   ],
+   "length": 0.033,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.79
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.026
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "pinky_01.R",
+   "parent": "hand.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.823,
+    0.026,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "pinky_03.R"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    -0.823,
+    0.026,
+    1.41
+   ],
+   "length": 0.021,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.823
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.026
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "pinky_02.R",
+   "parent": "pinky_01.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.844,
+    0.026,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    -0.844,
+    0.026,
+    1.41
+   ],
+   "length": 0.018,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.844
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.026
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "pinky_03.R",
+   "parent": "pinky_02.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.862,
+    0.026,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "ring_02.R"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    -0.79,
+    0.009,
+    1.41
+   ],
+   "length": 0.042,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.79
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "ring_01.R",
+   "parent": "hand.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.832,
+    0.009,
+    1.41
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "ring_03.R"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    -0.832,
+    0.009,
+    1.41
+   ],
+   "length": 0.026,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.832
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "ring_02.R",
+   "parent": "ring_01.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.858,
+    0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    -0.858,
+    0.009,
+    1.41
+   ],
+   "length": 0.021,
+   "matrix_local": [
+    [
+     0.0,
+     -1.0,
+     0.0,
+     -0.858
+    ],
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.009
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     1.41
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "ring_03.R",
+   "parent": "ring_02.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.879,
+    0.009,
+    1.41
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "thumb_02.R"
+   ],
+   "constraints": [],
+   "depth": 6,
+   "head": [
+    -0.715,
+    -0.022,
+    1.402
+   ],
+   "length": 0.038445,
+   "matrix_local": [
+    [
+     -0.515738,
+     -0.780341,
+     -0.35367,
+     -0.715
+    ],
+    [
+     0.780341,
+     -0.598261,
+     0.182079,
+     -0.022
+    ],
+    [
+     -0.35367,
+     -0.182078,
+     0.917477,
+     1.402
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "thumb_01.R",
+   "parent": "hand.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.745,
+    -0.045,
+    1.395
+   ],
+   "use_connect": false,
+   "use_deform": true
+  },
+  {
+   "children": [
+    "thumb_03.R"
+   ],
+   "constraints": [],
+   "depth": 7,
+   "head": [
+    -0.745,
+    -0.045,
+    1.395
+   ],
+   "length": 0.027749,
+   "matrix_local": [
+    [
+     -0.495336,
+     -0.828863,
+     -0.260055,
+     -0.745
+    ],
+    [
+     0.828863,
+     -0.540563,
+     0.144148,
+     -0.045
+    ],
+    [
+     -0.260055,
+     -0.144148,
+     0.954774,
+     1.395
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "thumb_02.R",
+   "parent": "thumb_01.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.768,
+    -0.06,
+    1.391
+   ],
+   "use_connect": true,
+   "use_deform": true
+  },
+  {
+   "children": [],
+   "constraints": [],
+   "depth": 8,
+   "head": [
+    -0.768,
+    -0.06,
+    1.391
+   ],
+   "length": 0.021307,
+   "matrix_local": [
+    [
+     -0.475275,
+     -0.844782,
+     -0.245881,
+     -0.768
+    ],
+    [
+     0.844782,
+     -0.516256,
+     0.140798,
+     -0.06
+    ],
+    [
+     -0.245881,
+     -0.140798,
+     0.95902,
+     1.391
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "name": "thumb_03.R",
+   "parent": "thumb_02.R",
+   "rotation_mode": "QUATERNION",
+   "tail": [
+    -0.786,
+    -0.071,
+    1.388
+   ],
+   "use_connect": true,
+   "use_deform": true
+  }
+ ],
+ "character_id": "RigA",
+ "editable": true,
+ "finger_detection": {
+  "sides": {
+   "left": {
+    "fingers": {
+     "index": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "index_01.L",
+       "index_02.L",
+       "index_03.L"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "middle": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "middle_01.L",
+       "middle_02.L",
+       "middle_03.L"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "pinky": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "pinky_01.L",
+       "pinky_02.L",
+       "pinky_03.L"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "ring": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "ring_01.L",
+       "ring_02.L",
+       "ring_03.L"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "thumb": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "thumb_01.L",
+       "thumb_02.L",
+       "thumb_03.L"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     }
+    },
+    "hand_bone": "hand.L",
+    "hand_confidence": "high",
+    "hand_reasons": [],
+    "missing": []
+   },
+   "right": {
+    "fingers": {
+     "index": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "index_01.R",
+       "index_02.R",
+       "index_03.R"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "middle": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "middle_01.R",
+       "middle_02.R",
+       "middle_03.R"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "pinky": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "pinky_01.R",
+       "pinky_02.R",
+       "pinky_03.R"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "ring": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "ring_01.R",
+       "ring_02.R",
+       "ring_03.R"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     },
+     "thumb": {
+      "candidates": 1,
+      "confidence": "high",
+      "joints": [
+       "thumb_01.R",
+       "thumb_02.R",
+       "thumb_03.R"
+      ],
+      "reasons": [],
+      "role": null,
+      "side_source": "name"
+     }
+    },
+    "hand_bone": "hand.R",
+    "hand_confidence": "high",
+    "hand_reasons": [],
+    "missing": []
+   }
+  },
+  "unassigned_finger_bones": [],
+  "warnings": []
+ },
+ "fingerprint": "sha256:0a9c89db4a4fd7dea07e475bf57e5ecd7c4565340d7453cf9bf9c70d68bad6e0",
+ "object_scale": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "profile": {
+  "details": {
+   "action": "propose_rig_profile, then calibrate_rig",
+   "reason": "no_profile"
+  },
+  "status": "none"
+ },
+ "unit_scale": 1.0
+}

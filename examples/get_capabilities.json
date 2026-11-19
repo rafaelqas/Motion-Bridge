@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "command_id": "c-0001",
+  "operation": "get_capabilities",
+  "character_id": null,
+  "dry_run": true,
+  "payload": {}
+}

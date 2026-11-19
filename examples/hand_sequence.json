@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "command_id": "seq-001",
+  "operation": "plan_animation",
+  "character_id": "RigA",
+  "payload": {
+    "clips": [
+      {"type": "gesture", "operation_id": "demo_open", "gesture": "open_hand", "side": "right", "start_seconds": 0.0, "duration_seconds": 1.0},
+      {"type": "gesture", "operation_id": "demo_fist", "gesture": "fist", "side": "right", "start_seconds": 1.0, "duration_seconds": 1.0, "stagger_seconds": 0.03},
+      {"type": "gesture", "operation_id": "demo_point", "gesture": "point", "side": "right", "start_seconds": 2.0, "duration_seconds": 1.0},
+      {"type": "gesture", "operation_id": "demo_thumbs_up", "gesture": "thumbs_up", "side": "right", "start_seconds": 3.0, "duration_seconds": 1.0}
+    ]
+  }
+}

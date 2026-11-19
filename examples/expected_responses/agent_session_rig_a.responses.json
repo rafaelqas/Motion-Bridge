@@ -1,0 +1,3227 @@
+[
+  {
+    "schema_version": "1.0",
+    "command_id": "s-01",
+    "operation": "get_capabilities",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "plugin_version": "0.1.0",
+      "engine_version": "0.1.0",
+      "schema_version": "1.0",
+      "profile_schema_version": "1.0",
+      "host": {
+        "host": "blender",
+        "host_version": "5.3.0",
+        "platform": "Windows 10",
+        "python": "3.13.13"
+      },
+      "capabilities": [
+        "inspect_rig",
+        "rig_detection",
+        "rig_calibration",
+        "hand_curl",
+        "hand_gestures",
+        "preview_static",
+        "preview_live",
+        "commit_actions",
+        "timeline_conflicts",
+        "validation"
+      ],
+      "operations": {
+        "available": [
+          "get_capabilities",
+          "list_characters",
+          "inspect_rig",
+          "propose_rig_profile",
+          "calibrate_rig",
+          "set_semantic_pose",
+          "animate_gesture",
+          "plan_animation",
+          "preview_animation",
+          "cancel_preview",
+          "commit_animation",
+          "inspect_animation",
+          "remove_animation",
+          "validate_animation"
+        ],
+        "planned": {
+          "import_visemes": "M3",
+          "animate_target": "M5"
+        }
+      },
+      "gestures": [
+        {
+          "name": "fist",
+          "description": "Coordinated closing of all fingers; thumb folded at 0.75 curl.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.thumb.curl",
+            "hand.<side>.index.curl",
+            "hand.<side>.middle.curl",
+            "hand.<side>.ring.curl",
+            "hand.<side>.pinky.curl"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "thumb opposition is not modeled until M2; thumb uses its calibrated flex axis only"
+          ]
+        },
+        {
+          "name": "open_hand",
+          "description": "All fingers extended to the calibrated neutral pose.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.thumb.curl",
+            "hand.<side>.index.curl",
+            "hand.<side>.middle.curl",
+            "hand.<side>.ring.curl",
+            "hand.<side>.pinky.curl"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "strength has no effect in schema 1.0: the target is always the open pose"
+          ]
+        },
+        {
+          "name": "point",
+          "description": "One long finger (index by default) extended, the others flexed, thumb at 0.6.",
+          "params": [
+            "side",
+            "finger",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.thumb.curl",
+            "hand.<side>.index.curl",
+            "hand.<side>.middle.curl",
+            "hand.<side>.ring.curl",
+            "hand.<side>.pinky.curl"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "extended finger mapped"
+          ],
+          "limitations": [
+            "no spatial target: use animate_target (M5) to aim at a point"
+          ]
+        },
+        {
+          "name": "thumbs_up",
+          "description": "Thumb extended, long fingers flexed.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.thumb.curl",
+            "hand.<side>.index.curl",
+            "hand.<side>.middle.curl",
+            "hand.<side>.ring.curl",
+            "hand.<side>.pinky.curl"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "wrist orientation is not changed; only fingers are animated"
+          ]
+        }
+      ],
+      "easings": [
+        "linear",
+        "smoothstep",
+        "ease_in_out_cubic",
+        "bezier"
+      ],
+      "keying": [
+        "sparse",
+        "bake"
+      ],
+      "placements": [
+        "auto",
+        "active_action",
+        "nla"
+      ],
+      "policies": {
+        "on_conflict": [
+          "error",
+          "replace_owned"
+        ],
+        "reserved": {
+          "on_conflict": [
+            "blend"
+          ]
+        }
+      },
+      "limits": {
+        "max_command_bytes": 262144,
+        "max_clips_per_plan": 64,
+        "max_duration_seconds": 600,
+        "plans_cached": 64
+      },
+      "units": {
+        "time": "seconds",
+        "angles": "radians",
+        "intensity": "[0,1]",
+        "sides": "character point of view",
+        "frame": "seconds * fps / fps_base + scene.frame_start"
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-02",
+    "operation": "list_characters",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "characters": [
+        {
+          "character_id": "RigA",
+          "selected": true,
+          "active": true,
+          "bone_count": 42,
+          "editable": true,
+          "active_action": null,
+          "nla_tracks": 0,
+          "profile_status": "none",
+          "owned_clips": 0
+        }
+      ],
+      "count": 1
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-03",
+    "operation": "propose_rig_profile",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "profile": {
+        "schema_version": "1.0",
+        "profile_id": "RigA_44c7da658c0d",
+        "character_id": "RigA",
+        "rig_fingerprint": "sha256:44c7da658c0dd20a8401884b07c5427945f7fafbcf5973ead567149185b31516",
+        "unit_scale": 1.0,
+        "engine_version": "0.1.0",
+        "created_with": {
+          "host": "blender",
+          "host_version": "5.3.0",
+          "platform": "Windows 10",
+          "python": "3.13.13"
+        },
+        "calibration_method": "geometric_palm_chirality_v1",
+        "notes": [],
+        "sides": {
+          "left": {
+            "hand_bone": "hand.L",
+            "fingers": {
+              "thumb": {
+                "joints": [
+                  "thumb_01.L",
+                  "thumb_02.L",
+                  "thumb_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    -0.5441,
+                    0.0,
+                    0.839021
+                  ],
+                  [
+                    -0.597138,
+                    0.0,
+                    0.802139
+                  ],
+                  [
+                    -0.600105,
+                    0.0,
+                    0.799921
+                  ]
+                ],
+                "flex_signs": [
+                  1,
+                  1,
+                  1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    0.55
+                  ],
+                  [
+                    0.0,
+                    0.85
+                  ],
+                  [
+                    0.0,
+                    1.1
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  32.963,
+                  36.665,
+                  36.877
+                ],
+                "curl_response": "linear",
+                "confidence": "medium",
+                "reasons": [
+                  "'thumb_01.L' flex axis is 33.0 deg away from local X/Z; using exact axis",
+                  "thumb flex direction estimated heuristically (toward palm and pinky side)",
+                  "'thumb_02.L' flex axis is 36.7 deg away from local X/Z; using exact axis",
+                  "'thumb_03.L' flex axis is 36.9 deg away from local X/Z; using exact axis"
+                ],
+                "calibrated": false
+              },
+              "index": {
+                "joints": [
+                  "index_01.L",
+                  "index_02.L",
+                  "index_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              },
+              "middle": {
+                "joints": [
+                  "middle_01.L",
+                  "middle_02.L",
+                  "middle_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              },
+              "ring": {
+                "joints": [
+                  "ring_01.L",
+                  "ring_02.L",
+                  "ring_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              },
+              "pinky": {
+                "joints": [
+                  "pinky_01.L",
+                  "pinky_02.L",
+                  "pinky_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              }
+            },
+            "palm_normal_armature": [
+              0.0,
+              0.0,
+              -1.0
+            ]
+          },
+          "right": {
+            "hand_bone": "hand.R",
+            "fingers": {
+              "thumb": {
+                "joints": [
+                  "thumb_01.R",
+                  "thumb_02.R",
+                  "thumb_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    -0.5441,
+                    0.0,
+                    -0.839021
+                  ],
+                  [
+                    -0.597138,
+                    0.0,
+                    -0.802139
+                  ],
+                  [
+                    -0.600105,
+                    0.0,
+                    -0.799921
+                  ]
+                ],
+                "flex_signs": [
+                  1,
+                  1,
+                  1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    0.55
+                  ],
+                  [
+                    0.0,
+                    0.85
+                  ],
+                  [
+                    0.0,
+                    1.1
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  32.963,
+                  36.665,
+                  36.877
+                ],
+                "curl_response": "linear",
+                "confidence": "medium",
+                "reasons": [
+                  "'thumb_01.R' flex axis is 33.0 deg away from local X/Z; using exact axis",
+                  "thumb flex direction estimated heuristically (toward palm and pinky side)",
+                  "'thumb_02.R' flex axis is 36.7 deg away from local X/Z; using exact axis",
+                  "'thumb_03.R' flex axis is 36.9 deg away from local X/Z; using exact axis"
+                ],
+                "calibrated": false
+              },
+              "index": {
+                "joints": [
+                  "index_01.R",
+                  "index_02.R",
+                  "index_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              },
+              "middle": {
+                "joints": [
+                  "middle_01.R",
+                  "middle_02.R",
+                  "middle_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              },
+              "ring": {
+                "joints": [
+                  "ring_01.R",
+                  "ring_02.R",
+                  "ring_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              },
+              "pinky": {
+                "joints": [
+                  "pinky_01.R",
+                  "pinky_02.R",
+                  "pinky_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": false
+              }
+            },
+            "palm_normal_armature": [
+              0.0,
+              0.0,
+              -1.0
+            ]
+          }
+        }
+      },
+      "diagnostics": {
+        "detection": {
+          "sides": {
+            "left": {
+              "fingers": {
+                "thumb": {
+                  "joints": [
+                    "thumb_01.L",
+                    "thumb_02.L",
+                    "thumb_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "index": {
+                  "joints": [
+                    "index_01.L",
+                    "index_02.L",
+                    "index_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "middle": {
+                  "joints": [
+                    "middle_01.L",
+                    "middle_02.L",
+                    "middle_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "ring": {
+                  "joints": [
+                    "ring_01.L",
+                    "ring_02.L",
+                    "ring_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "pinky": {
+                  "joints": [
+                    "pinky_01.L",
+                    "pinky_02.L",
+                    "pinky_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                }
+              },
+              "missing": [],
+              "hand_bone": "hand.L",
+              "hand_confidence": "high",
+              "hand_reasons": []
+            },
+            "right": {
+              "fingers": {
+                "thumb": {
+                  "joints": [
+                    "thumb_01.R",
+                    "thumb_02.R",
+                    "thumb_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "index": {
+                  "joints": [
+                    "index_01.R",
+                    "index_02.R",
+                    "index_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "middle": {
+                  "joints": [
+                    "middle_01.R",
+                    "middle_02.R",
+                    "middle_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "ring": {
+                  "joints": [
+                    "ring_01.R",
+                    "ring_02.R",
+                    "ring_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "pinky": {
+                  "joints": [
+                    "pinky_01.R",
+                    "pinky_02.R",
+                    "pinky_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                }
+              },
+              "missing": [],
+              "hand_bone": "hand.R",
+              "hand_confidence": "high",
+              "hand_reasons": []
+            }
+          },
+          "warnings": [],
+          "unassigned_finger_bones": []
+        },
+        "notes": [],
+        "overrides_applied": []
+      },
+      "low_confidence": [],
+      "needs_review": false,
+      "saved": false
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-04",
+    "operation": "calibrate_rig",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [
+      {
+        "type": "text",
+        "name": "MB_profile_RigA.json",
+        "owned": true
+      }
+    ],
+    "data": {
+      "profile_id": "RigA_44c7da658c0d",
+      "profile": {
+        "schema_version": "1.0",
+        "profile_id": "RigA_44c7da658c0d",
+        "character_id": "RigA",
+        "rig_fingerprint": "sha256:44c7da658c0dd20a8401884b07c5427945f7fafbcf5973ead567149185b31516",
+        "unit_scale": 1.0,
+        "engine_version": "0.1.0",
+        "created_with": {
+          "host": "blender",
+          "host_version": "5.3.0",
+          "platform": "Windows 10",
+          "python": "3.13.13"
+        },
+        "calibration_method": "geometric_palm_chirality_v1",
+        "notes": [],
+        "sides": {
+          "left": {
+            "hand_bone": "hand.L",
+            "fingers": {
+              "thumb": {
+                "joints": [
+                  "thumb_01.L",
+                  "thumb_02.L",
+                  "thumb_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    -0.5441,
+                    0.0,
+                    0.839021
+                  ],
+                  [
+                    -0.597138,
+                    0.0,
+                    0.802139
+                  ],
+                  [
+                    -0.600105,
+                    0.0,
+                    0.799921
+                  ]
+                ],
+                "flex_signs": [
+                  1,
+                  1,
+                  1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    0.55
+                  ],
+                  [
+                    0.0,
+                    0.85
+                  ],
+                  [
+                    0.0,
+                    1.1
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  32.963,
+                  36.665,
+                  36.877
+                ],
+                "curl_response": "linear",
+                "confidence": "medium",
+                "reasons": [
+                  "'thumb_01.L' flex axis is 33.0 deg away from local X/Z; using exact axis",
+                  "thumb flex direction estimated heuristically (toward palm and pinky side)",
+                  "'thumb_02.L' flex axis is 36.7 deg away from local X/Z; using exact axis",
+                  "'thumb_03.L' flex axis is 36.9 deg away from local X/Z; using exact axis"
+                ],
+                "calibrated": true
+              },
+              "index": {
+                "joints": [
+                  "index_01.L",
+                  "index_02.L",
+                  "index_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              },
+              "middle": {
+                "joints": [
+                  "middle_01.L",
+                  "middle_02.L",
+                  "middle_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              },
+              "ring": {
+                "joints": [
+                  "ring_01.L",
+                  "ring_02.L",
+                  "ring_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              },
+              "pinky": {
+                "joints": [
+                  "pinky_01.L",
+                  "pinky_02.L",
+                  "pinky_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              }
+            },
+            "palm_normal_armature": [
+              0.0,
+              0.0,
+              -1.0
+            ]
+          },
+          "right": {
+            "hand_bone": "hand.R",
+            "fingers": {
+              "thumb": {
+                "joints": [
+                  "thumb_01.R",
+                  "thumb_02.R",
+                  "thumb_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    -0.5441,
+                    0.0,
+                    -0.839021
+                  ],
+                  [
+                    -0.597138,
+                    0.0,
+                    -0.802139
+                  ],
+                  [
+                    -0.600105,
+                    0.0,
+                    -0.799921
+                  ]
+                ],
+                "flex_signs": [
+                  1,
+                  1,
+                  1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    0.55
+                  ],
+                  [
+                    0.0,
+                    0.85
+                  ],
+                  [
+                    0.0,
+                    1.1
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  32.963,
+                  36.665,
+                  36.877
+                ],
+                "curl_response": "linear",
+                "confidence": "medium",
+                "reasons": [
+                  "'thumb_01.R' flex axis is 33.0 deg away from local X/Z; using exact axis",
+                  "thumb flex direction estimated heuristically (toward palm and pinky side)",
+                  "'thumb_02.R' flex axis is 36.7 deg away from local X/Z; using exact axis",
+                  "'thumb_03.R' flex axis is 36.9 deg away from local X/Z; using exact axis"
+                ],
+                "calibrated": true
+              },
+              "index": {
+                "joints": [
+                  "index_01.R",
+                  "index_02.R",
+                  "index_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              },
+              "middle": {
+                "joints": [
+                  "middle_01.R",
+                  "middle_02.R",
+                  "middle_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              },
+              "ring": {
+                "joints": [
+                  "ring_01.R",
+                  "ring_02.R",
+                  "ring_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              },
+              "pinky": {
+                "joints": [
+                  "pinky_01.R",
+                  "pinky_02.R",
+                  "pinky_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true
+              }
+            },
+            "palm_normal_armature": [
+              0.0,
+              0.0,
+              -1.0
+            ]
+          }
+        }
+      },
+      "diagnostics": {
+        "detection": {
+          "sides": {
+            "left": {
+              "fingers": {
+                "thumb": {
+                  "joints": [
+                    "thumb_01.L",
+                    "thumb_02.L",
+                    "thumb_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "index": {
+                  "joints": [
+                    "index_01.L",
+                    "index_02.L",
+                    "index_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "middle": {
+                  "joints": [
+                    "middle_01.L",
+                    "middle_02.L",
+                    "middle_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "ring": {
+                  "joints": [
+                    "ring_01.L",
+                    "ring_02.L",
+                    "ring_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "pinky": {
+                  "joints": [
+                    "pinky_01.L",
+                    "pinky_02.L",
+                    "pinky_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                }
+              },
+              "missing": [],
+              "hand_bone": "hand.L",
+              "hand_confidence": "high",
+              "hand_reasons": []
+            },
+            "right": {
+              "fingers": {
+                "thumb": {
+                  "joints": [
+                    "thumb_01.R",
+                    "thumb_02.R",
+                    "thumb_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "index": {
+                  "joints": [
+                    "index_01.R",
+                    "index_02.R",
+                    "index_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "middle": {
+                  "joints": [
+                    "middle_01.R",
+                    "middle_02.R",
+                    "middle_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "ring": {
+                  "joints": [
+                    "ring_01.R",
+                    "ring_02.R",
+                    "ring_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "pinky": {
+                  "joints": [
+                    "pinky_01.R",
+                    "pinky_02.R",
+                    "pinky_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                }
+              },
+              "missing": [],
+              "hand_bone": "hand.R",
+              "hand_confidence": "high",
+              "hand_reasons": []
+            }
+          },
+          "warnings": [],
+          "unassigned_finger_bones": []
+        },
+        "notes": [],
+        "overrides_applied": []
+      },
+      "low_confidence": [],
+      "saved": true
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-05",
+    "operation": "plan_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": true,
+    "warnings": [],
+    "artifacts": [
+      {
+        "type": "plan",
+        "name": "plan_7bfc4fd09d1d50ef",
+        "owned": true,
+        "operation_ids": [
+          "demo_open",
+          "demo_fist",
+          "demo_point",
+          "demo_thumbs_up"
+        ]
+      }
+    ],
+    "data": {
+      "plan_id": "plan_7bfc4fd09d1d50ef",
+      "character_id": "RigA",
+      "profile_id": "RigA_44c7da658c0d",
+      "profile_source": "saved",
+      "clips": [
+        {
+          "kind": "gesture",
+          "gesture": "open_hand",
+          "side": "right",
+          "start_seconds": 0.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_open",
+          "end_seconds": 1.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:31f881e9b02be7955ed16bace229f47c126c9848cbbcaa390cf3b74405f0b449",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_open",
+            "start_frame": 1.0,
+            "end_frame": 25.0,
+            "finger_windows_frames": {
+              "thumb": [
+                1.0,
+                25.0
+              ],
+              "index": [
+                1.0,
+                25.0
+              ],
+              "middle": [
+                1.0,
+                25.0
+              ],
+              "ring": [
+                1.0,
+                25.0
+              ],
+              "pinky": [
+                1.0,
+                25.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "fist",
+          "side": "right",
+          "start_seconds": 1.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.75,
+            "index": 1.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.03,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_fist",
+          "end_seconds": 2.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:131942a5ede79236bae694cecb80d6b3ca78beb99f98a3c3feaf20121ac9c1d3",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_fist",
+            "start_frame": 25.0,
+            "end_frame": 49.0,
+            "finger_windows_frames": {
+              "thumb": [
+                25.0,
+                49.0
+              ],
+              "index": [
+                25.72,
+                49.0
+              ],
+              "middle": [
+                26.44,
+                49.0
+              ],
+              "ring": [
+                27.16,
+                49.0
+              ],
+              "pinky": [
+                27.88,
+                49.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "point",
+          "side": "right",
+          "start_seconds": 2.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.6,
+            "index": 0.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "finger": "index",
+            "strength": 1.0
+          },
+          "operation_id": "demo_point",
+          "end_seconds": 3.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:b578a857624eb7e3f00e1f5242fb00b85bd9d3bbdbb01de0ef157ffa0f802120",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_point",
+            "start_frame": 49.0,
+            "end_frame": 73.0,
+            "finger_windows_frames": {
+              "thumb": [
+                49.0,
+                73.0
+              ],
+              "index": [
+                49.0,
+                73.0
+              ],
+              "middle": [
+                49.0,
+                73.0
+              ],
+              "ring": [
+                49.0,
+                73.0
+              ],
+              "pinky": [
+                49.0,
+                73.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "thumbs_up",
+          "side": "right",
+          "start_seconds": 3.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.0,
+            "index": 1.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_thumbs_up",
+          "end_seconds": 4.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:0bee2840b0d26d79b37b3eb49d0fb609c7b7e3e11f10fd5eb2da0061b6ae3561",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_thumbs_up",
+            "start_frame": 73.0,
+            "end_frame": 97.0,
+            "finger_windows_frames": {
+              "thumb": [
+                73.0,
+                97.0
+              ],
+              "index": [
+                73.0,
+                97.0
+              ],
+              "middle": [
+                73.0,
+                97.0
+              ],
+              "ring": [
+                73.0,
+                97.0
+              ],
+              "pinky": [
+                73.0,
+                97.0
+              ]
+            }
+          }
+        }
+      ],
+      "conflicts": {
+        "committed": [],
+        "foreign": [],
+        "existing_operation_ids": []
+      },
+      "cost": {
+        "fcurves": 60,
+        "keys": 348,
+        "bones": 15
+      },
+      "frame_range": [
+        1.0,
+        97.0
+      ],
+      "time_map": {
+        "fps": 24.0,
+        "fps_base": 1.0,
+        "frame_origin": 1.0
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-06",
+    "operation": "preview_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [
+      {
+        "code": "PREVIEW_NOT_SAVED",
+        "message": "Preview is temporary: it is not saved with the file. Commit to keep it.",
+        "details": {
+          "preview_id": "pv_0001"
+        }
+      }
+    ],
+    "artifacts": [
+      {
+        "type": "preview",
+        "name": "pv_0001",
+        "owned": true
+      }
+    ],
+    "data": {
+      "preview_id": "pv_0001",
+      "mode": "static",
+      "bones": [
+        "index_01.R",
+        "index_02.R",
+        "index_03.R",
+        "middle_01.R",
+        "middle_02.R",
+        "middle_03.R",
+        "pinky_01.R",
+        "pinky_02.R",
+        "pinky_03.R",
+        "ring_01.R",
+        "ring_02.R",
+        "ring_03.R",
+        "thumb_01.R",
+        "thumb_02.R",
+        "thumb_03.R"
+      ],
+      "applied": true,
+      "time_seconds": 2.5,
+      "time_frame": 61.0,
+      "key_frames": [
+        1.0,
+        25.0,
+        49.0,
+        73.0,
+        97.0
+      ]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-07",
+    "operation": "validate_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "passed": true,
+      "violations": [],
+      "metrics": {
+        "sampled_frames": [
+          -1,
+          99
+        ],
+        "sample_count": 101,
+        "max_limit_excess_rad": 0.0,
+        "max_step_deg_per_frame": 13.1819,
+        "max_step_location": {
+          "bone": "pinky_02.R",
+          "frame": 38
+        },
+        "timing": [
+          {
+            "operation_id": "demo_open",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "demo_fist",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "demo_point",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "demo_thumbs_up",
+            "max_error_frames": 0.0
+          }
+        ]
+      },
+      "scope": {
+        "type": "plan",
+        "plan_id": "plan_7bfc4fd09d1d50ef"
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-08",
+    "operation": "cancel_preview",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "cancelled": [
+        "pv_0001"
+      ],
+      "restored": [
+        {
+          "preview_id": "pv_0001",
+          "character_id": "RigA",
+          "bones": 15
+        }
+      ],
+      "active_previews": 0
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-09",
+    "operation": "commit_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [
+      {
+        "type": "action",
+        "name": "MB_RigA",
+        "owned": true,
+        "created": true,
+        "slot": "OBRigA",
+        "fcurves": 60,
+        "placement": "active_action",
+        "operation_ids": [
+          "demo_open",
+          "demo_fist",
+          "demo_point",
+          "demo_thumbs_up"
+        ]
+      },
+      {
+        "type": "action_slot",
+        "name": "OBRigA",
+        "owned": true,
+        "placement": "active_action",
+        "operation_ids": [
+          "demo_open",
+          "demo_fist",
+          "demo_point",
+          "demo_thumbs_up"
+        ]
+      }
+    ],
+    "data": {
+      "committed": [
+        "demo_open",
+        "demo_fist",
+        "demo_point",
+        "demo_thumbs_up"
+      ],
+      "unchanged": [],
+      "replaced": [],
+      "removed_by_policy": [],
+      "clips": [
+        {
+          "kind": "gesture",
+          "gesture": "open_hand",
+          "side": "right",
+          "start_seconds": 0.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_open",
+          "end_seconds": 1.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:31f881e9b02be7955ed16bace229f47c126c9848cbbcaa390cf3b74405f0b449",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ]
+        },
+        {
+          "kind": "gesture",
+          "gesture": "fist",
+          "side": "right",
+          "start_seconds": 1.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.75,
+            "index": 1.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.03,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_fist",
+          "end_seconds": 2.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:131942a5ede79236bae694cecb80d6b3ca78beb99f98a3c3feaf20121ac9c1d3",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ]
+        },
+        {
+          "kind": "gesture",
+          "gesture": "point",
+          "side": "right",
+          "start_seconds": 2.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.6,
+            "index": 0.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "finger": "index",
+            "strength": 1.0
+          },
+          "operation_id": "demo_point",
+          "end_seconds": 3.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:b578a857624eb7e3f00e1f5242fb00b85bd9d3bbdbb01de0ef157ffa0f802120",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ]
+        },
+        {
+          "kind": "gesture",
+          "gesture": "thumbs_up",
+          "side": "right",
+          "start_seconds": 3.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.0,
+            "index": 1.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_thumbs_up",
+          "end_seconds": 4.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:0bee2840b0d26d79b37b3eb49d0fb609c7b7e3e11f10fd5eb2da0061b6ae3561",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ]
+        }
+      ],
+      "fcurve_count": 60,
+      "key_count": 348,
+      "frame_range": [
+        1.0,
+        97.0
+      ],
+      "written": true
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-10",
+    "operation": "validate_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "passed": true,
+      "violations": [],
+      "metrics": {
+        "sampled_frames": [
+          -1,
+          99
+        ],
+        "sample_count": 101,
+        "max_limit_excess_rad": 0.0,
+        "max_step_deg_per_frame": 13.1819,
+        "max_step_location": {
+          "bone": "pinky_02.R",
+          "frame": 38
+        },
+        "timing": [
+          {
+            "operation_id": "demo_open",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "demo_fist",
+            "max_error_frames": 1e-06
+          },
+          {
+            "operation_id": "demo_point",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "demo_thumbs_up",
+            "max_error_frames": 0.0
+          }
+        ]
+      },
+      "fidelity": {
+        "passed": true,
+        "max_error_deg": 1.17115,
+        "worst_location": {
+          "bone": "middle_02.R",
+          "frame": 35
+        },
+        "tolerance_deg": 2.5,
+        "missing_bones": []
+      },
+      "scope": {
+        "type": "committed",
+        "keying": "sparse"
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "command_id": "s-11",
+    "operation": "inspect_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.1.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "has_owned_animation": true,
+      "modified_channels": [],
+      "modified": false,
+      "keying": "sparse",
+      "profile_id": "RigA_44c7da658c0d",
+      "time_map": {
+        "fps": 24.0,
+        "fps_base": 1.0,
+        "frame_origin": 1.0
+      },
+      "artifacts": [
+        {
+          "created": true,
+          "fcurves": 60,
+          "name": "MB_RigA",
+          "owned": true,
+          "placement": "active_action",
+          "slot": "OBRigA",
+          "type": "action"
+        },
+        {
+          "name": "OBRigA",
+          "owned": true,
+          "placement": "active_action",
+          "type": "action_slot"
+        }
+      ],
+      "clips": [
+        {
+          "kind": "gesture",
+          "gesture": "open_hand",
+          "side": "right",
+          "start_seconds": 0.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_open",
+          "end_seconds": 1.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:31f881e9b02be7955ed16bace229f47c126c9848cbbcaa390cf3b74405f0b449",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_open",
+            "start_frame": 1.0,
+            "end_frame": 25.0,
+            "finger_windows_frames": {
+              "thumb": [
+                1.0,
+                25.0
+              ],
+              "index": [
+                1.0,
+                25.0
+              ],
+              "middle": [
+                1.0,
+                25.0
+              ],
+              "ring": [
+                1.0,
+                25.0
+              ],
+              "pinky": [
+                1.0,
+                25.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "fist",
+          "side": "right",
+          "start_seconds": 1.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.75,
+            "index": 1.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.03,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_fist",
+          "end_seconds": 2.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:131942a5ede79236bae694cecb80d6b3ca78beb99f98a3c3feaf20121ac9c1d3",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_fist",
+            "start_frame": 25.0,
+            "end_frame": 49.0,
+            "finger_windows_frames": {
+              "thumb": [
+                25.0,
+                49.0
+              ],
+              "index": [
+                25.72,
+                49.0
+              ],
+              "middle": [
+                26.44,
+                49.0
+              ],
+              "ring": [
+                27.16,
+                49.0
+              ],
+              "pinky": [
+                27.88,
+                49.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "point",
+          "side": "right",
+          "start_seconds": 2.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.6,
+            "index": 0.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "finger": "index",
+            "strength": 1.0
+          },
+          "operation_id": "demo_point",
+          "end_seconds": 3.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:b578a857624eb7e3f00e1f5242fb00b85bd9d3bbdbb01de0ef157ffa0f802120",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_point",
+            "start_frame": 49.0,
+            "end_frame": 73.0,
+            "finger_windows_frames": {
+              "thumb": [
+                49.0,
+                73.0
+              ],
+              "index": [
+                49.0,
+                73.0
+              ],
+              "middle": [
+                49.0,
+                73.0
+              ],
+              "ring": [
+                49.0,
+                73.0
+              ],
+              "pinky": [
+                49.0,
+                73.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "thumbs_up",
+          "side": "right",
+          "start_seconds": 3.0,
+          "duration_seconds": 1.0,
+          "target": {
+            "thumb": 0.0,
+            "index": 1.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "operation_id": "demo_thumbs_up",
+          "end_seconds": 4.0,
+          "engine_version": "0.1.0",
+          "clip_hash": "sha256:0bee2840b0d26d79b37b3eb49d0fb609c7b7e3e11f10fd5eb2da0061b6ae3561",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl"
+          ],
+          "frames": {
+            "operation_id": "demo_thumbs_up",
+            "start_frame": 73.0,
+            "end_frame": 97.0,
+            "finger_windows_frames": {
+              "thumb": [
+                73.0,
+                97.0
+              ],
+              "index": [
+                73.0,
+                97.0
+              ],
+              "middle": [
+                73.0,
+                97.0
+              ],
+              "ring": [
+                73.0,
+                97.0
+              ],
+              "pinky": [
+                73.0,
+                97.0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+]

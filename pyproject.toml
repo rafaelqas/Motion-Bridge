@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "motionbridge-core"
+version = "0.1.0"
+description = "Semantic hand animation engine for AI agents: the pure-Python core of the MotionBridge Blender extension"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "MotionBridge Contributors" }]
+classifiers = [
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
+dependencies = []  # by design: the same code runs inside Blender's embedded Python
+
+[tool.setuptools.packages.find]
+where = ["core"]
+
+[tool.setuptools.package-data]
+motionbridge_core = ["schemas/*.json"]
+
+# The official runner is the standard library (no install needed):
+#   python -m unittest discover -s tests/unit -t tests/unit
+#   python -m unittest discover -s tests/contracts -t tests/contracts
+# Optional tooling, if you install it yourself:
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["blender_extension/vendor_core", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/contracts"]
+pythonpath = ["core", "tests", "tests/fixtures"]

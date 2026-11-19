@@ -1,0 +1,100 @@
+"""Abstract scene backend: the only door between the engine and a host application.
+
+The Blender adapter implements it with ``bpy`` (main thread only); contract tests use an
+in-memory fake. The engine never imports ``bpy`` and never holds host objects.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any, Callable, Sequence
+
+from .curves import TimeMap
+from .models import BoneChannelValues, FCurveSpec, RigData
+
+PoseSnapshot = dict[str, dict[str, Any]]
+"""bone name -> {"rotation_mode": str, "rotation_quaternion": [...], "rotation_euler": [...],
+"rotation_axis_angle": [...], "location": [...], "scale": [...]}"""
+
+LiveEvaluator = Callable[[float], Sequence[BoneChannelValues]]
+
+
+class SceneBackend(ABC):
+    # -- host ---------------------------------------------------------------
+    @abstractmethod
+    def host_info(self) -> dict[str, Any]:
+        """``{"host": ..., "host_version": ..., "platform": ...}``."""
+
+    @abstractmethod
+    def time_map(self) -> TimeMap:
+        """Current scene frame rate and the frame that corresponds to t = 0 s."""
+
+    # -- characters -----------------------------------------------------------
+    @abstractmethod
+    def list_characters(self) -> list[dict[str, Any]]:
+        """Armatures available in the current scene (read-only)."""
+
+    @abstractmethod
+    def read_rig(self, character_id: str) -> RigData:
+        """Rest data of an armature. Raises ``MBError(CHARACTER_NOT_FOUND)``."""
+
+    @abstractmethod
+    def read_pose(self, character_id: str, bones: Sequence[str]) -> PoseSnapshot:
+        """Current pose channels of the given bones."""
+
+    @abstractmethod
+    def posed_tail_positions(self, character_id: str, bones: Sequence[str]) -> dict[str, tuple[float, float, float]]:
+        """Bone tail positions in armature space for the current (possibly previewed) pose."""
+
+    # -- profiles -------------------------------------------------------------
+    @abstractmethod
+    def find_profiles(self, character_id: str) -> list[tuple[dict[str, Any], str]]:
+        """Candidate profiles (embedded copies first, then the user data directory)."""
+
+    @abstractmethod
+    def save_profile(self, character_id: str, profile: dict[str, Any], *, embed: bool, user_dir: bool) -> list[dict[str, Any]]:
+        """Persist a validated profile; returns artifact descriptors."""
+
+    # -- preview ----------------------------------------------------------------
+    @abstractmethod
+    def apply_pose(self, character_id: str, values: Sequence[BoneChannelValues]) -> None:
+        """Write rotation values to pose bones (temporary preview state)."""
+
+    @abstractmethod
+    def restore_pose(self, character_id: str, snapshot: PoseSnapshot) -> None:
+        """Restore pose channels exactly as captured by :meth:`read_pose`."""
+
+    @abstractmethod
+    def set_live_evaluator(self, character_id: str, evaluator: LiveEvaluator | None) -> None:
+        """Install (or remove) a per-frame preview evaluator for a character."""
+
+    # -- owned animation --------------------------------------------------------
+    @abstractmethod
+    def read_owned_state(self, character_id: str) -> dict[str, Any] | None:
+        """MotionBridge-owned timeline state stored with the owned Action, if any."""
+
+    @abstractmethod
+    def read_owned_fcurves(self, character_id: str) -> list[FCurveSpec]:
+        """Read back the owned F-curves listed in the state (for digests/modification checks)."""
+
+    @abstractmethod
+    def find_foreign_channels(self, character_id: str, data_paths: set[str]) -> list[dict[str, Any]]:
+        """Animation not owned by MotionBridge that drives any of ``data_paths``."""
+
+    @abstractmethod
+    def write_owned_animation(
+        self, character_id: str, fcurves: Sequence[FCurveSpec], state: dict[str, Any], placement: str
+    ) -> list[dict[str, Any]]:
+        """Create/update the owned Action (only owned channels are touched); returns artifacts."""
+
+    @abstractmethod
+    def store_owned_state(self, character_id: str, state: dict[str, Any]) -> None:
+        """Persist the state JSON on the owned Action."""
+
+    @abstractmethod
+    def clear_owned_animation(self, character_id: str) -> list[dict[str, Any]]:
+        """Remove owned channels (and the owned Action if nothing else remains)."""
+
+    @abstractmethod
+    def sample_owned(self, character_id: str, bones: Sequence[str], frames: Sequence[float]) -> dict[str, list[tuple[float, ...]]]:
+        """Evaluate the owned F-curves of ``bones`` at ``frames`` (rotation-mode values)."""

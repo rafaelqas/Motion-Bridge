@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "command_id": "seq-002",
+  "operation": "commit_animation",
+  "character_id": "RigA",
+  "payload": {"plan_id": "${plan_id}", "on_conflict": "error", "keying": "sparse", "placement": "auto"}
+}

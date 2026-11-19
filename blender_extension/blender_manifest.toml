@@ -1,0 +1,27 @@
+schema_version = "1.0.0"
+
+id = "motionbridge"
+version = "0.1.0"
+name = "MotionBridge"
+tagline = "Semantic animation controls for AI agents and artists"
+maintainer = "MotionBridge Contributors"
+type = "add-on"
+tags = ["Animation", "Rigging"]
+
+# Supported version: Blender 5.3 only (maintainer decision, 2026-11-19). The layered/slotted Action API exists
+# since 4.4, but older versions are not tested, so they are not declared. See docs/installation.md.
+blender_version_min = "5.3.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 MotionBridge Contributors"]
+
+[permissions]
+files = "Read/write rig profiles, JSON commands and reports"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "*.pyc",
+  "*.blend1",
+  ".*",
+]

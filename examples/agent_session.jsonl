@@ -1,0 +1,11 @@
+{"schema_version": "1.0", "command_id": "s-01", "operation": "get_capabilities", "payload": {}}
+{"schema_version": "1.0", "command_id": "s-02", "operation": "list_characters", "payload": {}}
+{"schema_version": "1.0", "command_id": "s-03", "operation": "propose_rig_profile", "character_id": "RigA", "payload": {}}
+{"schema_version": "1.0", "command_id": "s-04", "operation": "calibrate_rig", "character_id": "RigA", "payload": {"save_to_user_dir": false}}
+{"schema_version": "1.0", "command_id": "s-05", "operation": "plan_animation", "character_id": "RigA", "dry_run": true, "payload": {"clips": [{"type": "gesture", "operation_id": "demo_open", "gesture": "open_hand", "side": "right", "start_seconds": 0.0, "duration_seconds": 1.0}, {"type": "gesture", "operation_id": "demo_fist", "gesture": "fist", "side": "right", "start_seconds": 1.0, "duration_seconds": 1.0, "stagger_seconds": 0.03}, {"type": "gesture", "operation_id": "demo_point", "gesture": "point", "side": "right", "start_seconds": 2.0, "duration_seconds": 1.0}, {"type": "gesture", "operation_id": "demo_thumbs_up", "gesture": "thumbs_up", "side": "right", "start_seconds": 3.0, "duration_seconds": 1.0}]}}
+{"schema_version": "1.0", "command_id": "s-06", "operation": "preview_animation", "payload": {"plan_id": "${plan_id}", "time_seconds": 2.5}}
+{"schema_version": "1.0", "command_id": "s-07", "operation": "validate_animation", "payload": {"plan_id": "${plan_id}"}}
+{"schema_version": "1.0", "command_id": "s-08", "operation": "cancel_preview", "payload": {"all": true}}
+{"schema_version": "1.0", "command_id": "s-09", "operation": "commit_animation", "payload": {"plan_id": "${plan_id}"}}
+{"schema_version": "1.0", "command_id": "s-10", "operation": "validate_animation", "character_id": "RigA", "payload": {"committed": true}}
+{"schema_version": "1.0", "command_id": "s-11", "operation": "inspect_animation", "character_id": "RigA", "payload": {}}
