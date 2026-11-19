@@ -21,19 +21,31 @@ from . import mathutil as mu
 from .backend import PoseSnapshot, SceneBackend
 from .curves import EASINGS
 from .errors import MBError
-from .gestures import describe_gestures, gesture_target
-from .hands import channels_to_quaternion, pose_channel_values
+from .gestures import GESTURES, Beat, HandPose, count_beats, describe_gestures, gesture_pose, wave_beats
+from .hands import FingerControl, channels_to_quaternion, pose_channel_values, quaternion_to_channels
 from .models import FINGERS, BoneChannelValues, FCurveSpec, bone_rotation_data_path, rotation_property
-from .profiles import ProfileRuntime, profile_summary, runtime, validate_profile
-from .rig import build_profile, detect_fingers, low_confidence_items, profile_bones, rig_fingerprint
+from .profiles import ProfileRuntime, has_hand_controls, profile_summary, runtime, validate_profile
+from .rig import (
+    build_profile,
+    control_review_items,
+    detect_fingers,
+    extend_profile,
+    low_confidence_items,
+    profile_bones,
+    rig_fingerprint,
+)
 from .schema import MAX_COMMAND_BYTES, parse_json_strict, validate_command
 from .timeline import (
     HandClip,
+    affected_fingers,
     build_channels,
     clip_frame_summary,
     expected_joint_values,
     find_conflicts,
+    group_by_operation,
+    operation_hash,
     plan_keys,
+    pose_at,
     validate_clip_timing,
 )
 from .validation import compare_rotations, sample_frames, validate_timeline
@@ -48,6 +60,8 @@ AVAILABLE_OPERATIONS = (
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
+MAX_CLIPS_PER_PLAN = 256
+CONFLICT_POLICIES = ("error", "replace_owned", "blend", "schedule_after")
 
 
 @dataclass
@@ -278,48 +292,170 @@ class Engine:
         raise MBError("RIG_NOT_CALIBRATED", f"'{character_id}' has no rig profile yet.",
                       {"reason": "no_profile", "action": "propose_rig_profile, then calibrate_rig"})
 
-    def _clip(self, ctx: Ctx, rt: ProfileRuntime, spec: dict[str, Any], kind: str, operation_id: str | None) -> HandClip:
+    @staticmethod
+    def _require_controls(rt: ProfileRuntime, side: str, pose: HandPose) -> None:
+        """Non-zero spread/opposition need their 1.1 calibration (zero targets work everywhere)."""
+        for finger, value in pose.spread.items():
+            fr = rt.finger(side, finger)
+            if abs(value) > 1e-12 and fr is not None and fr.spread is None:
+                raise MBError("RIG_NOT_CALIBRATED", f"The {side} {finger} finger has no spread calibration.",
+                              {"finger": f"{side}.{finger}", "control": "spread",
+                               "action": "calibrate_rig with mode 'extend_saved' (keeps the current mapping)"})
+        thumb = rt.finger(side, "thumb")
+        if pose.opposition and thumb is not None and thumb.opposition is None:
+            raise MBError("RIG_NOT_CALIBRATED", f"The {side} thumb has no opposition calibration.",
+                          {"finger": f"{side}.thumb", "control": "opposition",
+                           "action": "calibrate_rig with mode 'extend_saved' (keeps the current mapping)"})
+
+    @staticmethod
+    def _without_unmapped(rt: ProfileRuntime, side: str, pose: HandPose) -> tuple[HandPose, list[str]]:
+        dropped = sorted({f for f in list(pose.curl) + list(pose.spread) if rt.finger(side, f) is None},
+                         key=FINGERS.index)
+        opposition = pose.opposition if rt.finger(side, "thumb") is not None else None
+        kept = HandPose({f: v for f, v in pose.curl.items() if f not in dropped},
+                        {f: v for f, v in pose.spread.items() if f not in dropped}, opposition, pose.relax)
+        return kept, dropped
+
+    def _clips(self, ctx: Ctx, rt: ProfileRuntime, spec: dict[str, Any], kind: str,
+               operation_id: str | None) -> list[HandClip]:
+        """One clip per beat: 1 for poses and pose gestures, several for count/wave_fingers.
+        Every beat of one request shares its operation_id."""
         side = spec["side"]
-        if kind == "gesture":
-            target = gesture_target(spec["gesture"], float(spec.get("strength", 1.0)), spec.get("finger"))
-            params: dict[str, Any] = {"strength": float(spec.get("strength", 1.0))}
-            if spec["gesture"] == "point":
+        start, duration = float(spec["start_seconds"]), float(spec["duration_seconds"])
+        stagger = float(spec.get("stagger_seconds", 0.0))
+        gesture: str | None = None
+        params: dict[str, Any] = {}
+        if kind == "pose":
+            fingers = spec.get("fingers", {})
+            pose = HandPose({f: float(v["curl"]) for f, v in fingers.items() if "curl" in v},
+                            {f: float(v["spread"]) for f, v in fingers.items() if "spread" in v},
+                            spec.get("thumb_opposition"), spec.get("relax"))
+            missing = [f for f in FINGERS if f in fingers and rt.finger(side, f) is None]
+            if pose.opposition is not None and rt.finger(side, "thumb") is None:
+                missing.append("thumb")
+            if missing:
+                raise MBError("RIG_NOT_CALIBRATED", f"Finger(s) not mapped on the {side} hand: {', '.join(sorted(set(missing)))}.",
+                              {"side": side, "fingers": sorted(set(missing)), "action": "run_calibration"})
+            self._require_controls(rt, side, pose)
+            beats = [Beat(0.0, duration, pose, "pose")]
+        else:
+            gesture = spec["gesture"]
+            strength = float(spec.get("strength", 1.0))
+            params = {"strength": strength}
+            if gesture == "point":
                 params["finger"] = spec.get("finger") or "index"
                 if rt.finger(side, params["finger"]) is None:
                     raise MBError("RIG_NOT_CALIBRATED", f"The {side} {params['finger']} finger is not mapped.",
                                   {"joint": f"{side}.{params['finger']}", "action": "run_calibration"})
-            dropped = [f for f in target if rt.finger(side, f) is None]
-            for f in dropped:
-                target.pop(f)
-            if dropped:
-                ctx.warn("FINGER_NOT_MAPPED", f"Gesture applied without unmapped finger(s): {', '.join(dropped)}.",
-                         {"side": side, "fingers": dropped})
-        else:
-            target = {f: float(v["curl"]) for f, v in spec["fingers"].items()}
-            params = {}
-            missing = [f for f in target if rt.finger(side, f) is None]
-            if missing:
-                raise MBError("RIG_NOT_CALIBRATED", f"Finger(s) not mapped on the {side} hand: {', '.join(missing)}.",
-                              {"side": side, "fingers": missing, "action": "run_calibration"})
+            if gesture == "count":
+                params.update(sequence=[int(n) for n in spec["sequence"]], count_style=spec.get("count_style", "index_first"),
+                              hold_fraction=float(spec.get("hold_fraction", 0.4)))
+                beats = count_beats(params["sequence"], duration, params["count_style"], params["hold_fraction"], strength)
+            elif gesture == "wave_fingers":
+                params.update(cycles=int(spec.get("cycles", 2)), amplitude=float(spec.get("amplitude", 0.7)),
+                              direction=spec.get("direction", "pinky_to_index"),
+                              include_thumb=bool(spec.get("include_thumb", False)),
+                              base_curl=float(spec.get("base_curl", 0.0)))
+                beats = wave_beats(duration, params["cycles"], params["amplitude"], params["direction"],
+                                   params["include_thumb"], params["base_curl"], strength)
+                stagger = 0.0
+            else:
+                pose = self._contact_pose(ctx, rt, side, gesture, gesture_pose(gesture, strength, spec.get("finger")),
+                                          strength, params)
+                beats = [Beat(0.0, duration, pose, gesture)]
+            all_dropped: set[str] = set()
+            trimmed = []
+            for beat in beats:
+                pose, dropped = self._without_unmapped(rt, side, beat.pose)
+                all_dropped.update(dropped)
+                if pose.curl or pose.spread or pose.opposition is not None or pose.relax is not None:
+                    trimmed.append(Beat(beat.offset, beat.duration, pose, beat.label))
+            if all_dropped:
+                ctx.warn("FINGER_NOT_MAPPED", f"Gesture applied without unmapped finger(s): {', '.join(sorted(all_dropped))}.",
+                         {"side": side, "fingers": sorted(all_dropped, key=FINGERS.index)})
+            if not trimmed:
+                raise MBError("RIG_NOT_CALIBRATED", f"No finger used by '{gesture}' is mapped on the {side} hand.",
+                              {"side": side, "action": "run_calibration"})
+            beats = trimmed
+            for beat in beats:
+                self._require_controls(rt, side, beat.pose)
         bezier = tuple(spec["bezier"]) if spec.get("bezier") else None
-        clip = HandClip(
-            operation_id=operation_id or "pending",
-            kind=kind,
-            side=side,
-            start=float(spec["start_seconds"]),
-            duration=float(spec["duration_seconds"]),
-            target=target,
-            easing=spec.get("easing", "ease_in_out_cubic"),
-            bezier=bezier,  # type: ignore[arg-type]
-            stagger=float(spec.get("stagger_seconds", 0.0)),
-            track=spec.get("track", "hands"),
-            gesture=spec.get("gesture") if kind == "gesture" else None,
-            params=params,
-        )
+        clips: list[HandClip] = []
+        for k, beat in enumerate(beats):
+            clip_params = dict(params)
+            if len(beats) > 1:
+                clip_params["beat"] = k
+            clip = HandClip(
+                operation_id=operation_id or "pending",
+                kind=kind,
+                side=side,
+                start=start + beat.offset,
+                duration=beat.duration,
+                target=dict(beat.pose.curl),
+                easing=spec.get("easing", "ease_in_out_cubic"),
+                bezier=bezier,  # type: ignore[arg-type]
+                stagger=stagger,
+                track=spec.get("track", "hands"),
+                gesture=gesture,
+                params=clip_params,
+                spread=dict(beat.pose.spread),
+                opposition=beat.pose.opposition,
+                relax=beat.pose.relax,
+                blend_weight=float(spec.get("blend_weight", 1.0)),
+            )
+            validate_clip_timing(clip)
+            clips.append(clip)
         if operation_id is None:
-            clip.operation_id = "op_" + clip.clip_hash.split(":", 1)[1][:12]
-        validate_clip_timing(clip)
-        return clip
+            derived = "op_" + operation_hash(clips).split(":", 1)[1][:12]
+            for clip in clips:
+                clip.operation_id = derived
+        return clips
+
+    @staticmethod
+    def _contact_pose(ctx: Ctx, rt: ProfileRuntime, side: str, gesture: str, pose: HandPose, strength: float,
+                      params: dict[str, Any]) -> HandPose:
+        """pinch/ok: use the profile's fitted thumb/index/opposition values so the tips touch."""
+        contact = GESTURES[gesture].contact
+        if not contact:
+            return pose
+        fit = rt.contact(side, contact)
+        if fit is None:
+            ctx.warn("CONTACT_NOT_FITTED", f"No {contact} contact fit for the {side} hand: default values are used.",
+                     {"side": side, "action": "calibrate_rig (mode 'extend_saved' keeps the current mapping)"})
+            return pose
+        curl = dict(pose.curl)
+        curl["thumb"] = round(strength * float(fit["thumb_curl"]), 12)
+        curl["index"] = round(strength * float(fit["index_curl"]), 12)
+        params["contact"] = contact
+        if float(fit.get("relative_distance", 0.0)) > 0.15:
+            ctx.warn("CONTACT_APPROXIMATE", f"The best {contact} contact on this rig leaves a gap "
+                     f"({fit['relative_distance']:.0%} of the index length).", {"side": side, "fit": fit})
+        return HandPose(curl, dict(pose.spread), round(strength * float(fit["opposition"]), 12), pose.relax)
+
+    def _schedule_after(self, new: list[HandClip], placed: list[HandClip]) -> tuple[list[HandClip], list[dict[str, Any]]]:
+        """Move each new operation (all its beats together) to start after the clips it overlaps."""
+        placed = list(placed)
+        out: list[HandClip] = []
+        report: list[dict[str, Any]] = []
+        for op, clips in group_by_operation(new).items():
+            current = list(clips)
+            original = min(c.start for c in current)
+            for _attempt in range(len(placed) + 2):
+                conflicts = find_conflicts(current, placed)
+                if not conflicts:
+                    break
+                op_start = min(c.start for c in current)
+                latest = max(entry["windows_seconds"][1][1] for entry in conflicts)
+                current = [c.shifted(max(latest - op_start, 1e-6)) for c in current]
+            else:
+                raise MBError("CHANNEL_CONFLICT", f"Could not schedule {op!r} after the existing clips.",
+                              {"operation_id": op, "action": "choose a later start_seconds"})
+            moved = min(c.start for c in current)
+            if moved > original + 1e-9:
+                report.append({"operation_id": op, "from_seconds": round(original, 6), "to_seconds": round(moved, 6)})
+            placed.extend(current)
+            out.extend(current)
+        return out, report
 
     def _committed(self, character_id: str) -> tuple[dict[str, Any] | None, list[HandClip]]:
         state = self.backend.read_owned_state(character_id)
@@ -348,15 +484,18 @@ class Engine:
                           {"field": "character_id", "plan_character_id": plan.character_id})
         return plan
 
+    @staticmethod
+    def _scope(clips: Sequence[HandClip], rt: ProfileRuntime) -> set[tuple[str, str]]:
+        """(side, finger) pairs moved by ``clips`` (relax moves every mapped finger of its side)."""
+        return {sf for sf in affected_fingers(build_channels(clips), rt) if rt.finger(*sf) is not None}
+
     def _foreign(self, character_id: str, clips: Sequence[HandClip], rt: ProfileRuntime) -> list[dict[str, Any]]:
         paths = set()
-        for clip in clips:
-            for finger in clip.fingers:
-                fr = rt.finger(clip.side, finger)
-                if fr is None:
-                    continue
-                for joint in fr.joints:
-                    paths.add(bone_rotation_data_path(joint.bone, joint.rotation_mode))
+        for side, finger in self._scope(clips, rt):
+            fr = rt.finger(side, finger)
+            assert fr is not None
+            for joint in fr.joints:
+                paths.add(bone_rotation_data_path(joint.bone, joint.rotation_mode))
         return self.backend.find_foreign_channels(character_id, paths) if paths else []
 
     def _plan_summary(self, plan: Plan, rt: ProfileRuntime, committed: list[HandClip], ctx: Ctx) -> dict[str, Any]:
@@ -436,12 +575,10 @@ class Engine:
             ctx.warn("PREVIEW_CANCELLED", f"Preview {preview_id} was cancelled before writing keyframes.",
                      {"preview_id": preview_id})
 
-    def _values_at(self, clips: Sequence[HandClip], rt: ProfileRuntime, seconds: float) -> list[BoneChannelValues]:
-        values: list[BoneChannelValues] = []
-        for (side, finger_name), channel in build_channels(clips).items():
-            curl = channel.value_at(seconds)
-            values.extend(pose_channel_values(rt, side, {finger_name: curl}))
-        return values
+    def _values_at(self, clips: Sequence[HandClip], rt: ProfileRuntime, seconds: float,
+                   scope: set[tuple[str, str]] | None = None) -> list[BoneChannelValues]:
+        return [BoneChannelValues(bone, mode, quaternion_to_channels(q, mode))
+                for bone, (q, mode) in pose_at(clips, rt, seconds, scope).items()]
 
     # ---------------------------------------------------------- operations
     def _op_get_capabilities(self, ctx: Ctx) -> dict[str, Any]:
@@ -452,16 +589,25 @@ class Engine:
             "profile_schema_version": PROFILE_SCHEMA_VERSION,
             "host": self.backend.host_info(),
             "capabilities": [
-                "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_gestures",
-                "preview_static", "preview_live", "commit_actions", "timeline_conflicts", "validation",
+                "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
+                "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
+                "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
+            "controls": {
+                "curl": {"per": "finger", "range": [0, 1], "meaning": "0 = calibrated extended, 1 = maximum safe flexion"},
+                "spread": {"per": "finger", "range": [-1, 1], "meaning": "+ away from the middle finger (middle: toward the index)",
+                           "needs": "profile spread calibration (schema 1.1)"},
+                "thumb_opposition": {"per": "hand", "range": [0, 1], "meaning": "thumb turned toward the fingers",
+                                     "needs": "profile opposition calibration (schema 1.1)"},
+                "relax": {"per": "hand", "range": [0, 1], "meaning": "blend toward the profile's natural relaxed hand"},
+            },
             "gestures": describe_gestures(),
             "easings": list(EASINGS),
             "keying": ["sparse", "bake"],
             "placements": ["auto", "active_action", "nla"],
-            "policies": {"on_conflict": ["error", "replace_owned"], "reserved": {"on_conflict": ["blend"]}},
-            "limits": {"max_command_bytes": self.max_command_bytes, "max_clips_per_plan": 64,
+            "policies": {"on_conflict": list(CONFLICT_POLICIES), "calibrate_rig_mode": ["full", "extend_saved"]},
+            "limits": {"max_command_bytes": self.max_command_bytes, "max_clips_per_plan": MAX_CLIPS_PER_PLAN,
                        "max_duration_seconds": 600, "plans_cached": MAX_PLANS},
             "units": {"time": "seconds", "angles": "radians", "intensity": "[0,1]",
                       "sides": "character point of view", "frame": "seconds * fps / fps_base + scene.frame_start"},
@@ -474,16 +620,19 @@ class Engine:
                 continue
             cid = entry["character_id"]
             status = "none"
+            controls = False
             try:
-                self._profile(Ctx(ctx.cmd), cid, "saved")
+                saved, _rt, _origin = self._profile(Ctx(ctx.cmd), cid, "saved")
                 status = "calibrated"
+                controls = has_hand_controls(saved)
             except MBError as err:
                 if err.details.get("reason") == "fingerprint_mismatch":
                     status = "stale"
                 elif cid in self._drafts:
                     status = "draft"
             state = self.backend.read_owned_state(cid)
-            out.append(dict(entry, profile_status=status, owned_clips=len(state.get("clips", [])) if state else 0))
+            owned = len(group_by_operation(HandClip.from_dict(c) for c in state.get("clips", []))) if state else 0
+            out.append(dict(entry, profile_status=status, hand_controls=controls, owned_clips=owned))
         return {"characters": out, "count": len(out)}
 
     def _op_inspect_rig(self, ctx: Ctx) -> dict[str, Any]:
@@ -504,6 +653,9 @@ class Engine:
                     "use_deform": bone.use_deform,
                     "use_connect": bone.use_connect,
                     "constraints": list(bone.constraints),
+                    "custom_shape": bone.custom_shape,
+                    "driven": list(bone.driven),
+                    "visible": bone.visible,
                 }
                 if payload["include_matrices"]:
                     entry["matrix_local"] = [_r6(row) for row in bone.matrix_local]
@@ -536,6 +688,7 @@ class Engine:
         low = low_confidence_items(profile)
         if low:
             ctx.warn("LOW_CONFIDENCE_MAPPING", f"{len(low)} finger(s) need review before calibration.", {"items": low})
+        self._warn_controls(ctx, profile)
         return {
             "profile": profile,
             "diagnostics": diagnostics,
@@ -544,9 +697,37 @@ class Engine:
             "saved": False,
         }
 
+    @staticmethod
+    def _warn_controls(ctx: Ctx, profile: dict[str, Any]) -> None:
+        review = control_review_items(profile)
+        if review:
+            ctx.warn("LOW_CONFIDENCE_CONTROL", f"{len(review)} spread/opposition calibration(s) need a visual check.",
+                     {"items": review})
+
+    def _extend_saved(self, ctx: Ctx, rig: Any) -> dict[str, Any]:
+        """calibrate_rig mode 'extend_saved': add spread/opposition/relax to the saved profile."""
+        payload = ctx.payload
+        saved, _rt, origin = self._profile(ctx, rig.character_id, "saved")
+        profile, diagnostics = extend_profile(rig, saved)
+        profile = validate_profile(profile)
+        if not diagnostics["added"]:
+            ctx.warn("NOTHING_TO_EXTEND", "The saved profile already has spread, opposition and relax.")
+        self._warn_controls(ctx, profile)
+        self._drafts[rig.character_id] = profile
+        result = {"profile_id": profile["profile_id"], "profile": profile, "diagnostics": diagnostics,
+                  "low_confidence": [], "mode": "extend_saved", "extended_from": origin}
+        if ctx.dry_run:
+            return dict(result, saved=False)
+        artifacts = self.backend.save_profile(rig.character_id, profile, embed=payload["embed_in_blend"],
+                                              user_dir=payload["save_to_user_dir"])
+        ctx.artifacts.extend(artifacts)
+        return dict(result, saved=True)
+
     def _op_calibrate_rig(self, ctx: Ctx) -> dict[str, Any]:
         rig = self._rig(ctx.character_id)
         payload = ctx.payload
+        if payload.get("mode") == "extend_saved":
+            return self._extend_saved(ctx, rig)
         refs: dict[str, Sequence[float]] = {}
         if payload["use_current_pose_as_neutral"]:
             pose = self.backend.read_pose(rig.character_id, [b.name for b in rig.bones])
@@ -578,6 +759,7 @@ class Engine:
                           {"character_id": rig.character_id, "action": "mapping_overrides"})
         low = low_confidence_items(profile)
         self._drafts[rig.character_id] = profile
+        self._warn_controls(ctx, profile)
         if ctx.dry_run:
             if low:
                 ctx.warn("LOW_CONFIDENCE_MAPPING", f"{len(low)} finger(s) need review.", {"items": low})
@@ -599,27 +781,41 @@ class Engine:
                                              (payload["side"],) if payload["profile_source"] == "saved" else ())
         output = payload["output"]
         if output == "preview":
-            curls = {f: float(v["curl"]) for f, v in payload["fingers"].items()}
-            missing = [f for f in curls if rt.finger(payload["side"], f) is None]
+            side = payload["side"]
+            fingers = payload.get("fingers", {})
+            pose = HandPose({f: float(v.get("curl", 0.0)) for f, v in fingers.items()},
+                            {f: float(v["spread"]) for f, v in fingers.items() if "spread" in v},
+                            payload.get("thumb_opposition"), payload.get("relax"))
+            missing = [f for f in fingers if rt.finger(side, f) is None]
+            if pose.opposition is not None and rt.finger(side, "thumb") is None:
+                missing.append("thumb")
             if missing:
-                raise MBError("RIG_NOT_CALIBRATED", f"Finger(s) not mapped on the {payload['side']} hand: {', '.join(missing)}.",
-                              {"side": payload["side"], "fingers": missing, "action": "run_calibration"})
-            values = pose_channel_values(rt, payload["side"], curls)
-            pose = {v.bone: _r6(v.values) for v in values}
+                raise MBError("RIG_NOT_CALIBRATED", f"Finger(s) not mapped on the {side} hand: {', '.join(missing)}.",
+                              {"side": side, "fingers": missing, "action": "run_calibration"})
+            self._require_controls(rt, side, pose)
+            controls = {f: FingerControl(pose.curl.get(f, 0.0), pose.spread.get(f, 0.0)) for f in fingers}
+            if pose.opposition is not None:
+                thumb = controls.get("thumb", FingerControl())
+                controls["thumb"] = FingerControl(thumb.curl, thumb.spread, float(pose.opposition))
+            values = pose_channel_values(rt, side, controls, relax=float(pose.relax or 0.0))
+            bone_pose = {v.bone: _r6(v.values) for v in values}
             if ctx.dry_run:
-                return {"output": "preview", "applied": False, "pose": pose}
-            info = self._start_preview(ctx, cid, values, "static", {"type": "semantic_pose", "curls": curls}, None)
-            return dict(info, output="preview", applied=True, pose=pose)
-        clip = self._clip(ctx, rt, payload, "pose", ctx.operation_id)
-        return self._plan_or_commit(ctx, cid, profile, rt, [clip], output, payload)
+                return {"output": "preview", "applied": False, "pose": bone_pose}
+            source = {"type": "semantic_pose", "curls": {f: c.curl for f, c in controls.items()},
+                      "spread": {f: c.spread for f, c in controls.items() if c.spread},
+                      "thumb_opposition": pose.opposition, "relax": pose.relax}
+            info = self._start_preview(ctx, cid, values, "static", source, None)
+            return dict(info, output="preview", applied=True, pose=bone_pose)
+        clips = self._clips(ctx, rt, payload, "pose", ctx.operation_id)
+        return self._plan_or_commit(ctx, cid, profile, rt, clips, output, payload)
 
     def _op_animate_gesture(self, ctx: Ctx) -> dict[str, Any]:
         payload = ctx.payload
         cid = self._rig(ctx.character_id).character_id
         profile, rt, _origin = self._profile(ctx, cid, payload["profile_source"],
                                              (payload["side"],) if payload["profile_source"] == "saved" else ())
-        clip = self._clip(ctx, rt, payload, "gesture", ctx.operation_id)
-        return self._plan_or_commit(ctx, cid, profile, rt, [clip], payload["output"], payload)
+        clips = self._clips(ctx, rt, payload, "gesture", ctx.operation_id)
+        return self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"], payload)
 
     def _plan_or_commit(self, ctx: Ctx, cid: str, profile: dict[str, Any], rt: ProfileRuntime, clips: list[HandClip],
                         output: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -634,8 +830,7 @@ class Engine:
         if output == "preview":
             end = max(c.end for c in clips)
             context = [c for c in committed if c.operation_id not in {x.operation_id for x in clips}]
-            values = self._values_at(context + clips, rt, end)
-            values = [v for v in values if v.bone in set(rt.bones())]
+            values = self._values_at(context + clips, rt, end, self._scope(clips, rt))
             info = self._start_preview(ctx, cid, values, "static", {"type": "plan", "plan_id": plan.plan_id}, None)
             return {"output": "preview", "plan": summary, "preview": dict(info, time_seconds=end)}
         result = self._commit(ctx, plan, payload)
@@ -647,19 +842,34 @@ class Engine:
         source = payload["profile_source"]
         sides = sorted({spec["side"] for spec in payload["clips"]})
         profile, rt, _origin = self._profile(ctx, cid, source, sides if source == "saved" else ())
-        clips = []
+        clips: list[HandClip] = []
         seen: set[str] = set()
         for index, spec in enumerate(payload["clips"]):
-            clip = self._clip(ctx, rt, spec, spec["type"], spec.get("operation_id"))
-            if clip.operation_id in seen:
-                raise MBError("INVALID_PARAMETER", f"Duplicate operation_id {clip.operation_id!r} in plan.",
+            spec_clips = self._clips(ctx, rt, spec, spec["type"], spec.get("operation_id"))
+            op = spec_clips[0].operation_id
+            if op in seen:
+                raise MBError("INVALID_PARAMETER", f"Duplicate operation_id {op!r} in plan.",
                               {"field": f"payload.clips[{index}].operation_id"})
-            seen.add(clip.operation_id)
-            clips.append(clip)
+            seen.add(op)
+            for clip in spec_clips:
+                clip.sequence = index + 1
+            clips.extend(spec_clips)
+        if len(clips) > MAX_CLIPS_PER_PLAN:
+            raise MBError("INVALID_PARAMETER", f"The plan expands to {len(clips)} clips; the limit is {MAX_CLIPS_PER_PLAN}.",
+                          {"field": "payload.clips", "limit": MAX_CLIPS_PER_PLAN})
         internal = find_conflicts(clips)
         if internal:
-            raise MBError("CHANNEL_CONFLICT", "Clips in this plan overlap on the same channels.",
-                          {"conflicts": internal, "action": "schedule clips one after another or split channels"})
+            policy = payload["on_conflict"]
+            if policy == "blend":
+                ctx.warn("CLIPS_BLENDED", f"{len(internal)} overlap(s) in the plan are layered (blend).", {"conflicts": internal})
+            elif policy == "schedule_after":
+                clips, moved = self._schedule_after(clips, [])
+                ctx.warn("CLIP_RESCHEDULED", f"{len(moved)} operation(s) moved after the clips they overlapped.",
+                         {"rescheduled": moved})
+            else:
+                raise MBError("CHANNEL_CONFLICT", "Clips in this plan overlap on the same channels.",
+                              {"conflicts": internal,
+                               "action": "schedule clips one after another, or set on_conflict to 'blend' or 'schedule_after'"})
         plan = self._store_plan(cid, clips, profile, source)
         _state, committed = self._committed(cid)
         ctx.artifacts.append({"type": "plan", "name": plan.plan_id, "owned": True,
@@ -691,24 +901,19 @@ class Engine:
             raise MBError("INVALID_PARAMETER", "preview_animation needs payload.plan_id or an envelope operation_id.",
                           {"field": "payload.plan_id"})
         tm = self.backend.time_map()
-        bones_in_scope = set()
-        for clip in focus:
-            for finger in clip.fingers:
-                fr = rt.finger(clip.side, finger)
-                if fr:
-                    bones_in_scope.update(j.bone for j in fr.joints)
+        scope = self._scope(focus, rt)
         seconds = payload.get("time_seconds", max(c.end for c in focus))
-        values = [v for v in self._values_at(clips, rt, seconds) if v.bone in bones_in_scope]
+        values = self._values_at(clips, rt, seconds, scope)
         key_frames = sorted({round(tm.frame(t), 6) for c in focus for t in (c.start, c.end)})
         if ctx.dry_run:
             return {"applied": False, "mode": payload["mode"], "time_seconds": seconds, "key_frames": key_frames,
                     "pose": {v.bone: _r6(v.values) for v in values}}
         evaluator = None
         if payload["mode"] == "live":
-            frozen_clips, scope = list(clips), frozenset(bones_in_scope)
+            frozen_clips, frozen_scope = list(clips), set(scope)
 
             def evaluator(frame: float) -> list[BoneChannelValues]:
-                return [v for v in self._values_at(frozen_clips, rt, tm.seconds(frame)) if v.bone in scope]
+                return self._values_at(frozen_clips, rt, tm.seconds(frame), frozen_scope)
 
         info = self._start_preview(ctx, cid, values, payload["mode"], source, evaluator)
         return dict(info, applied=True, time_seconds=seconds, time_frame=round(tm.frame(seconds), 6), key_frames=key_frames)
@@ -783,9 +988,6 @@ class Engine:
 
     def _commit(self, ctx: Ctx, plan: Plan, payload: dict[str, Any]) -> dict[str, Any]:
         on_conflict = payload.get("on_conflict", "error")
-        if on_conflict == "blend":
-            raise MBError("INVALID_PARAMETER", "on_conflict='blend' is reserved for M2 (not available in 0.1.0).",
-                          {"field": "payload.on_conflict", "available": ["error", "replace_owned"]})
         if plan.profile_source != "saved":
             raise MBError("RIG_NOT_CALIBRATED", "Commits require a confirmed (saved) rig profile, not a draft.",
                           {"action": "calibrate_rig"})
@@ -796,33 +998,52 @@ class Engine:
             ctx.warn("PROFILE_CHANGED_SINCE_PLAN", "The rig profile changed after planning; keys use the current profile.",
                      {"planned_profile_id": plan.profile_id, "current_profile_id": profile["profile_id"]})
         state, committed = self._committed(cid)
-        by_id = {c.operation_id: c for c in committed}
-        new, unchanged, replaced = [], [], []
-        for clip in plan.clips:
-            old = by_id.get(clip.operation_id)
+        old_groups = group_by_operation(committed)
+        new: list[HandClip] = []
+        unchanged: list[str] = []
+        replaced: list[str] = []
+        for op, clips in group_by_operation(plan.clips).items():
+            old = old_groups.get(op)
             if old is None:
-                new.append(clip)
-            elif old.clip_hash == clip.clip_hash:
-                unchanged.append(clip.operation_id)
+                new.extend(clips)
+            elif operation_hash(old) == operation_hash(clips):
+                unchanged.append(op)
             elif on_conflict == "replace_owned":
-                replaced.append(clip.operation_id)
-                new.append(clip)
+                replaced.append(op)
+                new.extend(clips)
             else:
                 raise MBError("OPERATION_EXISTS_WITH_DIFFERENT_HASH",
-                              f"Operation {clip.operation_id!r} already exists with different parameters.",
-                              {"operation_id": clip.operation_id, "existing_hash": old.clip_hash, "new_hash": clip.clip_hash,
+                              f"Operation {op!r} already exists with different parameters.",
+                              {"operation_id": op, "existing_hash": operation_hash(old), "new_hash": operation_hash(clips),
                                "action": "use a new operation_id or on_conflict='replace_owned'"})
-        remaining = [c for c in committed if c.operation_id not in {n.operation_id for n in new}]
+        new_ops = {c.operation_id for c in new}
+        remaining = [c for c in committed if c.operation_id not in new_ops]
         conflicts = find_conflicts(new, remaining)
         removed_by_policy: list[str] = []
+        rescheduled: list[dict[str, Any]] = []
+        blended: list[dict[str, Any]] = []
         if conflicts:
-            if on_conflict != "replace_owned":
+            if on_conflict == "replace_owned":
+                removed_by_policy = sorted({oid for c in conflicts for oid in c["operation_ids"]} - new_ops)
+                remaining = [c for c in remaining if c.operation_id not in removed_by_policy]
+                ctx.warn("CLIPS_REPLACED", f"Removed {len(removed_by_policy)} overlapping owned operation(s).",
+                         {"operation_ids": removed_by_policy})
+            elif on_conflict == "blend":
+                blended = conflicts
+                ctx.warn("CLIPS_BLENDED", f"{len(conflicts)} overlap(s) with committed clips are layered (blend).",
+                         {"conflicts": conflicts[:20]})
+            elif on_conflict == "schedule_after":
+                new, rescheduled = self._schedule_after(new, remaining)
+                ctx.warn("CLIP_RESCHEDULED", f"{len(rescheduled)} operation(s) moved after the clips they overlapped.",
+                         {"rescheduled": rescheduled})
+            else:
                 raise MBError("CHANNEL_CONFLICT", "New clips overlap committed MotionBridge clips on the same channels.",
-                              {"conflicts": conflicts, "action": "choose other times or on_conflict='replace_owned'"})
-            removed_by_policy = sorted({oid for c in conflicts for oid in c["operation_ids"]} - {n.operation_id for n in new})
-            remaining = [c for c in remaining if c.operation_id not in removed_by_policy]
-            ctx.warn("CLIPS_REPLACED", f"Removed {len(removed_by_policy)} overlapping owned clip(s).",
-                     {"operation_ids": removed_by_policy})
+                              {"conflicts": conflicts,
+                               "action": "choose other times or on_conflict 'replace_owned', 'blend' or 'schedule_after'"})
+        # New clips are layered above the committed ones (matters only where clips overlap).
+        top = max((c.sequence for c in remaining), default=0)
+        for offset, clip in enumerate(sorted(new, key=lambda c: (c.sequence, c.start, c.operation_id)), start=1):
+            clip.sequence = top + offset
         combined = remaining + new
         tm = self.backend.time_map()
         needs_rebake = bool(new) or bool(removed_by_policy)
@@ -837,10 +1058,12 @@ class Engine:
                           {"foreign": foreign[:20], "foreign_count": len(foreign),
                            "action": "remove those keys/strips or exclude these fingers; MotionBridge never overwrites them"})
         result: dict[str, Any] = {
-            "committed": [c.operation_id for c in new],
+            "committed": list(group_by_operation(new)),
             "unchanged": unchanged,
             "replaced": replaced,
             "removed_by_policy": removed_by_policy,
+            "rescheduled": rescheduled,
+            "blended": blended,
             "clips": [c.to_dict() for c in combined],
         }
         if not needs_rebake:
@@ -879,9 +1102,10 @@ class Engine:
                 raise MBError("INVALID_PARAMETER", f"No committed operation {ctx.operation_id!r}.",
                               {"field": "operation_id", "reason": "operation_not_found",
                                "known": [c.operation_id for c in committed][:50]})
-            clip = match[0]
-            return dict(info, clip=dict(clip.to_dict(), frames=clip_frame_summary(clip, tm)))
-        return dict(info, clips=[dict(c.to_dict(), frames=clip_frame_summary(c, tm)) for c in committed])
+            listed = [dict(c.to_dict(), frames=clip_frame_summary(c, tm)) for c in sorted(match, key=lambda c: c.start)]
+            return dict(info, clip=listed[0], clips=listed, operation_hash=operation_hash(match))
+        return dict(info, clips=[dict(c.to_dict(), frames=clip_frame_summary(c, tm)) for c in committed],
+                    operations=len(group_by_operation(committed)))
 
     def _op_remove_animation(self, ctx: Ctx) -> dict[str, Any]:
         cid = self._rig(ctx.character_id).character_id
@@ -948,11 +1172,11 @@ class Engine:
         return report
 
     def _op_import_visemes(self, ctx: Ctx) -> dict[str, Any]:
-        raise MBError("INVALID_PARAMETER", "import_visemes is planned for milestone M3 and not available in 0.1.0.",
+        raise MBError("INVALID_PARAMETER", f"import_visemes is planned for milestone M3 and not available in {PLUGIN_VERSION}.",
                       {"reason": "operation_not_available", "available_from": "M3"})
 
     def _op_animate_target(self, ctx: Ctx) -> dict[str, Any]:
-        raise MBError("INVALID_PARAMETER", "animate_target is planned for milestone M5 and not available in 0.1.0.",
+        raise MBError("INVALID_PARAMETER", f"animate_target is planned for milestone M5 and not available in {PLUGIN_VERSION}.",
                       {"reason": "operation_not_available", "available_from": "M5"})
 
 

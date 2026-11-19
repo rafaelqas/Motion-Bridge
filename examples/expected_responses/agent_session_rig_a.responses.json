@@ -1,19 +1,19 @@
 [
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-01",
     "operation": "get_capabilities",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
     "data": {
-      "plugin_version": "0.1.0",
-      "engine_version": "0.1.0",
-      "schema_version": "1.0",
-      "profile_schema_version": "1.0",
+      "plugin_version": "0.2.0",
+      "engine_version": "0.2.0",
+      "schema_version": "1.1",
+      "profile_schema_version": "1.1",
       "host": {
         "host": "blender",
         "host_version": "5.3.0",
@@ -25,11 +25,18 @@
         "rig_detection",
         "rig_calibration",
         "hand_curl",
+        "hand_spread",
+        "thumb_opposition",
+        "hand_relax",
         "hand_gestures",
+        "sequence_gestures",
         "preview_static",
         "preview_live",
         "commit_actions",
         "timeline_conflicts",
+        "timeline_blend",
+        "timeline_schedule_after",
+        "profile_migration",
         "validation"
       ],
       "operations": {
@@ -54,9 +61,72 @@
           "animate_target": "M5"
         }
       },
+      "controls": {
+        "curl": {
+          "per": "finger",
+          "range": [
+            0,
+            1
+          ],
+          "meaning": "0 = calibrated extended, 1 = maximum safe flexion"
+        },
+        "spread": {
+          "per": "finger",
+          "range": [
+            -1,
+            1
+          ],
+          "meaning": "+ away from the middle finger (middle: toward the index)",
+          "needs": "profile spread calibration (schema 1.1)"
+        },
+        "thumb_opposition": {
+          "per": "hand",
+          "range": [
+            0,
+            1
+          ],
+          "meaning": "thumb turned toward the fingers",
+          "needs": "profile opposition calibration (schema 1.1)"
+        },
+        "relax": {
+          "per": "hand",
+          "range": [
+            0,
+            1
+          ],
+          "meaning": "blend toward the profile's natural relaxed hand"
+        }
+      },
       "gestures": [
         {
+          "name": "count",
+          "kind": "sequence",
+          "description": "Shows numbers one after another (0 = closed hand, 5 = open hand).",
+          "params": [
+            "side",
+            "sequence",
+            "count_style",
+            "hold_fraction",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "duration_seconds is split evenly between the numbers"
+          ],
+          "since_schema": "1.1"
+        },
+        {
           "name": "fist",
+          "kind": "pose",
           "description": "Coordinated closing of all fingers; thumb folded at 0.75 curl.",
           "params": [
             "side",
@@ -64,43 +134,139 @@
             "duration"
           ],
           "channels": [
-            "hand.<side>.thumb.curl",
-            "hand.<side>.index.curl",
-            "hand.<side>.middle.curl",
-            "hand.<side>.ring.curl",
-            "hand.<side>.pinky.curl"
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
           ],
           "preconditions": [
             "side calibrated (rig profile confirmed)"
           ],
           "limitations": [
-            "thumb opposition is not modeled until M2; thumb uses its calibrated flex axis only"
-          ]
+            "the thumb folds with its flex axis only (no opposition), like 0.1.0"
+          ],
+          "since_schema": "1.0"
         },
         {
-          "name": "open_hand",
-          "description": "All fingers extended to the calibrated neutral pose.",
+          "name": "grip",
+          "kind": "pose",
+          "description": "Hand closed around an imaginary handle (fingers at 0.7, thumb opposed).",
           "params": [
             "side",
             "strength",
             "duration"
           ],
           "channels": [
-            "hand.<side>.thumb.curl",
-            "hand.<side>.index.curl",
-            "hand.<side>.middle.curl",
-            "hand.<side>.ring.curl",
-            "hand.<side>.pinky.curl"
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "no object contact: use grasp targets (M5) to hold real geometry"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "ok",
+          "kind": "pose",
+          "description": "Thumb and index form a ring; middle, ring and little finger extended and slightly fanned.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "thumb and index use the profile's contact fit (rest geometry, no mesh collision)"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "open_hand",
+          "kind": "pose",
+          "description": "All fingers extended to the calibrated neutral pose; spread, opposition and relax at 0.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
           ],
           "preconditions": [
             "side calibrated (rig profile confirmed)"
           ],
           "limitations": [
-            "strength has no effect in schema 1.0: the target is always the open pose"
-          ]
+            "strength has no effect: the target is always the neutral open hand"
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "peace",
+          "kind": "pose",
+          "description": "Index and middle extended in a V; ring and little finger closed under the thumb.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "pinch",
+          "kind": "pose",
+          "description": "Thumb opposed toward a half-curled index; the other fingers loosely curled.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "thumb and index use the profile's contact fit (rest geometry, no mesh collision)"
+          ],
+          "since_schema": "1.1"
         },
         {
           "name": "point",
+          "kind": "pose",
           "description": "One long finger (index by default) extended, the others flexed, thumb at 0.6.",
           "params": [
             "side",
@@ -109,11 +275,10 @@
             "duration"
           ],
           "channels": [
-            "hand.<side>.thumb.curl",
-            "hand.<side>.index.curl",
-            "hand.<side>.middle.curl",
-            "hand.<side>.ring.curl",
-            "hand.<side>.pinky.curl"
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
           ],
           "preconditions": [
             "side calibrated (rig profile confirmed)",
@@ -121,10 +286,60 @@
           ],
           "limitations": [
             "no spatial target: use animate_target (M5) to aim at a point"
-          ]
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "relaxed",
+          "kind": "pose",
+          "description": "Natural relaxed hand from the profile (gentle cascade of curls, slight fan, thumb eased in).",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "the relaxed shape is the profile's 'relax' table"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "spread",
+          "kind": "pose",
+          "description": "Fingers extended and fanned out (thumb, index, ring and little finger spread; middle straight).",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "spread range comes from the profile limits"
+          ],
+          "since_schema": "1.1"
         },
         {
           "name": "thumbs_up",
+          "kind": "pose",
           "description": "Thumb extended, long fingers flexed.",
           "params": [
             "side",
@@ -132,18 +347,43 @@
             "duration"
           ],
           "channels": [
-            "hand.<side>.thumb.curl",
-            "hand.<side>.index.curl",
-            "hand.<side>.middle.curl",
-            "hand.<side>.ring.curl",
-            "hand.<side>.pinky.curl"
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
           ],
           "preconditions": [
             "side calibrated (rig profile confirmed)"
           ],
           "limitations": [
             "wrist orientation is not changed; only fingers are animated"
-          ]
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "wave_fingers",
+          "kind": "sequence",
+          "description": "The long fingers flap one after another (a wave), returning to base_curl.",
+          "params": [
+            "side",
+            "cycles",
+            "amplitude",
+            "direction",
+            "include_thumb",
+            "base_curl",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "only curl channels are animated: the rest of the hand keeps its current pose"
+          ],
+          "since_schema": "1.1"
         }
       ],
       "easings": [
@@ -164,17 +404,18 @@
       "policies": {
         "on_conflict": [
           "error",
-          "replace_owned"
+          "replace_owned",
+          "blend",
+          "schedule_after"
         ],
-        "reserved": {
-          "on_conflict": [
-            "blend"
-          ]
-        }
+        "calibrate_rig_mode": [
+          "full",
+          "extend_saved"
+        ]
       },
       "limits": {
         "max_command_bytes": 262144,
-        "max_clips_per_plan": 64,
+        "max_clips_per_plan": 256,
         "max_duration_seconds": 600,
         "plans_cached": 64
       },
@@ -188,12 +429,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-02",
     "operation": "list_characters",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
@@ -207,7 +448,8 @@
           "editable": true,
           "active_action": null,
           "nla_tracks": 0,
-          "profile_status": "none",
+          "profile_status": "calibrated",
+          "hand_controls": true,
           "owned_clips": 0
         }
       ],
@@ -215,30 +457,30 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-03",
     "operation": "propose_rig_profile",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
     "data": {
       "profile": {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "profile_id": "RigA_44c7da658c0d",
         "character_id": "RigA",
         "rig_fingerprint": "sha256:44c7da658c0dd20a8401884b07c5427945f7fafbcf5973ead567149185b31516",
         "unit_scale": 1.0,
-        "engine_version": "0.1.0",
+        "engine_version": "0.2.0",
         "created_with": {
           "host": "blender",
           "host_version": "5.3.0",
           "platform": "Windows 10",
           "python": "3.13.13"
         },
-        "calibration_method": "geometric_palm_chirality_v1",
+        "calibration_method": "geometric_palm_chirality_v2",
         "notes": [],
         "sides": {
           "left": {
@@ -329,7 +571,41 @@
                   "'thumb_02.L' flex axis is 36.7 deg away from local X/Z; using exact axis",
                   "'thumb_03.L' flex axis is 36.9 deg away from local X/Z; using exact axis"
                 ],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    -0.359683,
+                    0.0,
+                    -0.933075
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.25,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 21.081,
+                  "confidence": "medium",
+                  "reasons": [
+                    "'thumb_01.L' spread axis is 21.1 deg away from local X/Z; using exact axis",
+                    "thumb spread (radial abduction) estimated from the palm plane"
+                  ]
+                },
+                "opposition": {
+                  "joint_index": 0,
+                  "rotation_local": [
+                    0.8403049,
+                    -0.3159524,
+                    0.3771485,
+                    0.2276416
+                  ],
+                  "swing_rad": 0.8,
+                  "twist_rad": 0.84375,
+                  "confidence": "medium",
+                  "reasons": [
+                    "thumb opposition fitted by forward kinematics (target weights normal/across/forward = [1.0, 1.125, 0.0]); reach: index 10%, little finger 7% of the index length"
+                  ]
+                }
               },
               "index": {
                 "joints": [
@@ -411,7 +687,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "middle": {
                 "joints": [
@@ -493,7 +785,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.15
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "ring": {
                 "joints": [
@@ -575,7 +883,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.3
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "pinky": {
                 "joints": [
@@ -657,14 +981,56 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.2,
+                    0.45
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               }
+            },
+            "relax": {
+              "curl": {
+                "thumb": 0.15,
+                "index": 0.12,
+                "middle": 0.2,
+                "ring": 0.27,
+                "pinky": 0.33
+              },
+              "spread": {
+                "thumb": 0.0,
+                "index": 0.1,
+                "middle": 0.0,
+                "ring": 0.05,
+                "pinky": 0.15
+              },
+              "opposition": 0.2
             },
             "palm_normal_armature": [
               0.0,
               0.0,
               -1.0
-            ]
+            ],
+            "contacts": {
+              "thumb_index": {
+                "opposition": 0.9,
+                "thumb_curl": 0.0125,
+                "index_curl": 0.6425,
+                "distance": 0.001067,
+                "relative_distance": 0.0126
+              }
+            }
           },
           "right": {
             "hand_bone": "hand.R",
@@ -754,7 +1120,41 @@
                   "'thumb_02.R' flex axis is 36.7 deg away from local X/Z; using exact axis",
                   "'thumb_03.R' flex axis is 36.9 deg away from local X/Z; using exact axis"
                 ],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.359683,
+                    0.0,
+                    -0.933075
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.25,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 21.081,
+                  "confidence": "medium",
+                  "reasons": [
+                    "'thumb_01.R' spread axis is 21.1 deg away from local X/Z; using exact axis",
+                    "thumb spread (radial abduction) estimated from the palm plane"
+                  ]
+                },
+                "opposition": {
+                  "joint_index": 0,
+                  "rotation_local": [
+                    0.8403049,
+                    -0.3159524,
+                    -0.3771485,
+                    -0.2276416
+                  ],
+                  "swing_rad": 0.8,
+                  "twist_rad": -0.84375,
+                  "confidence": "medium",
+                  "reasons": [
+                    "thumb opposition fitted by forward kinematics (target weights normal/across/forward = [1.0, 1.125, 0.0]); reach: index 10%, little finger 7% of the index length"
+                  ]
+                }
               },
               "index": {
                 "joints": [
@@ -836,7 +1236,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "middle": {
                 "joints": [
@@ -918,7 +1334,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.15
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "ring": {
                 "joints": [
@@ -1000,7 +1432,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.3
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "pinky": {
                 "joints": [
@@ -1082,14 +1530,56 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": false
+                "calibrated": false,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.2,
+                    0.45
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               }
+            },
+            "relax": {
+              "curl": {
+                "thumb": 0.15,
+                "index": 0.12,
+                "middle": 0.2,
+                "ring": 0.27,
+                "pinky": 0.33
+              },
+              "spread": {
+                "thumb": 0.0,
+                "index": 0.1,
+                "middle": 0.0,
+                "ring": 0.05,
+                "pinky": 0.15
+              },
+              "opposition": 0.2
             },
             "palm_normal_armature": [
               0.0,
               0.0,
               -1.0
-            ]
+            ],
+            "contacts": {
+              "thumb_index": {
+                "opposition": 0.9,
+                "thumb_curl": 0.0125,
+                "index_curl": 0.6425,
+                "distance": 0.001067,
+                "relative_distance": 0.0126
+              }
+            }
           }
         }
       },
@@ -1245,12 +1735,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-04",
     "operation": "calibrate_rig",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [
@@ -1263,19 +1753,19 @@
     "data": {
       "profile_id": "RigA_44c7da658c0d",
       "profile": {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "profile_id": "RigA_44c7da658c0d",
         "character_id": "RigA",
         "rig_fingerprint": "sha256:44c7da658c0dd20a8401884b07c5427945f7fafbcf5973ead567149185b31516",
         "unit_scale": 1.0,
-        "engine_version": "0.1.0",
+        "engine_version": "0.2.0",
         "created_with": {
           "host": "blender",
           "host_version": "5.3.0",
           "platform": "Windows 10",
           "python": "3.13.13"
         },
-        "calibration_method": "geometric_palm_chirality_v1",
+        "calibration_method": "geometric_palm_chirality_v2",
         "notes": [],
         "sides": {
           "left": {
@@ -1366,7 +1856,41 @@
                   "'thumb_02.L' flex axis is 36.7 deg away from local X/Z; using exact axis",
                   "'thumb_03.L' flex axis is 36.9 deg away from local X/Z; using exact axis"
                 ],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    -0.359683,
+                    0.0,
+                    -0.933075
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.25,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 21.081,
+                  "confidence": "medium",
+                  "reasons": [
+                    "'thumb_01.L' spread axis is 21.1 deg away from local X/Z; using exact axis",
+                    "thumb spread (radial abduction) estimated from the palm plane"
+                  ]
+                },
+                "opposition": {
+                  "joint_index": 0,
+                  "rotation_local": [
+                    0.8403049,
+                    -0.3159524,
+                    0.3771485,
+                    0.2276416
+                  ],
+                  "swing_rad": 0.8,
+                  "twist_rad": 0.84375,
+                  "confidence": "medium",
+                  "reasons": [
+                    "thumb opposition fitted by forward kinematics (target weights normal/across/forward = [1.0, 1.125, 0.0]); reach: index 10%, little finger 7% of the index length"
+                  ]
+                }
               },
               "index": {
                 "joints": [
@@ -1448,7 +1972,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "middle": {
                 "joints": [
@@ -1530,7 +2070,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.15
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "ring": {
                 "joints": [
@@ -1612,7 +2168,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.3
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "pinky": {
                 "joints": [
@@ -1694,14 +2266,56 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.2,
+                    0.45
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               }
+            },
+            "relax": {
+              "curl": {
+                "thumb": 0.15,
+                "index": 0.12,
+                "middle": 0.2,
+                "ring": 0.27,
+                "pinky": 0.33
+              },
+              "spread": {
+                "thumb": 0.0,
+                "index": 0.1,
+                "middle": 0.0,
+                "ring": 0.05,
+                "pinky": 0.15
+              },
+              "opposition": 0.2
             },
             "palm_normal_armature": [
               0.0,
               0.0,
               -1.0
-            ]
+            ],
+            "contacts": {
+              "thumb_index": {
+                "opposition": 0.9,
+                "thumb_curl": 0.0125,
+                "index_curl": 0.6425,
+                "distance": 0.001067,
+                "relative_distance": 0.0126
+              }
+            }
           },
           "right": {
             "hand_bone": "hand.R",
@@ -1791,7 +2405,41 @@
                   "'thumb_02.R' flex axis is 36.7 deg away from local X/Z; using exact axis",
                   "'thumb_03.R' flex axis is 36.9 deg away from local X/Z; using exact axis"
                 ],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.359683,
+                    0.0,
+                    -0.933075
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.25,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 21.081,
+                  "confidence": "medium",
+                  "reasons": [
+                    "'thumb_01.R' spread axis is 21.1 deg away from local X/Z; using exact axis",
+                    "thumb spread (radial abduction) estimated from the palm plane"
+                  ]
+                },
+                "opposition": {
+                  "joint_index": 0,
+                  "rotation_local": [
+                    0.8403049,
+                    -0.3159524,
+                    -0.3771485,
+                    -0.2276416
+                  ],
+                  "swing_rad": 0.8,
+                  "twist_rad": -0.84375,
+                  "confidence": "medium",
+                  "reasons": [
+                    "thumb opposition fitted by forward kinematics (target weights normal/across/forward = [1.0, 1.125, 0.0]); reach: index 10%, little finger 7% of the index length"
+                  ]
+                }
               },
               "index": {
                 "joints": [
@@ -1873,7 +2521,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "middle": {
                 "joints": [
@@ -1955,7 +2619,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.15
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "ring": {
                 "joints": [
@@ -2037,7 +2717,23 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.3
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               },
               "pinky": {
                 "joints": [
@@ -2119,14 +2815,56 @@
                 "curl_response": "linear",
                 "confidence": "high",
                 "reasons": [],
-                "calibrated": true
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.2,
+                    0.45
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
               }
+            },
+            "relax": {
+              "curl": {
+                "thumb": 0.15,
+                "index": 0.12,
+                "middle": 0.2,
+                "ring": 0.27,
+                "pinky": 0.33
+              },
+              "spread": {
+                "thumb": 0.0,
+                "index": 0.1,
+                "middle": 0.0,
+                "ring": 0.05,
+                "pinky": 0.15
+              },
+              "opposition": 0.2
             },
             "palm_normal_armature": [
               0.0,
               0.0,
               -1.0
-            ]
+            ],
+            "contacts": {
+              "thumb_index": {
+                "opposition": 0.9,
+                "thumb_curl": 0.0125,
+                "index_curl": 0.6425,
+                "distance": 0.001067,
+                "relative_distance": 0.0126
+              }
+            }
           }
         }
       },
@@ -2281,18 +3019,18 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-05",
     "operation": "plan_animation",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": true,
     "warnings": [],
     "artifacts": [
       {
         "type": "plan",
-        "name": "plan_7bfc4fd09d1d50ef",
+        "name": "plan_30abeea6163d210d",
         "owned": true,
         "operation_ids": [
           "demo_open",
@@ -2303,7 +3041,7 @@
       }
     ],
     "data": {
-      "plan_id": "plan_7bfc4fd09d1d50ef",
+      "plan_id": "plan_30abeea6163d210d",
       "character_id": "RigA",
       "profile_id": "RigA_44c7da658c0d",
       "profile_source": "saved",
@@ -2328,17 +3066,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_open",
           "end_seconds": 1.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:31f881e9b02be7955ed16bace229f47c126c9848cbbcaa390cf3b74405f0b449",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:fc43e93ecac1d96f9d4e5dcba1a922979803768d90e4f592c557d2c55068fa0e",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 1,
           "frames": {
             "operation_id": "demo_open",
             "start_frame": 1.0,
@@ -2387,17 +3142,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_fist",
           "end_seconds": 2.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:131942a5ede79236bae694cecb80d6b3ca78beb99f98a3c3feaf20121ac9c1d3",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:b829574af7addc7fab5705c88e71a29a779bec7f2d0e96769f34d2029f1fd84b",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 2,
           "frames": {
             "operation_id": "demo_fist",
             "start_frame": 25.0,
@@ -2447,17 +3219,34 @@
             "finger": "index",
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_point",
           "end_seconds": 3.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:b578a857624eb7e3f00e1f5242fb00b85bd9d3bbdbb01de0ef157ffa0f802120",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:74d5266caad4bcc92b5bf7aaecf78ea33d04a5df52712d14c63060930d47c1be",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 3,
           "frames": {
             "operation_id": "demo_point",
             "start_frame": 49.0,
@@ -2506,17 +3295,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_thumbs_up",
           "end_seconds": 4.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:0bee2840b0d26d79b37b3eb49d0fb609c7b7e3e11f10fd5eb2da0061b6ae3561",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:339d75b695d55666db66f5cffca0091e718e8c15329aebb63a63881908fe667b",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 4,
           "frames": {
             "operation_id": "demo_thumbs_up",
             "start_frame": 73.0,
@@ -2568,12 +3374,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-06",
     "operation": "preview_animation",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [
       {
@@ -2624,12 +3430,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-07",
     "operation": "validate_animation",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
@@ -2669,17 +3475,17 @@
       },
       "scope": {
         "type": "plan",
-        "plan_id": "plan_7bfc4fd09d1d50ef"
+        "plan_id": "plan_30abeea6163d210d"
       }
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-08",
     "operation": "cancel_preview",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
@@ -2698,12 +3504,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-09",
     "operation": "commit_animation",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [
@@ -2745,6 +3551,8 @@
       "unchanged": [],
       "replaced": [],
       "removed_by_policy": [],
+      "rescheduled": [],
+      "blended": [],
       "clips": [
         {
           "kind": "gesture",
@@ -2766,17 +3574,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_open",
           "end_seconds": 1.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:31f881e9b02be7955ed16bace229f47c126c9848cbbcaa390cf3b74405f0b449",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:fc43e93ecac1d96f9d4e5dcba1a922979803768d90e4f592c557d2c55068fa0e",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
-          ]
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 1
         },
         {
           "kind": "gesture",
@@ -2798,17 +3623,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_fist",
           "end_seconds": 2.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:131942a5ede79236bae694cecb80d6b3ca78beb99f98a3c3feaf20121ac9c1d3",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:b829574af7addc7fab5705c88e71a29a779bec7f2d0e96769f34d2029f1fd84b",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
-          ]
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 2
         },
         {
           "kind": "gesture",
@@ -2831,17 +3673,34 @@
             "finger": "index",
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_point",
           "end_seconds": 3.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:b578a857624eb7e3f00e1f5242fb00b85bd9d3bbdbb01de0ef157ffa0f802120",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:74d5266caad4bcc92b5bf7aaecf78ea33d04a5df52712d14c63060930d47c1be",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
-          ]
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 3
         },
         {
           "kind": "gesture",
@@ -2863,17 +3722,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_thumbs_up",
           "end_seconds": 4.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:0bee2840b0d26d79b37b3eb49d0fb609c7b7e3e11f10fd5eb2da0061b6ae3561",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:339d75b695d55666db66f5cffca0091e718e8c15329aebb63a63881908fe667b",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
-          ]
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 4
         }
       ],
       "fcurve_count": 60,
@@ -2886,12 +3762,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-10",
     "operation": "validate_animation",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
@@ -2946,12 +3822,12 @@
     }
   },
   {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "command_id": "s-11",
     "operation": "inspect_animation",
     "operation_id": null,
     "status": "ok",
-    "engine_version": "0.1.0",
+    "engine_version": "0.2.0",
     "dry_run": false,
     "warnings": [],
     "artifacts": [],
@@ -3004,17 +3880,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_open",
           "end_seconds": 1.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:31f881e9b02be7955ed16bace229f47c126c9848cbbcaa390cf3b74405f0b449",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:fc43e93ecac1d96f9d4e5dcba1a922979803768d90e4f592c557d2c55068fa0e",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 1,
           "frames": {
             "operation_id": "demo_open",
             "start_frame": 1.0,
@@ -3063,17 +3956,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_fist",
           "end_seconds": 2.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:131942a5ede79236bae694cecb80d6b3ca78beb99f98a3c3feaf20121ac9c1d3",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:b829574af7addc7fab5705c88e71a29a779bec7f2d0e96769f34d2029f1fd84b",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 2,
           "frames": {
             "operation_id": "demo_fist",
             "start_frame": 25.0,
@@ -3123,17 +4033,34 @@
             "finger": "index",
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_point",
           "end_seconds": 3.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:b578a857624eb7e3f00e1f5242fb00b85bd9d3bbdbb01de0ef157ffa0f802120",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:74d5266caad4bcc92b5bf7aaecf78ea33d04a5df52712d14c63060930d47c1be",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 3,
           "frames": {
             "operation_id": "demo_point",
             "start_frame": 49.0,
@@ -3182,17 +4109,34 @@
           "params": {
             "strength": 1.0
           },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
           "operation_id": "demo_thumbs_up",
           "end_seconds": 4.0,
-          "engine_version": "0.1.0",
-          "clip_hash": "sha256:0bee2840b0d26d79b37b3eb49d0fb609c7b7e3e11f10fd5eb2da0061b6ae3561",
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:339d75b695d55666db66f5cffca0091e718e8c15329aebb63a63881908fe667b",
           "channels": [
             "hand.right.thumb.curl",
             "hand.right.index.curl",
             "hand.right.middle.curl",
             "hand.right.ring.curl",
-            "hand.right.pinky.curl"
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
           ],
+          "sequence": 4,
           "frames": {
             "operation_id": "demo_thumbs_up",
             "start_frame": 73.0,
@@ -3221,7 +4165,8 @@
             }
           }
         }
-      ]
+      ],
+      "operations": 4
     }
   }
 ]

@@ -55,7 +55,9 @@ class HandKinematicsTests(unittest.TestCase):
 
 class GestureTests(unittest.TestCase):
     def test_presets(self):
-        self.assertEqual(set(GESTURES), {"open_hand", "fist", "point", "thumbs_up"})
+        self.assertEqual(set(GESTURES), {"open_hand", "fist", "point", "thumbs_up", "relaxed", "spread", "pinch", "ok",
+                                         "peace", "grip", "count", "wave_fingers"})
+        self.assertEqual({g for g, d in GESTURES.items() if d.since == "1.0"}, {"open_hand", "fist", "point", "thumbs_up"})
         self.assertEqual(gesture_target("open_hand"), {f: 0.0 for f in ("thumb", "index", "middle", "ring", "pinky")})
         fist = gesture_target("fist", 0.85)
         self.assertAlmostEqual(fist["index"], 0.85)

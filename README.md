@@ -6,8 +6,9 @@ Um agente envia `{"operation": "animate_gesture", "payload": {"gesture": "fist",
 e o MotionBridge resolve o resto: encontra os dedos do rig, calibra o eixo de flexão de cada articulação, mostra uma
 prévia reversível e grava keyframes editáveis numa Action própria, sem tocar na animação que já existe.
 
-> Estado: **0.1.0** (M0 e M1 concluídos), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada por
-> enquanto (decisão do mantenedor). M2 em andamento. Veja [docs/reports/cycle-001.md](docs/reports/cycle-001.md).
+> Estado: **0.2.0** (M0, M1 e M2 concluídos), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada
+> por enquanto (decisão do mantenedor). Relatórios: [ciclo 1](docs/reports/cycle-001.md) e
+> [ciclo 2](docs/reports/cycle-002.md).
 > Especificação de origem: [docs/plan/MotionBridge_Plano_Mestre.md](docs/plan/MotionBridge_Plano_Mestre.md).
 
 ## O que já funciona (verificado no Blender real)
@@ -26,15 +27,19 @@ prévia reversível e grava keyframes editáveis numa Action própria, sem tocar
 | Prévia estática/ao vivo, cancelamento com restauração exata, nunca salva no arquivo | RF-009 | `test_preview.py` |
 | Commit em Action própria `MB_<objeto>` com slot, persistente, toca sem a extensão | RF-010 | `test_commit.py` |
 | Nunca sobrescreve animação existente (conflito → `CHANNEL_CONFLICT`) | RF-011 | `test_preservation.py` |
-| API JSON validada, `dry_run`, erros estáveis com caminho JSON | RF-012 | 26 testes de contrato |
-| Idempotência por `operation_id` + hash, edição manual detectada (`ARTIFACT_MODIFIED`) | RF-015 (adiantado) | contrato + integração |
+| API JSON validada, `dry_run`, erros estáveis com caminho JSON | RF-012 | 37 testes de contrato |
+| Abertura dos dedos (`spread`), oposição do polegar e `relax`, com contato polegar–indicador ajustado por rig | RF-013 | pinça a 1,1 mm medida na cena; spread lateral nos 3 rigs |
+| Rig alternativo e rig de controle: Mixamo (A-pose, Euler) e **Rigify** gerado pelo Blender, nos controles FK | RF-014 | `test_m2_hands.py` (ossos DEF seguem as chaves) |
+| Operações com várias batidas (`count`, `wave_fingers`), idempotência, inspeção e remoção por `operation_id` | RF-015 | contrato + integração |
+| Camadas: `blend` com peso e `schedule_after` para gestos que disputam os mesmos canais | RF-016 | contrato + integração |
+| Gestos 1.1: `relaxed`, `spread`, `pinch`, `ok`, `peace`, `grip`, `count`, `wave_fingers` | RF-013/015 | folhas de contato nos 3 rigs |
+| Perfis 1.0 continuam valendo; upgrade para 1.1 mantém as correções manuais e guarda backup | M2 (migração) | perfil 1.0 real da v0.1.0 |
 
-Fora do escopo deste ciclo (marcos futuros do plano): spread/oposição do polegar (M2), rosto e lipsync (M3),
-servidor MCP (M4), alvos/IK (M5).
+Fora do escopo até aqui (marcos futuros do plano): rosto e lipsync (M3), servidor MCP (M4), alvos/IK (M5).
 
 ## Instalação rápida
 
-1. Gere o pacote (ou use `dist/motionbridge-0.1.0.zip`):
+1. Gere o pacote (ou use `dist/motionbridge-0.2.0.zip`):
    ```bash
    python scripts/build_extension.py
    ```
@@ -45,10 +50,13 @@ Detalhes, linha de comando e desinstalação: [docs/installation.md](docs/instal
 
 ## Uso pela interface (artista)
 
-1. Selecione a armature → **Analyze Rig** (proposta, nada é salvo) → confira ossos/confiança em *Rig Mapping*.
-2. **Test Curl** mostra a direção de flexão; os botões ↔ invertem uma articulação. **Confirm Mapping** salva o perfil.
-3. Em *Hands*: sliders por dedo e presets (prévia temporária), **Preview Gesture** (ao vivo na timeline),
-   **Key Gesture** (grava). **Restore Pose** desfaz qualquer prévia.
+1. Selecione a armature → **Analyze Rig** (proposta, nada é salvo) → confira ossos/confiança em *Rig Mapping*. A seta
+   ▸ pula para o próximo dedo a revisar; o conta-gotas de cada junta usa o osso selecionado na viewport.
+2. **Test Curl** e **Test Spread** mostram as direções; os botões ↔ invertem uma articulação. **Confirm Mapping** salva
+   o perfil. Perfis da 0.1.0 ganham o botão **Add Spread & Opposition** no painel *Character*.
+3. Em *Hands*: curl e spread por dedo, oposição do polegar, relax e dez presets (prévia temporária),
+   **Preview Gesture** (ao vivo na timeline), **Key Gesture** (grava; *On Overlap* escolhe parar, substituir, mesclar
+   ou começar depois). **Restore Pose** desfaz qualquer prévia.
 
 ## Uso por agentes
 

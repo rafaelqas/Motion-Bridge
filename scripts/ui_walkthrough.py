@@ -147,10 +147,80 @@ def _mapping_item(side: str, finger: str):
 # -- steps (each returns the delay before the next one) -------------------------------------------
 
 def s_setup():
+    for old in OUT.glob("*.png"):  # screenshots of a previous run (numbering changes between versions)
+        old.unlink()
     _show_sidebar()
     STATE["rest"] = _snapshot()
     check("setup", True, f"blender={bpy.app.version_string} extension={_module()}")
     return 1.0
+
+
+def s_upgrade_legacy_profile():
+    """A 0.1.0 (schema 1.0) profile in the file: the Character panel offers the upgrade."""
+    legacy = ROOT / "tests" / "fixtures" / "profile_v1_0_rig_a.json"
+    text = bpy.data.texts.new(_mb("adapter.storage").text_name(RIG))
+    text.write(legacy.read_text(encoding="utf-8"))
+    shot("upgrade_offer")
+    with _ctx():
+        result = bpy.ops.motionbridge.upgrade_profile()
+    saved = json.loads(text.as_string())
+    backups = [t.name for t in bpy.data.texts if t.name.startswith("MB_backup_profile_")]
+    check("upgrade_profile_button", result == {"FINISHED"} and saved["schema_version"] == "1.1"
+          and "spread" in saved["sides"]["right"]["fingers"]["index"] and len(backups) == 1,
+          f"schema={saved['schema_version']} backups={backups}")
+
+
+def _tip_gap(a: str, b: str) -> float:
+    obj = _obj()
+    bpy.context.view_layer.update()
+    return (obj.pose.bones[a].tail - obj.pose.bones[b].tail).length
+
+
+def s_m2_sliders():
+    wm = _wm()
+    rest_gap = _tip_gap("index_03.R", "pinky_03.R")
+    with _ctx():
+        wm.spread_index = 1.0
+        wm.spread_pinky = 1.0
+    fanned = _tip_gap("index_03.R", "pinky_03.R")
+    shot("spread_sliders")
+    with _ctx():
+        wm.spread_index = 0.0
+        wm.spread_pinky = 0.0
+        wm.relax = 1.0
+    relaxed = (_angle("pinky_02.R"), _angle("index_02.R"))
+    with _ctx():
+        wm.relax = 0.0
+        wm.thumb_opposition = 1.0
+    opposed = _angle("thumb_01.R")
+    shot("opposition_slider")
+    check("spread_opposition_relax_sliders", wm.last_status == "ok" and fanned > rest_gap + 0.01
+          and relaxed[0] > relaxed[1] > 0.0 and opposed > 0.3,
+          f"index-pinky gap {rest_gap:.3f}->{fanned:.3f} m; relax pinky/index {relaxed[0]:.2f}/{relaxed[1]:.2f}; "
+          f"opposed thumb {opposed:.2f} rad")
+
+
+def s_pinch_preset():
+    with _ctx():
+        result = bpy.ops.motionbridge.apply_preset(gesture="pinch")
+    gap = _tip_gap("thumb_03.R", "index_03.R")
+    length = sum(_obj().data.bones[b].length for b in ("index_01.R", "index_02.R", "index_03.R"))
+    shot("preset_pinch")
+    check("pinch_preset_touches", result == {"FINISHED"} and gap / length < 0.05,
+          f"thumb-index tip gap {gap * 1000:.1f} mm ({gap / length:.1%} of the index)")
+
+
+def s_key_count():
+    wm = _wm()
+    wm.gesture, wm.count_sequence, wm.start_seconds, wm.duration_seconds = "count", "1,2,3", 2.0, 3.0
+    with _ctx():
+        result = bpy.ops.motionbridge.commit_gesture()
+    clips = _mb("ui.panels")._owned_clips(_obj())
+    ops = {c["operation_id"] for c in clips}
+    count_clips = [c for c in clips if c.get("gesture") == "count"]
+    check("key_count_sequence", result == {"FINISHED"} and len(count_clips) == 3 and len(ops) == 2,
+          f"operations={len(ops)} count beats={len(count_clips)}")
+    shot("timeline_with_count")
 
 
 def s_analyze():
@@ -342,8 +412,9 @@ def s_finish():
     return None
 
 
-STEPS = [s_setup, s_analyze, s_test_curl, s_flip, s_confirm, s_restore_after_mapping, s_sliders, s_presets,
-         s_restore_after_presets, s_preview_play, s_preview_check, s_restore_after_preview, s_key, s_save_reopen,
+STEPS = [s_setup, s_upgrade_legacy_profile, s_analyze, s_test_curl, s_flip, s_confirm, s_restore_after_mapping,
+         s_sliders, s_presets, s_restore_after_presets, s_m2_sliders, s_pinch_preset, s_restore_after_presets,
+         s_preview_play, s_preview_check, s_restore_after_preview, s_key, s_key_count, s_save_reopen,
          s_after_reopen, s_disable, s_finish]
 
 

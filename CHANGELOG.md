@@ -1,7 +1,33 @@
 # Changelog
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
-O contrato JSON tem versão própria (`schema_version` 1.0).
+O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
+
+## [0.2.0] — 2026-11-19 (ciclo 2: M2)
+
+### Adicionado
+- Controles 1.1: `spread` por dedo, `thumb_opposition` e `relax` por mão, em `set_semantic_pose` e nos sliders.
+- Calibração 1.1: eixo/sinal de spread por geometria, oposição do polegar escolhida por cinemática direta
+  (`kinematics.py`) e ajuste de contato polegar–indicador por rig (`contacts.thumb_index`).
+- Gestos `relaxed`, `spread`, `pinch`, `ok`, `peace`, `grip` e as sequências `count` e `wave_fingers` (várias
+  batidas numa operação só).
+- Políticas `on_conflict: "blend"` (camada com `blend_weight`) e `"schedule_after"`; timeline em camadas.
+- Rigs de controle: cadeias pelo ancestral do mesmo grupo, preferência por custom shapes, constraints/drivers que
+  reescrevem rotação marcados; fixture Rigify (`assets/rig_fixture_c.blend`).
+- Migração de perfis 1.0 → 1.1 (`calibrate_rig` `mode: "extend_saved"`, botão *Add Spread & Opposition*) com backup.
+- UI: sliders de spread/oposição/relax, dez presets, parâmetros de count/wave, *On Overlap*, assistente de mapeamento
+  (próximo dedo a revisar, conta-gotas por junta, Test Spread), Timeline agrupada por operação.
+- Testes: 77 unitários, 37 de contrato, 35 de integração no Blender (inclui Rigify e migração), 22 passos de UI.
+
+### Alterado
+- Gestos de pose definem a mão inteira (spread, oposição e relax em 0), então o hash de `open_hand`/`fist`/`point`/
+  `thumbs_up` mudou: reenviar um comando 0.1.0 com o mesmo `operation_id` pede `replace_owned`.
+- O fingerprint usa constante própria; perfis 0.1.0 continuam reconhecidos.
+- `inspect_rig` expõe `custom_shape`, `driven` e `visible` por osso.
+
+### Limitações conhecidas
+- Contato medido nos ossos, não na malha; oposição com confiança `medium`. Auto-Rig Pro não testado.
+- Sobreposições com `blend` e janelas de relax/stagger diferentes geram mais chaves (refino por frame).
 
 ## [0.1.0] — 2026-11-19 (ciclo 1: M0 e M1)
 

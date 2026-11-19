@@ -71,7 +71,7 @@
       "type": "object",
       "required": ["type", "name"],
       "properties": {
-        "type": {"enum": ["action", "action_slot", "fcurve_set", "nla_track", "nla_strip", "text", "profile_file", "preview", "plan", "report"]},
+        "type": {"enum": ["action", "action_slot", "fcurve_set", "nla_track", "nla_strip", "text", "profile_file", "backup", "preview", "plan", "report"]},
         "name": {"type": "string"},
         "owned": {"type": "boolean"},
         "operation_ids": {"type": "array", "items": {"type": "string"}}

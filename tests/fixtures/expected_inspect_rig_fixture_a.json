@@ -6,7 +6,9 @@
     "chest"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 0,
+   "driven": [],
    "head": [
     0.0,
     0.0,
@@ -48,7 +50,8 @@
     1.25
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
@@ -57,7 +60,9 @@
     "shoulder.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 1,
+   "driven": [],
    "head": [
     0.0,
     0.0,
@@ -99,14 +104,17 @@
     1.42
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "head"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 2,
+   "driven": [],
    "head": [
     0.0,
     0.0,
@@ -148,12 +156,15 @@
     1.52
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 3,
+   "driven": [],
    "head": [
     0.0,
     0.0,
@@ -195,14 +206,17 @@
     1.75
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "upper_arm.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 2,
+   "driven": [],
    "head": [
     0.03,
     0.0,
@@ -244,14 +258,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "forearm.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 3,
+   "driven": [],
    "head": [
     0.16,
     0.0,
@@ -293,14 +310,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "hand.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 4,
+   "driven": [],
    "head": [
     0.44,
     0.0,
@@ -342,7 +362,8 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
@@ -353,7 +374,9 @@
     "thumb_01.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 5,
+   "driven": [],
    "head": [
     0.7,
     0.0,
@@ -395,14 +418,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "index_02.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     0.79,
     -0.027,
@@ -444,14 +470,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "index_03.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     0.83,
     -0.027,
@@ -493,12 +522,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     0.855,
     -0.027,
@@ -540,14 +572,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "middle_02.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     0.79,
     -0.009,
@@ -589,14 +624,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "middle_03.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     0.835,
     -0.009,
@@ -638,12 +676,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     0.863,
     -0.009,
@@ -685,14 +726,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "pinky_02.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     0.79,
     0.026,
@@ -734,14 +778,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "pinky_03.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     0.823,
     0.026,
@@ -783,12 +830,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     0.844,
     0.026,
@@ -830,14 +880,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "ring_02.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     0.79,
     0.009,
@@ -879,14 +932,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "ring_03.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     0.832,
     0.009,
@@ -928,12 +984,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     0.858,
     0.009,
@@ -975,14 +1034,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "thumb_02.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     0.715,
     -0.022,
@@ -1024,14 +1086,17 @@
     1.395
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "thumb_03.L"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     0.745,
     -0.045,
@@ -1073,12 +1138,15 @@
     1.391
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     0.768,
     -0.06,
@@ -1120,14 +1188,17 @@
     1.388
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "upper_arm.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 2,
+   "driven": [],
    "head": [
     -0.03,
     0.0,
@@ -1169,14 +1240,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "forearm.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 3,
+   "driven": [],
    "head": [
     -0.16,
     0.0,
@@ -1218,14 +1292,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "hand.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 4,
+   "driven": [],
    "head": [
     -0.44,
     0.0,
@@ -1267,7 +1344,8 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
@@ -1278,7 +1356,9 @@
     "thumb_01.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 5,
+   "driven": [],
    "head": [
     -0.7,
     0.0,
@@ -1320,14 +1400,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "index_02.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     -0.79,
     -0.027,
@@ -1369,14 +1452,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "index_03.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     -0.83,
     -0.027,
@@ -1418,12 +1504,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     -0.855,
     -0.027,
@@ -1465,14 +1554,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "middle_02.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     -0.79,
     -0.009,
@@ -1514,14 +1606,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "middle_03.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     -0.835,
     -0.009,
@@ -1563,12 +1658,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     -0.863,
     -0.009,
@@ -1610,14 +1708,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "pinky_02.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     -0.79,
     0.026,
@@ -1659,14 +1760,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "pinky_03.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     -0.823,
     0.026,
@@ -1708,12 +1812,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     -0.844,
     0.026,
@@ -1755,14 +1862,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "ring_02.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     -0.79,
     0.009,
@@ -1804,14 +1914,17 @@
     1.41
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "ring_03.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     -0.832,
     0.009,
@@ -1853,12 +1966,15 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     -0.858,
     0.009,
@@ -1900,14 +2016,17 @@
     1.41
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "thumb_02.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 6,
+   "driven": [],
    "head": [
     -0.715,
     -0.022,
@@ -1949,14 +2068,17 @@
     1.395
    ],
    "use_connect": false,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [
     "thumb_03.R"
    ],
    "constraints": [],
+   "custom_shape": false,
    "depth": 7,
+   "driven": [],
    "head": [
     -0.745,
     -0.045,
@@ -1998,12 +2120,15 @@
     1.391
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   },
   {
    "children": [],
    "constraints": [],
+   "custom_shape": false,
    "depth": 8,
+   "driven": [],
    "head": [
     -0.768,
     -0.06,
@@ -2045,7 +2170,8 @@
     1.388
    ],
    "use_connect": true,
-   "use_deform": true
+   "use_deform": true,
+   "visible": true
   }
  ],
  "character_id": "RigA",

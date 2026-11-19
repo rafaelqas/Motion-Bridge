@@ -73,11 +73,11 @@ class TimelineTests(unittest.TestCase):
 
     def test_sequence_from_values(self):
         clips = [gesture_clip("a", "fist", 1.0, 1.0), gesture_clip("b", "point", 2.0, 1.0)]
-        ch = build_channels(clips)[("right", "index")]
+        ch = build_channels(clips)[("right", "curl.index")]
         self.assertEqual(ch.value_at(0.0), 0.0)
         self.assertEqual(ch.value_at(2.0), 1.0)
         self.assertEqual(ch.value_at(3.5), 0.0)
-        middle = build_channels(clips)[("right", "middle")]
+        middle = build_channels(clips)[("right", "curl.middle")]
         self.assertEqual(middle.value_at(2.5), 1.0)  # stays closed while index extends
 
     def test_sparse_keys_and_back_to_back_merge(self):
@@ -117,7 +117,7 @@ class TimelineTests(unittest.TestCase):
             curve = [fc for fc in fcurves if fc.group == "index_02.R"]
             self.assertEqual(len(curve[0].keys), 2, easing)
             nonzero = [fc for fc in curve if abs(fc.keys[-1].value - fc.keys[0].value) > 1e-6][0]
-            ch = build_channels(clips)[("right", "index")]
+            ch = build_channels(clips)[("right", "curl.index")]
             for i in range(25):
                 t = 1.0 + i / 24.0
                 frame = self.tm.frame(t)

@@ -51,6 +51,12 @@ class BoneInfo:
     constraints: tuple[str, ...] = ()
     lock_rotation: tuple[bool, bool, bool] = (False, False, False)
     lock_rotation_w: bool = False
+    custom_shape: bool = False
+    """The pose bone draws a custom shape: an animator control in most rigs (Rigify, Auto-Rig Pro...)."""
+    driven: tuple[str, ...] = ()
+    """Pose properties of this bone driven by drivers (e.g. 'rotation_euler'); keys there are overridden."""
+    visible: bool = True
+    """Not hidden and in at least one visible bone collection."""
 
     @property
     def rest_rotation(self) -> Mat3:
@@ -79,6 +85,9 @@ class BoneInfo:
             "constraints": list(self.constraints),
             "lock_rotation": list(self.lock_rotation),
             "lock_rotation_w": self.lock_rotation_w,
+            "custom_shape": self.custom_shape,
+            "driven": list(self.driven),
+            "visible": self.visible,
         }
 
     @classmethod
@@ -97,6 +106,9 @@ class BoneInfo:
             constraints=tuple(data.get("constraints", ())),
             lock_rotation=tuple(bool(x) for x in data.get("lock_rotation", (False, False, False))),  # type: ignore[arg-type]
             lock_rotation_w=bool(data.get("lock_rotation_w", False)),
+            custom_shape=bool(data.get("custom_shape", False)),
+            driven=tuple(data.get("driven", ())),
+            visible=bool(data.get("visible", True)),
         )
 
 

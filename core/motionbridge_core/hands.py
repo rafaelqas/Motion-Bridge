@@ -1,18 +1,39 @@
-"""Finger kinematics: semantic curl -> per-joint angles -> local rotations.
+"""Finger kinematics: semantic controls -> per-joint angles -> local rotations.
 
-``f_j(c) = min_j + response(c) * w_j * (max_j - min_j)`` (plan section 9.2), then
-``q_joint = q_reference * axis_angle(axis_local, sign * f_j(c))``. With the default
-``linear`` response, curl 0.5 means half of each joint's calibrated range.
+Curl: ``f_j(c) = min_j + response(c) * w_j * (max_j - min_j)`` (plan section 9.2).
+Per joint: ``q = q_reference * opposition(o) * axis_angle(spread_axis, sign * spread_angle(s))
+* axis_angle(flex_axis, sign * f_j(c))`` where opposition only exists on the thumb base joint and
+spread only on each finger's base joint. With spread = opposition = relax = 0 this is exactly the
+1.0 formula, so 1.0 commands keep producing the same rotations.
+
+Relax (per hand) moves every control toward the profile's relaxed hand, scaled by what is left of
+each range: ``c' = c + r * relax_curl * (1 - c)``, ``s' = clamp(s + r * relax_spread)``,
+``o' = o + r * relax_opposition * (1 - o)``.
 """
 
 from __future__ import annotations
 
-from typing import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Mapping, Sequence, Union
 
 from . import mathutil as mu
 from .curves import smoothstep
 from .models import BoneChannelValues, rotation_channel_count
-from .profiles import FingerRuntime, JointRuntime, ProfileRuntime
+from .profiles import FingerRuntime, JointRuntime, ProfileRuntime, RelaxRuntime
+
+
+@dataclass(frozen=True)
+class FingerControl:
+    curl: float = 0.0
+    spread: float = 0.0
+    opposition: float = 0.0
+
+
+ControlLike = Union[float, FingerControl]
+
+
+def as_control(value: ControlLike) -> FingerControl:
+    return value if isinstance(value, FingerControl) else FingerControl(curl=float(value))
 
 
 def curl_response(name: str, curl: float) -> float:
@@ -32,18 +53,62 @@ def joint_quaternion(joint: JointRuntime, angle: float) -> mu.Quat:
     return mu.q_normalize(mu.q_mul(joint.reference, delta))
 
 
-def finger_quaternions(finger: FingerRuntime, curl: float) -> list[tuple[str, mu.Quat]]:
-    angles = curl_to_angles(finger, curl)
-    return [(j.bone, joint_quaternion(j, a)) for j, a in zip(finger.joints, angles)]
+def apply_relax(finger: str, control: FingerControl, relax: float, profile: RelaxRuntime | None) -> FingerControl:
+    r = min(1.0, max(0.0, relax))
+    if r <= 0.0 or profile is None:
+        return control
+    curl = control.curl + r * profile.curl.get(finger, 0.0) * (1.0 - control.curl)
+    spread = min(1.0, max(-1.0, control.spread + r * profile.spread.get(finger, 0.0)))
+    opposition = control.opposition
+    if finger == "thumb":
+        opposition = control.opposition + r * profile.opposition * (1.0 - control.opposition)
+    return FingerControl(curl, spread, opposition)
 
 
-def pose_quaternions(profile: ProfileRuntime, side: str, curls: Mapping[str, float]) -> dict[str, mu.Quat]:
-    out: dict[str, mu.Quat] = {}
-    for finger_name, curl in curls.items():
-        finger = profile.finger(side, finger_name)
-        if finger is None:
+def finger_rotations(finger: FingerRuntime, control: ControlLike) -> list[mu.Quat]:
+    """Local rotation of every joint of ``finger`` for one set of controls."""
+    ctl = as_control(control)
+    angles = curl_to_angles(finger, ctl.curl)
+    out: list[mu.Quat] = []
+    for i, (joint, angle) in enumerate(zip(finger.joints, angles)):
+        q = joint.reference
+        if finger.opposition is not None and i == finger.opposition.joint_index and ctl.opposition > 0.0:
+            q = mu.q_mul(q, finger.opposition.at(ctl.opposition))
+        if finger.spread is not None and i == finger.spread.joint_index and ctl.spread != 0.0:
+            spread = finger.spread
+            q = mu.q_mul(q, mu.q_from_axis_angle(spread.axis, spread.sign * spread.angle(ctl.spread)))
+        q = mu.q_mul(q, mu.q_from_axis_angle(joint.axis, joint.sign * angle))
+        out.append(mu.q_normalize(q))
+    return out
+
+
+def finger_quaternions(finger: FingerRuntime, control: ControlLike) -> list[tuple[str, mu.Quat]]:
+    return [(j.bone, q) for j, q in zip(finger.joints, finger_rotations(finger, control))]
+
+
+def hand_controls(profile: ProfileRuntime, side: str, controls: Mapping[str, ControlLike],
+                  relax: float = 0.0) -> dict[str, FingerControl]:
+    """Effective controls per mapped finger. With relax > 0 every mapped finger is affected."""
+    names = list(controls)
+    if relax > 0.0:
+        names += [f for f in profile.side_fingers(side) if f not in controls]
+    relax_rt = profile.relax_for(side)
+    out: dict[str, FingerControl] = {}
+    for name in names:
+        if profile.finger(side, name) is None:
             continue
-        out.update(dict(finger_quaternions(finger, curl)))
+        ctl = as_control(controls[name]) if name in controls else FingerControl()
+        out[name] = apply_relax(name, ctl, relax, relax_rt)
+    return out
+
+
+def pose_quaternions(profile: ProfileRuntime, side: str, controls: Mapping[str, ControlLike],
+                     relax: float = 0.0) -> dict[str, mu.Quat]:
+    out: dict[str, mu.Quat] = {}
+    for finger_name, ctl in hand_controls(profile, side, controls, relax).items():
+        finger = profile.finger(side, finger_name)
+        assert finger is not None
+        out.update(dict(finger_quaternions(finger, ctl)))
     return out
 
 
@@ -90,16 +155,16 @@ def channels_to_quaternion(values: Sequence[float], rotation_mode: str) -> mu.Qu
 def pose_channel_values(
     profile: ProfileRuntime,
     side: str,
-    curls: Mapping[str, float],
+    controls: Mapping[str, ControlLike],
     previous: Mapping[str, Sequence[float]] | None = None,
+    relax: float = 0.0,
 ) -> list[BoneChannelValues]:
     previous = previous or {}
     out: list[BoneChannelValues] = []
-    for finger_name, curl in curls.items():
+    for finger_name, ctl in hand_controls(profile, side, controls, relax).items():
         finger = profile.finger(side, finger_name)
-        if finger is None:
-            continue
-        for joint, (bone, q) in zip(finger.joints, finger_quaternions(finger, curl)):
+        assert finger is not None
+        for joint, (bone, q) in zip(finger.joints, finger_quaternions(finger, ctl)):
             values = quaternion_to_channels(q, joint.rotation_mode, previous.get(bone))
             assert len(values) == rotation_channel_count(joint.rotation_mode)
             out.append(BoneChannelValues(bone, joint.rotation_mode, values))

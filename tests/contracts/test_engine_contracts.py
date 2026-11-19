@@ -76,11 +76,16 @@ class EnvelopeTests(ContractCase):
         v2 = new_command("get_capabilities")
         v2["schema_version"] = "2.0"
         self.assertCode(self.engine.execute(v2), "UNSUPPORTED_VERSION")
-        v11 = new_command("get_capabilities")
-        v11["schema_version"] = "1.1"
-        resp = self.engine.execute(v11)
+        newer = new_command("get_capabilities")
+        newer["schema_version"] = "1.9"
+        resp = self.engine.execute(newer)
         self.assertOk(resp)
         self.assertEqual(resp["warnings"][0]["code"], "SCHEMA_MINOR_NEWER")
+        older = new_command("get_capabilities")
+        older["schema_version"] = "1.0"
+        resp = self.engine.execute(older)
+        self.assertOk(resp)
+        self.assertEqual(resp["warnings"], [])
         missing_char = new_command("inspect_rig", {})
         self.assertCode(self.engine.execute(missing_char), "INVALID_SCHEMA")
 
@@ -224,7 +229,8 @@ class CommitContractTests(ContractCase):
         self.assertOk(self.gesture("point", 2.0, op="c"))  # touching windows are fine
         data = self.assertOk(self.gesture("thumbs_up", 1.5, duration=1.0, op="d", on_conflict="replace_owned"))
         self.assertEqual(set(data["commit"]["removed_by_policy"]), {"a", "c"})
-        self.assertCode(self.gesture("fist", 5.0, op="e", on_conflict="blend"), "INVALID_PARAMETER")
+        blended = self.assertOk(self.gesture("fist", 5.0, op="e", on_conflict="blend"))
+        self.assertEqual(blended["commit"]["blended"], [])  # nothing overlapped: plain commit
 
     def test_foreign_animation_is_never_overwritten(self):
         self.backend.foreign["RigA"] = [{"data_path": 'pose.bones["index_01.R"].rotation_quaternion', "index": 0,

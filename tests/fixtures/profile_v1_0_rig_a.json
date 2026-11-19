@@ -1,0 +1,868 @@
+{
+  "calibration_method": "geometric_palm_chirality_v1",
+  "character_id": "RigA",
+  "created_with": {
+    "host": "blender",
+    "host_version": "5.3.0"
+  },
+  "engine_version": "0.1.0",
+  "notes": [],
+  "profile_id": "RigA_44c7da658c0d",
+  "rig_fingerprint": "sha256:44c7da658c0dd20a8401884b07c5427945f7fafbcf5973ead567149185b31516",
+  "schema_version": "1.0",
+  "sides": {
+    "left": {
+      "fingers": {
+        "index": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "index_01.L",
+            "index_02.L",
+            "index_03.L"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "middle": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "middle_01.L",
+            "middle_02.L",
+            "middle_03.L"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "pinky": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "pinky_01.L",
+            "pinky_02.L",
+            "pinky_03.L"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "ring": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "ring_01.L",
+            "ring_02.L",
+            "ring_03.L"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "thumb": {
+          "axis_deviation_deg": [
+            32.963,
+            36.665,
+            36.878
+          ],
+          "calibrated": true,
+          "confidence": "medium",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              -0.544098,
+              0.0,
+              0.839022
+            ],
+            [
+              -0.597135,
+              0.0,
+              0.80214
+            ],
+            [
+              -0.600107,
+              0.0,
+              0.79992
+            ]
+          ],
+          "flex_signs": [
+            1,
+            1,
+            1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              0.55
+            ],
+            [
+              0.0,
+              0.85
+            ],
+            [
+              0.0,
+              1.1
+            ]
+          ],
+          "joints": [
+            "thumb_01.L",
+            "thumb_02.L",
+            "thumb_03.L"
+          ],
+          "reasons": [
+            "'thumb_01.L' flex axis is 33.0 deg away from local X/Z; using exact axis",
+            "thumb flex direction estimated heuristically (toward palm and pinky side)",
+            "'thumb_02.L' flex axis is 36.7 deg away from local X/Z; using exact axis",
+            "'thumb_03.L' flex axis is 36.9 deg away from local X/Z; using exact axis"
+          ],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "hand_bone": "hand.L",
+      "palm_normal_armature": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    "right": {
+      "fingers": {
+        "index": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "index_01.R",
+            "index_02.R",
+            "index_03.R"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "middle": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "middle_01.R",
+            "middle_02.R",
+            "middle_03.R"
+          ],
+          "reasons": [
+            "joint 1 axis/sign set by override"
+          ],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "pinky": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "pinky_01.R",
+            "pinky_02.R",
+            "pinky_03.R"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "ring": {
+          "axis_deviation_deg": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "calibrated": true,
+          "confidence": "high",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "flex_signs": [
+            -1,
+            -1,
+            -1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              1.45
+            ],
+            [
+              0.0,
+              1.7
+            ],
+            [
+              0.0,
+              1.2
+            ]
+          ],
+          "joints": [
+            "ring_01.R",
+            "ring_02.R",
+            "ring_03.R"
+          ],
+          "reasons": [],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "thumb": {
+          "axis_deviation_deg": [
+            32.963,
+            36.665,
+            36.878
+          ],
+          "calibrated": true,
+          "confidence": "medium",
+          "curl_response": "linear",
+          "flex_axes_local": [
+            [
+              -0.544098,
+              0.0,
+              -0.839022
+            ],
+            [
+              -0.597135,
+              0.0,
+              -0.80214
+            ],
+            [
+              -0.600107,
+              0.0,
+              -0.79992
+            ]
+          ],
+          "flex_signs": [
+            1,
+            1,
+            1
+          ],
+          "flexion_limits_rad": [
+            [
+              0.0,
+              0.55
+            ],
+            [
+              0.0,
+              0.85
+            ],
+            [
+              0.0,
+              1.1
+            ]
+          ],
+          "joints": [
+            "thumb_01.R",
+            "thumb_02.R",
+            "thumb_03.R"
+          ],
+          "reasons": [
+            "'thumb_01.R' flex axis is 33.0 deg away from local X/Z; using exact axis",
+            "thumb flex direction estimated heuristically (toward palm and pinky side)",
+            "'thumb_02.R' flex axis is 36.7 deg away from local X/Z; using exact axis",
+            "'thumb_03.R' flex axis is 36.9 deg away from local X/Z; using exact axis"
+          ],
+          "reference_quaternions": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rotation_modes": [
+            "QUATERNION",
+            "QUATERNION",
+            "QUATERNION"
+          ],
+          "weights": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "hand_bone": "hand.R",
+      "palm_normal_armature": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    }
+  },
+  "unit_scale": 1.0
+}

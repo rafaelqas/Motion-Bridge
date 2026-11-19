@@ -1,0 +1,135 @@
+{
+  "blender": "5.3.0",
+  "steps": [
+    {
+      "step": "setup",
+      "ok": true,
+      "detail": "blender=5.3.0 extension=bl_ext.user_default.motionbridge"
+    },
+    {
+      "step": "upgrade_profile_button",
+      "ok": true,
+      "detail": "schema=1.1 backups=['MB_backup_profile_RigA.v1.0.json']"
+    },
+    {
+      "step": "analyze_rig",
+      "ok": true,
+      "detail": "{\"left.index\": \"high\", \"left.middle\": \"high\", \"left.pinky\": \"high\", \"left.ring\": \"high\", \"left.thumb\": \"medium\", \"right.index\": \"high\", \"right.middle\": \"high\", \"right.pinky\": \"high\", \"right.ring\": \"high\", \"right.thumb\": \"medium\"}"
+    },
+    {
+      "step": "test_curl",
+      "ok": true,
+      "detail": "bone=index_02.R angle=1.700 rad previews=1"
+    },
+    {
+      "step": "flip_and_unflip",
+      "ok": true,
+      "detail": "dot(flip,base)=-2.890 restored_err=0.00e+00"
+    },
+    {
+      "step": "confirm_mapping",
+      "ok": true,
+      "detail": "text=MB_profile_RigA.json"
+    },
+    {
+      "step": "restore_after_mapping",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "finger_sliders",
+      "ok": true,
+      "detail": "index_02 at 0.5=0.850 rad, middle_02 at 1.0=1.700 rad"
+    },
+    {
+      "step": "presets",
+      "ok": true,
+      "detail": "fist min=1.700 point index=0.0000 middle=1.700"
+    },
+    {
+      "step": "restore_after_presets",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "sliders_reset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "spread_opposition_relax_sliders",
+      "ok": true,
+      "detail": "index-pinky gap 0.055->0.114 m; relax pinky/index 0.56/0.20; opposed thumb 1.15 rad"
+    },
+    {
+      "step": "pinch_preset_touches",
+      "ok": true,
+      "detail": "thumb-index tip gap 1.1 mm (1.3% of the index)"
+    },
+    {
+      "step": "restore_after_presets",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "sliders_reset",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "live_preview_on_timeline",
+      "ok": true,
+      "detail": "playing=True at frame 27; angle start=0.0000 end=1.700 rad"
+    },
+    {
+      "step": "restore_after_preview",
+      "ok": true,
+      "detail": "previews=0"
+    },
+    {
+      "step": "key_gesture",
+      "ok": true,
+      "detail": "action=MB_RigA placement=active_action clips=1 angle=1.700"
+    },
+    {
+      "step": "key_count_sequence",
+      "ok": true,
+      "detail": "operations=2 count beats=3"
+    },
+    {
+      "step": "save",
+      "ok": true,
+      "detail": "dist/demo/ui_walkthrough/rig_a_walkthrough.blend"
+    },
+    {
+      "step": "reopen_and_play",
+      "ok": true,
+      "detail": "angle start=0.0000 end=1.700 (before save 1.700)"
+    },
+    {
+      "step": "plays_without_extension",
+      "ok": true,
+      "detail": "angle=1.700"
+    }
+  ],
+  "screenshots": [
+    "dist/demo/ui_walkthrough/01_upgrade_offer.png",
+    "dist/demo/ui_walkthrough/02_analyze.png",
+    "dist/demo/ui_walkthrough/03_test_curl.png",
+    "dist/demo/ui_walkthrough/04_flip_joint_2.png",
+    "dist/demo/ui_walkthrough/05_confirmed.png",
+    "dist/demo/ui_walkthrough/06_sliders.png",
+    "dist/demo/ui_walkthrough/07_preset_fist.png",
+    "dist/demo/ui_walkthrough/08_preset_point.png",
+    "dist/demo/ui_walkthrough/09_spread_sliders.png",
+    "dist/demo/ui_walkthrough/10_opposition_slider.png",
+    "dist/demo/ui_walkthrough/11_preset_pinch.png",
+    "dist/demo/ui_walkthrough/12_preview_playing.png",
+    "dist/demo/ui_walkthrough/13_keyed.png",
+    "dist/demo/ui_walkthrough/14_timeline_with_count.png",
+    "dist/demo/ui_walkthrough/15_reopened.png",
+    "dist/demo/ui_walkthrough/16_extension_disabled.png"
+  ],
+  "failures": 0,
+  "duration_seconds": 24.5
+}

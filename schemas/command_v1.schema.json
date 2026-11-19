@@ -141,8 +141,21 @@
     "bone_name": {"type": "string", "minLength": 1, "maxLength": 255},
     "side": {"enum": ["left", "right"], "description": "Always from the character's point of view."},
     "finger": {"enum": ["thumb", "index", "middle", "ring", "pinky"]},
-    "gesture": {"enum": ["open_hand", "fist", "point", "thumbs_up"]},
+    "gesture": {
+      "enum": ["open_hand", "fist", "point", "thumbs_up", "relaxed", "spread", "pinch", "ok", "peace", "grip",
+               "count", "wave_fingers"],
+      "description": "1.0: open_hand, fist, point, thumbs_up. 1.1 adds poses (relaxed, spread, pinch, ok, peace, grip) and sequences (count, wave_fingers)."
+    },
     "unit_interval": {"type": "number", "minimum": 0, "maximum": 1},
+    "signed_unit": {"type": "number", "minimum": -1, "maximum": 1},
+    "blend_weight": {
+      "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1,
+      "description": "With on_conflict 'blend': how far this clip pulls the channels toward its targets (1 = all the way)."
+    },
+    "count_sequence": {
+      "type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 5}, "minItems": 1, "maxItems": 20,
+      "description": "Numbers shown one after another by the 'count' gesture (0 = closed hand)."
+    },
     "start_seconds": {"type": "number", "minimum": 0, "maximum": 86400},
     "duration_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 600},
     "stagger_seconds": {"type": "number", "minimum": 0, "maximum": 2, "default": 0},
@@ -162,7 +175,10 @@
     },
     "track": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
     "output": {"enum": ["plan", "preview", "commit"]},
-    "on_conflict": {"enum": ["error", "replace_owned", "blend"]},
+    "on_conflict": {
+      "enum": ["error", "replace_owned", "blend", "schedule_after"],
+      "description": "Overlap with clips already on the same channels: fail, replace them, layer on top (blend) or start after them."
+    },
     "on_modified": {"enum": ["error", "overwrite"]},
     "keying": {"enum": ["sparse", "bake"]},
     "placement": {"enum": ["auto", "active_action", "nla"]},
@@ -180,24 +196,36 @@
       "minItems": 3,
       "maxItems": 3
     },
-    "finger_curl": {
-      "type": "object",
-      "required": ["curl"],
-      "additionalProperties": false,
-      "properties": {"curl": {"$ref": "#/$defs/unit_interval"}}
-    },
-    "curl_map": {
+    "finger_control": {
       "type": "object",
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
-        "thumb": {"$ref": "#/$defs/finger_curl"},
-        "index": {"$ref": "#/$defs/finger_curl"},
-        "middle": {"$ref": "#/$defs/finger_curl"},
-        "ring": {"$ref": "#/$defs/finger_curl"},
-        "pinky": {"$ref": "#/$defs/finger_curl"}
+        "curl": {"$ref": "#/$defs/unit_interval", "description": "0 = calibrated extended pose, 1 = maximum safe flexion."},
+        "spread": {"$ref": "#/$defs/signed_unit", "description": "Sideways at the knuckle: + away from the middle finger (middle: toward the index), - toward it."}
       }
     },
+    "finger_map": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "thumb": {"$ref": "#/$defs/finger_control"},
+        "index": {"$ref": "#/$defs/finger_control"},
+        "middle": {"$ref": "#/$defs/finger_control"},
+        "ring": {"$ref": "#/$defs/finger_control"},
+        "pinky": {"$ref": "#/$defs/finger_control"}
+      }
+    },
+    "count_style": {
+      "enum": ["index_first", "thumb_first"],
+      "default": "index_first",
+      "description": "index_first: 1 = index, 2 = +middle, 3 = +ring, 4 = +pinky, 5 = +thumb. thumb_first: 1 = thumb, 2 = +index..."
+    },
+    "hold_fraction": {"type": "number", "minimum": 0, "maximum": 0.9, "default": 0.4,
+                      "description": "count: fraction of each step spent holding the number (the rest is the transition)."},
+    "wave_cycles": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2},
+    "wave_direction": {"enum": ["pinky_to_index", "index_to_pinky"], "default": "pinky_to_index"},
     "payload_get_capabilities": {"type": "object", "additionalProperties": false, "properties": {}},
     "payload_list_characters": {
       "type": "object",
@@ -260,9 +288,33 @@
                 "minItems": 2,
                 "maxItems": 2
               },
-              "weight": {"type": "number", "minimum": 0, "maximum": 1}
+              "weight": {"type": "number", "minimum": 0, "maximum": 1},
+              "spread_axis_local": {"$ref": "#/$defs/vec3"},
+              "spread_sign": {"enum": [1, -1]},
+              "spread_limits_rad": {
+                "type": "array",
+                "prefixItems": [
+                  {"type": "number", "minimum": -1.5708, "maximum": 0},
+                  {"type": "number", "minimum": 0, "maximum": 1.5708}
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "opposition_rotation_local": {
+                "type": "array",
+                "description": "Thumb base joint: local rotation (w, x, y, z) at full opposition.",
+                "items": {"type": "number", "minimum": -1, "maximum": 1},
+                "minItems": 4,
+                "maxItems": 4
+              }
             }
           }
+        },
+        "mode": {
+          "enum": ["full", "extend_saved"],
+          "default": "full",
+          "description": "full: detect and calibrate from scratch. extend_saved: keep the saved profile (mapping, flex axes, manual fixes) and only add the 1.1 spread/opposition/relax calibration; the previous file is backed up."
         },
         "confirm_low_confidence": {"type": "boolean", "default": false},
         "use_current_pose_as_neutral": {"type": "boolean", "default": false},
@@ -272,11 +324,15 @@
     },
     "payload_set_semantic_pose": {
       "type": "object",
-      "required": ["side", "fingers"],
+      "required": ["side"],
+      "anyOf": [{"required": ["fingers"]}, {"required": ["thumb_opposition"]}, {"required": ["relax"]}],
       "additionalProperties": false,
       "properties": {
         "side": {"$ref": "#/$defs/side"},
-        "fingers": {"$ref": "#/$defs/curl_map"},
+        "fingers": {"$ref": "#/$defs/finger_map"},
+        "thumb_opposition": {"$ref": "#/$defs/unit_interval", "description": "0 = calibrated thumb, 1 = thumb turned toward the fingers."},
+        "relax": {"$ref": "#/$defs/unit_interval", "description": "Blend toward the profile's natural relaxed hand (a gentle cascade of curls)."},
+        "blend_weight": {"$ref": "#/$defs/blend_weight"},
         "output": {"$ref": "#/$defs/output", "default": "preview"},
         "start_seconds": {"$ref": "#/$defs/start_seconds"},
         "duration_seconds": {"$ref": "#/$defs/duration_seconds"},
@@ -315,6 +371,15 @@
         "bezier": {"$ref": "#/$defs/bezier"},
         "finger": {"$ref": "#/$defs/finger", "description": "Extended finger for 'point' (default index)."},
         "stagger_seconds": {"$ref": "#/$defs/stagger_seconds"},
+        "sequence": {"$ref": "#/$defs/count_sequence"},
+        "count_style": {"$ref": "#/$defs/count_style"},
+        "hold_fraction": {"$ref": "#/$defs/hold_fraction"},
+        "cycles": {"$ref": "#/$defs/wave_cycles"},
+        "amplitude": {"$ref": "#/$defs/unit_interval", "description": "wave_fingers: peak curl of each flap (default 0.7)."},
+        "direction": {"$ref": "#/$defs/wave_direction"},
+        "include_thumb": {"type": "boolean", "default": false},
+        "base_curl": {"$ref": "#/$defs/unit_interval", "description": "wave_fingers: curl each finger returns to between flaps (default 0)."},
+        "blend_weight": {"$ref": "#/$defs/blend_weight"},
         "output": {"$ref": "#/$defs/output", "default": "plan"},
         "track": {"$ref": "#/$defs/track", "default": "hands"},
         "profile_source": {"$ref": "#/$defs/profile_source", "default": "saved"},
@@ -331,6 +396,19 @@
         {
           "if": {"required": ["finger"]},
           "then": {"properties": {"gesture": {"const": "point"}}}
+        },
+        {
+          "if": {"properties": {"gesture": {"const": "count"}}},
+          "then": {"required": ["sequence"]}
+        },
+        {
+          "if": {"anyOf": [{"required": ["sequence"]}, {"required": ["count_style"]}, {"required": ["hold_fraction"]}]},
+          "then": {"properties": {"gesture": {"const": "count"}}}
+        },
+        {
+          "if": {"anyOf": [{"required": ["cycles"]}, {"required": ["amplitude"]}, {"required": ["direction"]},
+                           {"required": ["include_thumb"]}, {"required": ["base_curl"]}]},
+          "then": {"properties": {"gesture": {"const": "wave_fingers"}}}
         }
       ]
     },
@@ -342,7 +420,9 @@
         "type": {"enum": ["gesture", "pose"]},
         "operation_id": {"$ref": "#/$defs/id"},
         "gesture": {"$ref": "#/$defs/gesture"},
-        "fingers": {"$ref": "#/$defs/curl_map"},
+        "fingers": {"$ref": "#/$defs/finger_map"},
+        "thumb_opposition": {"$ref": "#/$defs/unit_interval"},
+        "relax": {"$ref": "#/$defs/unit_interval"},
         "side": {"$ref": "#/$defs/side"},
         "start_seconds": {"$ref": "#/$defs/start_seconds"},
         "duration_seconds": {"$ref": "#/$defs/duration_seconds"},
@@ -351,14 +431,30 @@
         "bezier": {"$ref": "#/$defs/bezier"},
         "finger": {"$ref": "#/$defs/finger"},
         "stagger_seconds": {"$ref": "#/$defs/stagger_seconds"},
+        "sequence": {"$ref": "#/$defs/count_sequence"},
+        "count_style": {"$ref": "#/$defs/count_style"},
+        "hold_fraction": {"$ref": "#/$defs/hold_fraction"},
+        "cycles": {"$ref": "#/$defs/wave_cycles"},
+        "amplitude": {"$ref": "#/$defs/unit_interval"},
+        "direction": {"$ref": "#/$defs/wave_direction"},
+        "include_thumb": {"type": "boolean", "default": false},
+        "base_curl": {"$ref": "#/$defs/unit_interval"},
+        "blend_weight": {"$ref": "#/$defs/blend_weight"},
         "track": {"$ref": "#/$defs/track", "default": "hands"}
       },
       "allOf": [
-        {"if": {"properties": {"type": {"const": "gesture"}}}, "then": {"required": ["gesture"], "not": {"required": ["fingers"]}}},
-        {"if": {"properties": {"type": {"const": "pose"}}}, "then": {"required": ["fingers"], "not": {"required": ["gesture"]}}},
+        {"if": {"properties": {"type": {"const": "gesture"}}},
+         "then": {"required": ["gesture"], "not": {"anyOf": [{"required": ["fingers"]}, {"required": ["thumb_opposition"]}, {"required": ["relax"]}]}}},
+        {"if": {"properties": {"type": {"const": "pose"}}},
+         "then": {"anyOf": [{"required": ["fingers"]}, {"required": ["thumb_opposition"]}, {"required": ["relax"]}],
+                  "not": {"required": ["gesture"]}}},
         {
           "if": {"required": ["easing"], "properties": {"easing": {"const": "bezier"}}},
           "then": {"required": ["bezier"]}
+        },
+        {
+          "if": {"properties": {"gesture": {"const": "count"}}, "required": ["gesture"]},
+          "then": {"required": ["sequence"]}
         }
       ]
     },

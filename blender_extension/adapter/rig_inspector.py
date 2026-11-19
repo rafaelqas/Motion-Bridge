@@ -44,10 +44,43 @@ def list_characters() -> list[dict[str, Any]]:
     return out
 
 
+_POSE_PROPS = ("rotation_quaternion", "rotation_euler", "rotation_axis_angle", "location", "scale")
+
+
+def _driven_properties(obj: bpy.types.Object) -> dict[str, set[str]]:
+    """bone name -> pose properties that a driver writes (keys on them would be overridden)."""
+    out: dict[str, set[str]] = {}
+    ad = obj.animation_data
+    if ad is None:
+        return out
+    for fcurve in ad.drivers:
+        path = fcurve.data_path
+        if not path.startswith('pose.bones["'):
+            continue
+        try:
+            name = path[len('pose.bones["'):path.index('"]')]
+        except ValueError:
+            continue
+        prop = path.rsplit(".", 1)[-1]
+        if prop in _POSE_PROPS:
+            out.setdefault(name.replace('\\"', '"').replace("\\\\", "\\"), set()).add(prop)
+    return out
+
+
+def _visible(bone: bpy.types.Bone) -> bool:
+    if bone.hide:
+        return False
+    collections = list(getattr(bone, "collections", ()))
+    if not collections:
+        return True
+    return any(getattr(c, "is_visible_effectively", c.is_visible) for c in collections)
+
+
 def read_rig(character_id: str) -> RigData:
     obj = armature_object(character_id)
     bones = obj.data.bones
     pose_bones = obj.pose.bones
+    driven = _driven_properties(obj)
     order: list[str] = []
 
     def walk(bone: bpy.types.Bone) -> None:
@@ -76,6 +109,9 @@ def read_rig(character_id: str) -> RigData:
             constraints=tuple(c.type for c in pb.constraints if not c.mute) if pb else (),
             lock_rotation=tuple(bool(v) for v in pb.lock_rotation) if pb else (False, False, False),
             lock_rotation_w=bool(pb.lock_rotation_w) if pb else False,
+            custom_shape=bool(pb is not None and pb.custom_shape is not None),
+            driven=tuple(sorted(driven.get(name, ()))),
+            visible=_visible(bone),
         ))
     return RigData(
         character_id=obj.name,

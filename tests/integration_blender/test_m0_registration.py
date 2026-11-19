@@ -1,5 +1,8 @@
 """M0: installed extension registers/unregisters cleanly (RF-001) and reports capabilities (RF-025)."""
 
+import re
+from pathlib import Path
+
 import addon_utils
 import bpy
 
@@ -50,7 +53,9 @@ class RegistrationTests(BlenderTestCase):
     def test_capabilities_report_versions(self):
         data = self.assertOk(execute("get_capabilities"))
         self.assertEqual(data["host"]["host_version"], bpy.app.version_string)
-        self.assertEqual(data["plugin_version"], "0.1.0")
+        manifest = Path(mbtest.mb().__file__).parent / "blender_manifest.toml"
+        version = re.search(r'^version\s*=\s*"([^"]+)"', manifest.read_text(encoding="utf-8"), re.M).group(1)
+        self.assertEqual(data["plugin_version"], version)  # core and manifest agree
         self.assertIn("animate_gesture", data["operations"]["available"])
         mbtest.metric("capabilities", blender=bpy.app.version_string, operations=len(data["operations"]["available"]))
 

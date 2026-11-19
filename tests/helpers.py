@@ -153,6 +153,7 @@ class FakeBackend(SceneBackend):
         self.evaluators: dict[str, Any] = {}
         self._time_map = time_map or TimeMap(24.0, 1.0, 1.0)
         self.writes = 0
+        self.backups: list[tuple[str, dict[str, Any]]] = []
 
     @staticmethod
     def _rest_channels(mode: str) -> dict[str, Any]:
@@ -204,9 +205,18 @@ class FakeBackend(SceneBackend):
     def save_profile(self, character_id: str, profile: dict[str, Any], *, embed: bool, user_dir: bool) -> list[dict[str, Any]]:
         arts = []
         if embed:
+            old = self.embedded.get(character_id)
+            if old is not None and old.get("schema_version") != profile.get("schema_version"):
+                self.backups.append(("embedded", copy.deepcopy(old)))
+                arts.append({"type": "backup", "name": f"MB_backup_profile_{character_id}.v{old['schema_version']}.json",
+                             "owned": True})
             self.embedded[character_id] = copy.deepcopy(profile)
             arts.append({"type": "text", "name": f"MB_profile_{character_id}.json", "owned": True})
         if user_dir:
+            old = self.user_dir.get(profile["rig_fingerprint"])
+            if old is not None and old.get("schema_version") != profile.get("schema_version"):
+                self.backups.append(("user_dir", copy.deepcopy(old)))
+                arts.append({"type": "backup", "name": f"{old['profile_id']}.v{old['schema_version']}.json.bak", "owned": True})
             self.user_dir[profile["rig_fingerprint"]] = copy.deepcopy(profile)
             arts.append({"type": "profile_file", "name": f"{profile['profile_id']}.json", "owned": True})
         return arts

@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.1",
+  "command_id": "m2_plan",
+  "operation": "plan_animation",
+  "character_id": "RigA",
+  "dry_run": false,
+  "payload": {
+    "on_conflict": "error",
+    "clips": [
+      {"type": "gesture", "operation_id": "m2_spread", "gesture": "spread", "side": "right", "start_seconds": 0.0, "duration_seconds": 0.7},
+      {"type": "gesture", "operation_id": "m2_relaxed", "gesture": "relaxed", "side": "right", "start_seconds": 1.0, "duration_seconds": 0.7},
+      {"type": "gesture", "operation_id": "m2_pinch", "gesture": "pinch", "side": "right", "start_seconds": 2.0, "duration_seconds": 0.7},
+      {"type": "gesture", "operation_id": "m2_ok", "gesture": "ok", "side": "right", "start_seconds": 3.0, "duration_seconds": 0.7},
+      {"type": "gesture", "operation_id": "m2_peace", "gesture": "peace", "side": "right", "start_seconds": 4.0, "duration_seconds": 0.7},
+      {"type": "gesture", "operation_id": "m2_grip", "gesture": "grip", "side": "right", "start_seconds": 5.0, "duration_seconds": 0.7},
+      {"type": "gesture", "operation_id": "m2_count", "gesture": "count", "side": "right", "start_seconds": 6.0, "duration_seconds": 3.0,
+       "sequence": [1, 2, 3], "hold_fraction": 0.4},
+      {"type": "gesture", "operation_id": "m2_wave", "gesture": "wave_fingers", "side": "right", "start_seconds": 9.5, "duration_seconds": 2.0,
+       "cycles": 2, "amplitude": 0.6, "easing": "smoothstep"},
+      {"type": "pose", "operation_id": "m2_open", "side": "right", "start_seconds": 12.0, "duration_seconds": 0.6,
+       "fingers": {"thumb": {"curl": 0, "spread": 0}, "index": {"curl": 0, "spread": 0}, "middle": {"curl": 0, "spread": 0},
+                   "ring": {"curl": 0, "spread": 0}, "pinky": {"curl": 0, "spread": 0}},
+       "thumb_opposition": 0, "relax": 0}
+    ]
+  }
+}

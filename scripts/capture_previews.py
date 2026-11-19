@@ -66,6 +66,7 @@ def render_demo(path: Path) -> Path:
     armature = next(o for o in scene.objects if o.type == "ARMATURE")
     profile = _profile(armature.name)
     side = profile["sides"]["right"]
+    gestures = [tuple(g) for g in json.loads(scene["mb_demo_gestures"])] if "mb_demo_gestures" in scene else list(GESTURES)
 
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "STUDIO"
@@ -95,9 +96,9 @@ def render_demo(path: Path) -> Path:
         "thumb_side": (center - across * 0.6, -normal),
     }
     OUT.mkdir(parents=True, exist_ok=True)
-    stem = path.stem.replace("motionbridge_demo_", "")
+    stem = path.stem.replace("motionbridge_", "").replace("demo_", "")
     tiles: dict[tuple[str, str], Path] = {}
-    for gesture, seconds in GESTURES:
+    for gesture, seconds in gestures:
         frame = int(round(scene.frame_start + seconds * scene.render.fps / scene.render.fps_base))
         scene.frame_set(frame)
         for view, (position, up) in views.items():
@@ -107,16 +108,16 @@ def render_demo(path: Path) -> Path:
             bpy.ops.render.render(write_still=True)
             tiles[(gesture, view)] = target
     sheet = OUT / f"contact_sheet_{stem}.png"
-    _contact_sheet(tiles, sheet)
+    _contact_sheet(tiles, sheet, gestures)
     print(f"previews for {path.name}: {sheet}")
     return sheet
 
 
-def _contact_sheet(tiles: dict[tuple[str, str], Path], target: Path) -> None:
+def _contact_sheet(tiles: dict[tuple[str, str], Path], target: Path, gestures) -> None:
     w, h = SIZE
     views = ("palm", "thumb_side")
-    canvas = np.zeros((h * len(views), w * len(GESTURES), 4), dtype=np.float32)
-    for col, (gesture, _seconds) in enumerate(GESTURES):
+    canvas = np.zeros((h * len(views), w * len(gestures), 4), dtype=np.float32)
+    for col, (gesture, _seconds) in enumerate(gestures):
         for row, view in enumerate(views):
             img = bpy.data.images.load(str(tiles[(gesture, view)]))
             pixels = np.array(img.pixels[:], dtype=np.float32).reshape(img.size[1], img.size[0], 4)
@@ -135,7 +136,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="append")
     args = parser.parse_args(argv)
-    demos = [Path(p) for p in args.demo] if args.demo else sorted((ROOT / "dist" / "demo").glob("motionbridge_demo_*.blend"))
+    demos = ([Path(p) for p in args.demo] if args.demo else
+             sorted((ROOT / "dist" / "demo").glob("motionbridge_demo_*.blend"))
+             + sorted((ROOT / "dist" / "demo").glob("motionbridge_m2_demo_*.blend")))
     if not demos:
         raise SystemExit("no demo files found; run scripts/test_in_blender.py first")
     for demo in demos:

@@ -69,6 +69,20 @@ def _curls(state) -> dict:
     return {f: {"curl": float(getattr(state, f"curl_{f}"))} for f in FINGERS}
 
 
+def _hand_controls(state) -> dict:
+    """Every slider of the Hands panel as a set_semantic_pose payload fragment (schema 1.1)."""
+    fingers = {f: {"curl": float(getattr(state, f"curl_{f}")), "spread": float(getattr(state, f"spread_{f}"))}
+               for f in FINGERS}
+    return {"fingers": fingers, "thumb_opposition": float(state.thumb_opposition), "relax": float(state.relax)}
+
+
+def _policy(state) -> dict:
+    payload = {"on_conflict": state.on_conflict}
+    if state.on_conflict == "blend":
+        payload["blend_weight"] = float(state.blend_weight)
+    return payload
+
+
 # -- live slider previews (update callbacks cannot report; results go to Diagnostics) --------
 
 def preview_sliders(context) -> None:
@@ -76,8 +90,25 @@ def preview_sliders(context) -> None:
     if obj is None:
         return
     state = context.window_manager.motionbridge
-    run(context, "set_semantic_pose", {"side": state.side, "fingers": _curls(state), "output": "preview"},
+    run(context, "set_semantic_pose", dict(_hand_controls(state), side=state.side, output="preview"),
         character_id=obj.name)
+
+
+def set_sliders(state, pose: dict) -> None:
+    """Load a plan clip's targets (target/spread/opposition/relax) into the Hands sliders."""
+    state.suppress_updates = True
+    try:
+        for f in FINGERS:
+            setattr(state, f"curl_{f}", float(pose.get("target", {}).get(f, 0.0)))
+            setattr(state, f"spread_{f}", float(pose.get("spread", {}).get(f, 0.0)))
+        state.thumb_opposition = float(pose.get("opposition") or 0.0)
+        state.relax = float(pose.get("relax") or 0.0)
+    finally:
+        state.suppress_updates = False
+
+
+def reset_sliders(state) -> None:
+    set_sliders(state, {})
 
 
 def _mapping_payload(state, sides: list[str]) -> dict:
@@ -134,8 +165,9 @@ def preview_test_curl(context) -> None:
         resp = run(context, "calibrate_rig", payload, character_id=obj.name, dry_run=True)
         if resp["status"] != "ok":
             return
+    control = {"curl": float(state.test_curl), "spread": float(state.test_spread)}
     run(context, "set_semantic_pose", {"side": state.mapping_side, "output": "preview", "profile_source": "draft",
-                                       "fingers": {state.mapping_finger: {"curl": float(state.test_curl)}}},
+                                       "fingers": {state.mapping_finger: control}},
         character_id=obj.name)
 
 
@@ -218,6 +250,89 @@ class MOTIONBRIDGE_OT_test_curl(_ArmatureOperator):
         return {"FINISHED"}
 
 
+class MOTIONBRIDGE_OT_test_spread(_ArmatureOperator):
+    bl_idname = "motionbridge.test_spread"
+    bl_label = "Test Spread"
+    bl_description = "Preview the selected finger fully spread (sideways) with the edited (unconfirmed) mapping"
+
+    def execute(self, context):
+        state = context.window_manager.motionbridge
+        if not state.mapping:
+            self.report({"ERROR"}, "Run Analyze Rig first")
+            return {"CANCELLED"}
+        state.suppress_updates = True
+        state.test_curl, state.test_spread = 0.0, 1.0
+        state.suppress_updates = False
+        preview_test_curl(context)
+        if state.last_status != "ok":
+            self.report({"ERROR"}, f"{state.last_code}: {state.last_message}")
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Spread previewed (not saved): the fingertip should move away from the middle finger")
+        return {"FINISHED"}
+
+
+_REVIEW_ORDER = {"missing": 0, "low": 1, "medium": 2}
+
+
+class MOTIONBRIDGE_OT_next_review(bpy.types.Operator):
+    bl_idname = "motionbridge.next_review"
+    bl_label = "Next Finger to Review"
+    bl_description = "Select the next finger whose detection is missing or not fully confident"
+
+    def execute(self, context):
+        state = context.window_manager.motionbridge
+        pending = [m for m in state.mapping if m.confidence in _REVIEW_ORDER]
+        if not pending:
+            self.report({"INFO"}, "Every finger was detected with high confidence")
+            return {"FINISHED"}
+        pending.sort(key=lambda m: (_REVIEW_ORDER[m.confidence], m.side != state.mapping_side, FINGERS.index(m.finger)))
+        keys = [(m.side, m.finger) for m in pending]
+        current = (state.mapping_side, state.mapping_finger)
+        nxt = keys[(keys.index(current) + 1) % len(keys)] if current in keys else keys[0]
+        state.mapping_side, state.mapping_finger = nxt
+        self.report({"INFO"}, f"Review {nxt[0]} {nxt[1]} ({len(pending)} to review)")
+        return {"FINISHED"}
+
+
+class MOTIONBRIDGE_OT_assign_selected_bone(_ArmatureOperator):
+    bl_idname = "motionbridge.assign_selected_bone"
+    bl_label = "Use Selected Bone"
+    bl_description = "Fill this joint with the bone selected in the viewport (Pose Mode)"
+    bl_options = {"REGISTER", "UNDO"}
+
+    joint: bpy.props.IntProperty(name="Joint", min=1, max=4, default=1)
+
+    def execute(self, context):
+        obj = active_armature(context)
+        state = context.window_manager.motionbridge
+        bone = context.active_pose_bone or (obj.data.bones.active if obj else None)
+        if bone is None:
+            self.report({"ERROR"}, "Select a bone first (Pose Mode, click a bone)")
+            return {"CANCELLED"}
+        item = next((m for m in state.mapping if m.side == state.mapping_side and m.finger == state.mapping_finger), None)
+        if item is None:
+            self.report({"ERROR"}, "Run Analyze Rig first")
+            return {"CANCELLED"}
+        setattr(item, f"bone_{self.joint}", bone.name)
+        item.enabled = True
+        item.confidence = "high" if item.confidence == "missing" else item.confidence
+        self.report({"INFO"}, f"{item.side} {item.finger} joint {self.joint} = {bone.name}")
+        return {"FINISHED"}
+
+
+class MOTIONBRIDGE_OT_upgrade_profile(_ArmatureOperator):
+    bl_idname = "motionbridge.upgrade_profile"
+    bl_label = "Add Spread & Opposition"
+    bl_description = ("Keep the saved calibration (mapping, axes, manual fixes) and add the 0.2 controls: "
+                      "spread, thumb opposition, relax and the pinch contact. The old profile is backed up")
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        obj = active_armature(context)
+        resp = run(context, "calibrate_rig", {"mode": "extend_saved"}, character_id=obj.name)
+        return finish(self, resp, "Profile upgraded (backup kept)")
+
+
 class MOTIONBRIDGE_OT_confirm_mapping(_ArmatureOperator):
     bl_idname = "motionbridge.confirm_mapping"
     bl_label = "Confirm Mapping"
@@ -241,20 +356,35 @@ class MOTIONBRIDGE_OT_restore_pose(bpy.types.Operator):
         resp = run(context, "cancel_preview", {"all": True})
         if resp["status"] == "ok":
             state = context.window_manager.motionbridge
+            reset_sliders(state)
             state.suppress_updates = True
-            for f in FINGERS:
-                setattr(state, f"curl_{f}", 0.0)
             state.test_curl = 0.0
+            state.test_spread = 0.0
             state.suppress_updates = False
         return finish(self, resp, "Pose restored")
+
+
+def parse_count_sequence(text: str) -> list[int]:
+    numbers = [int(tok) for tok in text.replace(";", ",").replace(" ", ",").split(",") if tok.strip().isdigit()]
+    return [n for n in numbers if 0 <= n <= 5][:20] or [1]
 
 
 def _gesture_payload(state, output: str) -> dict:
     payload = {"gesture": state.gesture, "side": state.side, "strength": float(state.strength), "output": output}
     if state.gesture == "point":
         payload["finger"] = state.point_finger
+    elif state.gesture == "count":
+        payload.update(sequence=parse_count_sequence(state.count_sequence), count_style=state.count_style,
+                       hold_fraction=float(state.hold_fraction))
+    elif state.gesture == "wave_fingers":
+        payload.update(cycles=int(state.wave_cycles), amplitude=float(state.wave_amplitude),
+                       direction=state.wave_direction)
     payload.update(_timing(state))
-    if output != "commit":
+    if state.gesture == "wave_fingers":
+        payload.pop("stagger_seconds", None)  # each flap moves one finger: stagger does not apply
+    if output == "commit":
+        payload.update(_policy(state))
+    else:
         payload.pop("keying", None)
     return payload
 
@@ -298,8 +428,9 @@ class MOTIONBRIDGE_OT_key_pose(_ArmatureOperator):
     def execute(self, context):
         obj = active_armature(context)
         state = context.window_manager.motionbridge
-        payload = {"side": state.side, "fingers": _curls(state), "output": "commit"}
+        payload = dict(_hand_controls(state), side=state.side, output="commit")
         payload.update(_timing(state))
+        payload.update(_policy(state))
         resp = run(context, "set_semantic_pose", payload, character_id=obj.name, **_op_id(state))
         return finish(self, resp, "Pose keyed")
 
@@ -412,6 +543,10 @@ CLASSES = (
     MOTIONBRIDGE_OT_inspect_rig,
     MOTIONBRIDGE_OT_analyze_rig,
     MOTIONBRIDGE_OT_test_curl,
+    MOTIONBRIDGE_OT_test_spread,
+    MOTIONBRIDGE_OT_next_review,
+    MOTIONBRIDGE_OT_assign_selected_bone,
+    MOTIONBRIDGE_OT_upgrade_profile,
     MOTIONBRIDGE_OT_confirm_mapping,
     MOTIONBRIDGE_OT_restore_pose,
     MOTIONBRIDGE_OT_preview_gesture,

@@ -36,6 +36,13 @@
       "properties": {
         "hand_bone": {"oneOf": [{"type": "null"}, {"type": "string"}]},
         "palm_normal_armature": {"$ref": "#/$defs/vec3"},
+        "relax": {"$ref": "#/$defs/relax"},
+        "contacts": {
+          "description": "1.1: controls fitted on the rest geometry so that fingertips touch (used by pinch and ok).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"thumb_index": {"$ref": "#/$defs/contact_fit"}}
+        },
         "fingers": {
           "type": "object",
           "additionalProperties": false,
@@ -75,7 +82,72 @@
         "curl_response": {"enum": ["linear", "smoothstep"]},
         "confidence": {"$ref": "#/$defs/confidence"},
         "reasons": {"type": "array", "items": {"type": "string"}},
-        "calibrated": {"type": "boolean"}
+        "calibrated": {"type": "boolean"},
+        "spread": {"$ref": "#/$defs/spread"},
+        "opposition": {"$ref": "#/$defs/opposition"}
+      }
+    },
+    "spread": {
+      "description": "1.1: sideways rotation at the finger's base joint. + moves the tip away from the middle finger (middle: toward the index).",
+      "type": "object",
+      "required": ["joint_index", "axis_local", "sign", "limits_rad", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "joint_index": {"type": "integer", "minimum": 0, "maximum": 3},
+        "axis_local": {"$ref": "#/$defs/vec3"},
+        "sign": {"enum": [1, -1]},
+        "limits_rad": {"type": "array", "prefixItems": [{"type": "number", "maximum": 0}, {"type": "number", "minimum": 0}],
+                       "items": false, "minItems": 2, "maxItems": 2},
+        "axis_deviation_deg": {"type": "number"},
+        "confidence": {"$ref": "#/$defs/confidence"},
+        "reasons": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "opposition": {
+      "description": "1.1, thumb only: local rotation of the thumb base joint at full opposition (applied before flexion).",
+      "type": "object",
+      "required": ["joint_index", "rotation_local", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "joint_index": {"type": "integer", "minimum": 0, "maximum": 3},
+        "rotation_local": {"$ref": "#/$defs/quat"},
+        "swing_rad": {"type": "number"},
+        "twist_rad": {"type": "number"},
+        "confidence": {"$ref": "#/$defs/confidence"},
+        "reasons": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "finger_values": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "thumb": {"type": "number"},
+        "index": {"type": "number"},
+        "middle": {"type": "number"},
+        "ring": {"type": "number"},
+        "pinky": {"type": "number"}
+      }
+    },
+    "contact_fit": {
+      "type": "object",
+      "required": ["opposition", "thumb_curl", "index_curl", "distance"],
+      "additionalProperties": false,
+      "properties": {
+        "opposition": {"type": "number", "minimum": 0, "maximum": 1},
+        "thumb_curl": {"type": "number", "minimum": 0, "maximum": 1},
+        "index_curl": {"type": "number", "minimum": 0, "maximum": 1},
+        "distance": {"type": "number", "minimum": 0, "description": "Remaining tip-to-tip distance, armature units."},
+        "relative_distance": {"type": "number", "minimum": 0, "description": "distance / index finger length."}
+      }
+    },
+    "relax": {
+      "description": "1.1: the hand at relax = 1 (added on top of the other controls, scaled by what is left of each range).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "curl": {"$ref": "#/$defs/finger_values"},
+        "spread": {"$ref": "#/$defs/finger_values"},
+        "opposition": {"type": "number", "minimum": 0, "maximum": 1}
       }
     }
   }

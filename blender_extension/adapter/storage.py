@@ -19,12 +19,18 @@ from ..vendor_core.motionbridge_core.profiles import dumps_profile
 from ..vendor_core.motionbridge_core.schema import parse_json_strict
 
 TEXT_PREFIX = "MB_profile_"
+BACKUP_PREFIX = "MB_backup_profile_"
 MAX_PROFILE_BYTES = 512 * 1024
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 
 
 def text_name(character_id: str) -> str:
     return f"{TEXT_PREFIX}{_SAFE.sub('_', character_id)[:40]}.json"
+
+
+def _version_tag(data: dict[str, Any] | None) -> str | None:
+    version = data.get("schema_version") if data else None
+    return _SAFE.sub("_", str(version))[:8] if version else None
 
 
 def user_profile_dir(package: str) -> Path | None:
@@ -70,11 +76,26 @@ def find_profiles(character_id: str, package: str) -> list[tuple[dict[str, Any],
 
 
 def save_profile(character_id: str, profile: dict[str, Any], *, embed: bool, user_dir: bool, package: str) -> list[dict[str, Any]]:
+    """Write the profile. When it replaces a document of another schema version (a migration),
+    the old document is kept first as a backup that the loaders ignore (plan section 22)."""
     payload = dumps_profile(profile)
+    new_tag = _version_tag(profile)
     artifacts: list[dict[str, Any]] = []
     if embed:
         name = text_name(character_id)
-        text = bpy.data.texts.get(name) or bpy.data.texts.new(name)
+        text = bpy.data.texts.get(name)
+        if text is not None:
+            old_text = text.as_string()
+            old_tag = _version_tag(_parse(old_text))
+            if old_tag and old_tag != new_tag:
+                backup_name = f"{BACKUP_PREFIX}{_SAFE.sub('_', character_id)[:40]}.v{old_tag}.json"
+                backup = bpy.data.texts.get(backup_name) or bpy.data.texts.new(backup_name)
+                backup.clear()
+                backup.write(old_text)
+                backup.use_fake_user = True
+                artifacts.append({"type": "backup", "name": backup.name, "owned": True})
+        else:
+            text = bpy.data.texts.new(name)
         text.clear()
         text.write(payload)
         text.use_fake_user = True
@@ -90,6 +111,13 @@ def save_profile(character_id: str, profile: dict[str, Any], *, embed: bool, use
                           {"profile_id": profile["profile_id"]})
         tmp = target.with_suffix(".json.tmp")
         try:
+            if target.is_file():
+                old_text = target.read_text(encoding="utf-8")
+                old_tag = _version_tag(_parse(old_text))
+                if old_tag and old_tag != new_tag:
+                    backup = target.with_name(f"{target.stem}.v{old_tag}.json.bak")
+                    backup.write_text(old_text, encoding="utf-8")
+                    artifacts.append({"type": "backup", "name": str(backup), "owned": True})
             tmp.write_text(payload, encoding="utf-8")
             os.replace(tmp, target)
         except OSError as exc:

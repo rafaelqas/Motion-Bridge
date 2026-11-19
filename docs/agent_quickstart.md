@@ -16,8 +16,35 @@ O agente **não** manipula `pose.bones[...].rotation_*`. Ele envia comandos JSON
 9. `validate_animation` com `committed: true`; `inspect_animation` devolve os `operation_id` editáveis.
 10. Salve o arquivo (pela ferramenta que controla o Blender ou `mb_cli.py --save`).
 
-Conflitos nunca devem ser resolvidos sobrescrevendo: escolha outro tempo, outro `operation_id`, ou
-`on_conflict: "replace_owned"` (afeta só clips do próprio MotionBridge).
+Conflitos nunca devem ser resolvidos sobrescrevendo. As saídas são escolher outro tempo ou outro `operation_id`, ou
+pedir explicitamente uma política (todas afetam só clips do próprio MotionBridge):
+
+- `on_conflict: "schedule_after"`: o clip novo começa quando os sobrepostos terminam. A resposta diz para quando ele
+  foi movido.
+- `on_conflict: "blend"` com `blend_weight`: o clip novo vira uma camada por cima, por exemplo uma leve abertura
+  durante um punho.
+- `on_conflict: "replace_owned"`: substitui os clips sobrepostos.
+
+## Controles e gestos do contrato 1.1
+
+- Mão inteira com um comando só: `set_semantic_pose` com `fingers: {"index": {"curl": 0.2, "spread": 1}}`,
+  `thumb_opposition` e `relax`.
+- Gestos de pose: `relaxed`, `spread`, `pinch`, `ok`, `peace`, `grip`, além dos quatro do 1.0. `pinch` e `ok` usam o
+  ajuste de contato calibrado para o rig, então as pontas se tocam.
+- Sequências: `count` (`sequence: [1, 2, 3]`) e `wave_fingers` (`cycles`, `amplitude`). São uma operação só, com
+  várias batidas.
+- Se o perfil for 1.0 (`list_characters` mostra `hand_controls: false`), rode `calibrate_rig` com
+  `"mode": "extend_saved"` antes de usar spread ou oposição. O mapeamento e as correções são mantidos, e o arquivo
+  antigo vira backup.
+
+```json
+{"schema_version": "1.1", "command_id": "p1", "operation": "animate_gesture", "character_id": "RigA",
+ "operation_id": "pinch_r", "payload": {"gesture": "pinch", "side": "right", "start_seconds": 2.0,
+ "duration_seconds": 0.5, "output": "commit", "on_conflict": "schedule_after"}}
+```
+
+Exemplos prontos: [`examples/m2_gestures_plan.json`](../examples/m2_gestures_plan.json) (todos os gestos novos num
+plano) e [`examples/m2_blend_layer.json`](../examples/m2_blend_layer.json) (camada com `blend`).
 
 ## Dentro do Blender
 
@@ -27,7 +54,7 @@ name = next(k for k in bpy.context.preferences.addons.keys() if k.endswith(".mot
 mb = importlib.import_module(name + ".api")
 
 resp = mb.execute({
-    "schema_version": "1.0", "command_id": "g1", "operation": "animate_gesture",
+    "schema_version": "1.1", "command_id": "g1", "operation": "animate_gesture",
     "character_id": "RigA", "operation_id": "fist_right_1",
     "payload": {"gesture": "fist", "side": "right", "start_seconds": 1.2, "duration_seconds": 0.65,
                 "strength": 0.85, "output": "commit"}

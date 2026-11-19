@@ -10,13 +10,35 @@ import bpy
 from .. import api
 from ..adapter import animation_writer, storage
 from ..vendor_core.motionbridge_core.engine import AVAILABLE_OPERATIONS, PLANNED_OPERATIONS
-from ..vendor_core.motionbridge_core.gestures import gesture_target
 from ..vendor_core.motionbridge_core.models import FINGERS
+from ..vendor_core.motionbridge_core.profiles import has_hand_controls
 from ..vendor_core.motionbridge_core.version import ENGINE_VERSION, PLUGIN_VERSION, SCHEMA_VERSION
-from .operators import active_armature
+from .operators import active_armature, run, set_sliders
+from .properties import POSE_PRESETS
 
 _STATE_CACHE: dict[str, tuple[int, list[dict]]] = {}
+_PROFILE_CACHE: dict[str, tuple[int, dict]] = {}
 _CONF_ICON = {"high": "CHECKMARK", "medium": "INFO", "low": "ERROR", "missing": "CANCEL"}
+_PRESET_LABELS = {"open_hand": "Open", "fist": "Fist", "point": "Point", "thumbs_up": "Thumbs Up", "relaxed": "Relaxed",
+                  "spread": "Spread", "pinch": "Pinch", "ok": "OK", "peace": "Peace", "grip": "Grip"}
+
+
+def _profile_info(obj) -> dict:
+    """Embedded profile summary for drawing (parsed once per text change)."""
+    text = bpy.data.texts.get(storage.text_name(obj.name))
+    if text is None:
+        return {}
+    raw = text.as_string()
+    cached = _PROFILE_CACHE.get(obj.name)
+    if cached and cached[0] == hash(raw):
+        return cached[1]
+    try:
+        data = json.loads(raw)
+        info = {"version": str(data.get("schema_version", "?")), "controls": has_hand_controls(data)}
+    except (ValueError, AttributeError, TypeError):
+        info = {"version": "?", "controls": False}
+    _PROFILE_CACHE[obj.name] = (hash(raw), info)
+    return info
 
 
 def _owned_clips(obj) -> list[dict]:
@@ -76,8 +98,14 @@ class MOTIONBRIDGE_PT_character(_Base, bpy.types.Panel):
             layout.label(text="Select an armature object", icon="INFO")
             return
         layout.label(text=obj.name, icon="ARMATURE_DATA")
-        if storage.text_name(obj.name) in bpy.data.texts:
-            layout.label(text="Profile found (verified on use)", icon="CHECKMARK")
+        info = _profile_info(obj)
+        if info:
+            layout.label(text=f"Profile {info['version']} found (verified on use)", icon="CHECKMARK")
+            if not info["controls"]:
+                box = layout.box()
+                _wrapped(box, "This profile predates spread and thumb opposition. Add them without losing your fixes:",
+                         icon="INFO")
+                box.operator("motionbridge.upgrade_profile", icon="FILE_REFRESH")
         else:
             box = layout.box()
             box.alert = True
@@ -103,6 +131,14 @@ class MOTIONBRIDGE_PT_mapping(_Base, bpy.types.Panel):
             layout.label(text="Run Analyze Rig on the active armature")
             layout.operator("motionbridge.restore_pose", icon="LOOP_BACK")
             return
+        pending = [m for m in state.mapping if m.confidence in ("missing", "low", "medium")]
+        row = layout.row(align=True)
+        if pending:
+            row.label(text=f"{len(pending)} finger(s) to review", icon="ERROR" if any(
+                m.confidence in ("missing", "low") for m in pending) else "INFO")
+        else:
+            row.label(text="All fingers detected with high confidence", icon="CHECKMARK")
+        row.operator("motionbridge.next_review", text="", icon="TRIA_RIGHT")
         row = layout.row(align=True)
         row.prop(state, "mapping_side", expand=True)
         layout.prop(state, "mapping_finger")
@@ -118,10 +154,16 @@ class MOTIONBRIDGE_PT_mapping(_Base, bpy.types.Panel):
             for i in range(1, 5):
                 r = col.row(align=True)
                 r.prop_search(item, f"bone_{i}", obj.data, "bones", text=f"Joint {i}")
+                r.operator("motionbridge.assign_selected_bone", text="", icon="EYEDROPPER").joint = i
                 r.prop(item, f"flip_{i}", text="", icon="ARROW_LEFTRIGHT")
+            if context.mode == "POSE":
+                _wrapped(box, "Tip: click a bone in the viewport, then the eyedropper of a joint.", icon="INFO")
         row = layout.row(align=True)
         row.operator("motionbridge.test_curl", icon="HAND")
         row.prop(state, "test_curl", slider=True)
+        row = layout.row(align=True)
+        row.operator("motionbridge.test_spread", icon="ARROW_LEFTRIGHT")
+        row.prop(state, "test_spread", slider=True)
         layout.prop(state, "accept_low_confidence")
         layout.operator("motionbridge.confirm_mapping", icon="CHECKMARK")
         layout.operator("motionbridge.restore_pose", icon="LOOP_BACK")
@@ -136,16 +178,33 @@ class MOTIONBRIDGE_PT_hands(_Base, bpy.types.Panel):
         layout = self.layout
         state = context.window_manager.motionbridge
         layout.row(align=True).prop(state, "side", expand=True)
-        col = layout.column(align=True)
+        split = layout.split(factor=0.5, align=True)
+        curls, spreads = split.column(align=True), split.column(align=True)
+        curls.label(text="Curl")
+        spreads.label(text="Spread")
         for f in FINGERS:
-            col.prop(state, f"curl_{f}", slider=True)
+            curls.prop(state, f"curl_{f}", slider=True)
+            spreads.prop(state, f"spread_{f}", slider=True)
+        col = layout.column(align=True)
+        col.prop(state, "thumb_opposition", slider=True)
+        col.prop(state, "relax", slider=True)
         grid = layout.grid_flow(columns=2, align=True)
-        for gesture, label in (("open_hand", "Open"), ("fist", "Fist"), ("point", "Point"), ("thumbs_up", "Thumbs Up")):
-            op = grid.operator("motionbridge.apply_preset", text=label)
+        for gesture in POSE_PRESETS:
+            op = grid.operator("motionbridge.apply_preset", text=_PRESET_LABELS[gesture])
             op.gesture = gesture
         layout.prop(state, "gesture")
         if state.gesture == "point":
             layout.prop(state, "point_finger", text="Finger")
+        elif state.gesture == "count":
+            box = layout.box()
+            box.prop(state, "count_sequence")
+            box.prop(state, "count_style", text="")
+            box.prop(state, "hold_fraction", slider=True)
+        elif state.gesture == "wave_fingers":
+            box = layout.box()
+            box.prop(state, "wave_cycles")
+            box.prop(state, "wave_amplitude", slider=True)
+            box.prop(state, "wave_direction", text="")
         row = layout.row(align=True)
         row.operator("motionbridge.preview_gesture", icon="PLAY")
         row.operator("motionbridge.commit_gesture", icon="KEYFRAME_HLT")
@@ -170,6 +229,9 @@ class MOTIONBRIDGE_PT_timing(_Base, bpy.types.Panel):
         layout.prop(state, "strength", slider=True)
         layout.prop(state, "stagger_seconds")
         layout.prop(state, "keying")
+        layout.prop(state, "on_conflict")
+        if state.on_conflict == "blend":
+            layout.prop(state, "blend_weight", slider=True)
         layout.prop(state, "operation_id", text="Op ID")
         rate = scene.render.fps / scene.render.fps_base
         layout.label(text=f"{rate:.3f} fps; 0 s = frame {scene.frame_start}", icon="INFO")
@@ -190,12 +252,20 @@ class MOTIONBRIDGE_PT_timeline(_Base, bpy.types.Panel):
         clips = _owned_clips(obj)
         if not clips:
             layout.label(text="No MotionBridge clips yet")
+        operations: dict[str, list[dict]] = {}
         for clip in clips:
+            operations.setdefault(clip["operation_id"], []).append(clip)
+        for op_id, group in sorted(operations.items(), key=lambda kv: min(c["start_seconds"] for c in kv[1])):
+            first = group[0]
             row = layout.row(align=True)
-            name = clip.get("gesture") or clip.get("kind", "?")
-            row.label(text=f"{clip['side'][0].upper()} {name} {clip['start_seconds']:.2f}-{clip['end_seconds']:.2f}s")
+            name = first.get("gesture") or first.get("kind", "?")
+            start = min(c["start_seconds"] for c in group)
+            end = max(c["end_seconds"] for c in group)
+            beats = f" x{len(group)}" if len(group) > 1 else ""
+            moved = " (moved)" if any("scheduled_from_seconds" in c for c in group) else ""
+            row.label(text=f"{first['side'][0].upper()} {name}{beats} {start:.2f}-{end:.2f}s{moved}")
             op = row.operator("motionbridge.remove_clip", text="", icon="X")
-            op.operation_id = clip["operation_id"]
+            op.operation_id = op_id
         layout.operator("motionbridge.validate", icon="CHECKMARK")
 
 
@@ -251,11 +321,18 @@ class MOTIONBRIDGE_OT_apply_preset(bpy.types.Operator):
         from .operators import preview_sliders
 
         state = context.window_manager.motionbridge
-        finger = state.point_finger if self.gesture == "point" else None
-        target = gesture_target(self.gesture, float(state.strength), finger)
+        obj = active_armature(context)
+        payload = {"gesture": self.gesture, "side": state.side, "strength": float(state.strength),
+                   "start_seconds": 0.0, "duration_seconds": 1.0, "output": "plan"}
+        if self.gesture == "point":
+            payload["finger"] = state.point_finger
+        # The engine resolves the preset for this rig (e.g. the pinch contact fit); nothing is saved.
+        resp = run(context, "animate_gesture", payload, character_id=obj.name, dry_run=True)
+        if resp["status"] != "ok":
+            self.report({"ERROR"}, f"{state.last_code}: {state.last_message}")
+            return {"CANCELLED"}
+        set_sliders(state, resp["data"]["plan"]["clips"][0])
         state.suppress_updates = True
-        for f in FINGERS:
-            setattr(state, f"curl_{f}", target[f])
         state.gesture = self.gesture
         state.suppress_updates = False
         preview_sliders(context)

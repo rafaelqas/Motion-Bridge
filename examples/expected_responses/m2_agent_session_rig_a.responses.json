@@ -1,0 +1,5056 @@
+[
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-01",
+    "operation": "get_capabilities",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "plugin_version": "0.2.0",
+      "engine_version": "0.2.0",
+      "schema_version": "1.1",
+      "profile_schema_version": "1.1",
+      "host": {
+        "host": "blender",
+        "host_version": "5.3.0",
+        "platform": "Windows 10",
+        "python": "3.13.13"
+      },
+      "capabilities": [
+        "inspect_rig",
+        "rig_detection",
+        "rig_calibration",
+        "hand_curl",
+        "hand_spread",
+        "thumb_opposition",
+        "hand_relax",
+        "hand_gestures",
+        "sequence_gestures",
+        "preview_static",
+        "preview_live",
+        "commit_actions",
+        "timeline_conflicts",
+        "timeline_blend",
+        "timeline_schedule_after",
+        "profile_migration",
+        "validation"
+      ],
+      "operations": {
+        "available": [
+          "get_capabilities",
+          "list_characters",
+          "inspect_rig",
+          "propose_rig_profile",
+          "calibrate_rig",
+          "set_semantic_pose",
+          "animate_gesture",
+          "plan_animation",
+          "preview_animation",
+          "cancel_preview",
+          "commit_animation",
+          "inspect_animation",
+          "remove_animation",
+          "validate_animation"
+        ],
+        "planned": {
+          "import_visemes": "M3",
+          "animate_target": "M5"
+        }
+      },
+      "controls": {
+        "curl": {
+          "per": "finger",
+          "range": [
+            0,
+            1
+          ],
+          "meaning": "0 = calibrated extended, 1 = maximum safe flexion"
+        },
+        "spread": {
+          "per": "finger",
+          "range": [
+            -1,
+            1
+          ],
+          "meaning": "+ away from the middle finger (middle: toward the index)",
+          "needs": "profile spread calibration (schema 1.1)"
+        },
+        "thumb_opposition": {
+          "per": "hand",
+          "range": [
+            0,
+            1
+          ],
+          "meaning": "thumb turned toward the fingers",
+          "needs": "profile opposition calibration (schema 1.1)"
+        },
+        "relax": {
+          "per": "hand",
+          "range": [
+            0,
+            1
+          ],
+          "meaning": "blend toward the profile's natural relaxed hand"
+        }
+      },
+      "gestures": [
+        {
+          "name": "count",
+          "kind": "sequence",
+          "description": "Shows numbers one after another (0 = closed hand, 5 = open hand).",
+          "params": [
+            "side",
+            "sequence",
+            "count_style",
+            "hold_fraction",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "duration_seconds is split evenly between the numbers"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "fist",
+          "kind": "pose",
+          "description": "Coordinated closing of all fingers; thumb folded at 0.75 curl.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "the thumb folds with its flex axis only (no opposition), like 0.1.0"
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "grip",
+          "kind": "pose",
+          "description": "Hand closed around an imaginary handle (fingers at 0.7, thumb opposed).",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "no object contact: use grasp targets (M5) to hold real geometry"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "ok",
+          "kind": "pose",
+          "description": "Thumb and index form a ring; middle, ring and little finger extended and slightly fanned.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "thumb and index use the profile's contact fit (rest geometry, no mesh collision)"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "open_hand",
+          "kind": "pose",
+          "description": "All fingers extended to the calibrated neutral pose; spread, opposition and relax at 0.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "strength has no effect: the target is always the neutral open hand"
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "peace",
+          "kind": "pose",
+          "description": "Index and middle extended in a V; ring and little finger closed under the thumb.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "pinch",
+          "kind": "pose",
+          "description": "Thumb opposed toward a half-curled index; the other fingers loosely curled.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "thumb and index use the profile's contact fit (rest geometry, no mesh collision)"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "point",
+          "kind": "pose",
+          "description": "One long finger (index by default) extended, the others flexed, thumb at 0.6.",
+          "params": [
+            "side",
+            "finger",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "extended finger mapped"
+          ],
+          "limitations": [
+            "no spatial target: use animate_target (M5) to aim at a point"
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "relaxed",
+          "kind": "pose",
+          "description": "Natural relaxed hand from the profile (gentle cascade of curls, slight fan, thumb eased in).",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "the relaxed shape is the profile's 'relax' table"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "spread",
+          "kind": "pose",
+          "description": "Fingers extended and fanned out (thumb, index, ring and little finger spread; middle straight).",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)",
+            "profile 1.1 with spread/opposition (calibrate_rig, mode 'extend_saved' for 1.0 profiles)"
+          ],
+          "limitations": [
+            "spread range comes from the profile limits"
+          ],
+          "since_schema": "1.1"
+        },
+        {
+          "name": "thumbs_up",
+          "kind": "pose",
+          "description": "Thumb extended, long fingers flexed.",
+          "params": [
+            "side",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl",
+            "hand.<side>.<finger>.spread",
+            "hand.<side>.thumb.opposition",
+            "hand.<side>.relax"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "wrist orientation is not changed; only fingers are animated"
+          ],
+          "since_schema": "1.0"
+        },
+        {
+          "name": "wave_fingers",
+          "kind": "sequence",
+          "description": "The long fingers flap one after another (a wave), returning to base_curl.",
+          "params": [
+            "side",
+            "cycles",
+            "amplitude",
+            "direction",
+            "include_thumb",
+            "base_curl",
+            "strength",
+            "duration"
+          ],
+          "channels": [
+            "hand.<side>.<finger>.curl"
+          ],
+          "preconditions": [
+            "side calibrated (rig profile confirmed)"
+          ],
+          "limitations": [
+            "only curl channels are animated: the rest of the hand keeps its current pose"
+          ],
+          "since_schema": "1.1"
+        }
+      ],
+      "easings": [
+        "linear",
+        "smoothstep",
+        "ease_in_out_cubic",
+        "bezier"
+      ],
+      "keying": [
+        "sparse",
+        "bake"
+      ],
+      "placements": [
+        "auto",
+        "active_action",
+        "nla"
+      ],
+      "policies": {
+        "on_conflict": [
+          "error",
+          "replace_owned",
+          "blend",
+          "schedule_after"
+        ],
+        "calibrate_rig_mode": [
+          "full",
+          "extend_saved"
+        ]
+      },
+      "limits": {
+        "max_command_bytes": 262144,
+        "max_clips_per_plan": 256,
+        "max_duration_seconds": 600,
+        "plans_cached": 64
+      },
+      "units": {
+        "time": "seconds",
+        "angles": "radians",
+        "intensity": "[0,1]",
+        "sides": "character point of view",
+        "frame": "seconds * fps / fps_base + scene.frame_start"
+      }
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-02",
+    "operation": "list_characters",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "characters": [
+        {
+          "character_id": "RigA",
+          "selected": true,
+          "active": true,
+          "bone_count": 42,
+          "editable": true,
+          "active_action": null,
+          "nla_tracks": 0,
+          "profile_status": "calibrated",
+          "hand_controls": true,
+          "owned_clips": 0
+        }
+      ],
+      "count": 1
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-03",
+    "operation": "calibrate_rig",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [
+      {
+        "type": "text",
+        "name": "MB_profile_RigA.json",
+        "owned": true
+      }
+    ],
+    "data": {
+      "profile_id": "RigA_44c7da658c0d",
+      "profile": {
+        "schema_version": "1.1",
+        "profile_id": "RigA_44c7da658c0d",
+        "character_id": "RigA",
+        "rig_fingerprint": "sha256:44c7da658c0dd20a8401884b07c5427945f7fafbcf5973ead567149185b31516",
+        "unit_scale": 1.0,
+        "engine_version": "0.2.0",
+        "created_with": {
+          "host": "blender",
+          "host_version": "5.3.0",
+          "platform": "Windows 10",
+          "python": "3.13.13"
+        },
+        "calibration_method": "geometric_palm_chirality_v2",
+        "notes": [],
+        "sides": {
+          "left": {
+            "hand_bone": "hand.L",
+            "fingers": {
+              "thumb": {
+                "joints": [
+                  "thumb_01.L",
+                  "thumb_02.L",
+                  "thumb_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    -0.5441,
+                    0.0,
+                    0.839021
+                  ],
+                  [
+                    -0.597138,
+                    0.0,
+                    0.802139
+                  ],
+                  [
+                    -0.600105,
+                    0.0,
+                    0.799921
+                  ]
+                ],
+                "flex_signs": [
+                  1,
+                  1,
+                  1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    0.55
+                  ],
+                  [
+                    0.0,
+                    0.85
+                  ],
+                  [
+                    0.0,
+                    1.1
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  32.963,
+                  36.665,
+                  36.877
+                ],
+                "curl_response": "linear",
+                "confidence": "medium",
+                "reasons": [
+                  "'thumb_01.L' flex axis is 33.0 deg away from local X/Z; using exact axis",
+                  "thumb flex direction estimated heuristically (toward palm and pinky side)",
+                  "'thumb_02.L' flex axis is 36.7 deg away from local X/Z; using exact axis",
+                  "'thumb_03.L' flex axis is 36.9 deg away from local X/Z; using exact axis"
+                ],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    -0.359683,
+                    0.0,
+                    -0.933075
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.25,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 21.081,
+                  "confidence": "medium",
+                  "reasons": [
+                    "'thumb_01.L' spread axis is 21.1 deg away from local X/Z; using exact axis",
+                    "thumb spread (radial abduction) estimated from the palm plane"
+                  ]
+                },
+                "opposition": {
+                  "joint_index": 0,
+                  "rotation_local": [
+                    0.8403049,
+                    -0.3159524,
+                    0.3771485,
+                    0.2276416
+                  ],
+                  "swing_rad": 0.8,
+                  "twist_rad": 0.84375,
+                  "confidence": "medium",
+                  "reasons": [
+                    "thumb opposition fitted by forward kinematics (target weights normal/across/forward = [1.0, 1.125, 0.0]); reach: index 10%, little finger 7% of the index length"
+                  ]
+                }
+              },
+              "index": {
+                "joints": [
+                  "index_01.L",
+                  "index_02.L",
+                  "index_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              },
+              "middle": {
+                "joints": [
+                  "middle_01.L",
+                  "middle_02.L",
+                  "middle_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.15
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              },
+              "ring": {
+                "joints": [
+                  "ring_01.L",
+                  "ring_02.L",
+                  "ring_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.3
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              },
+              "pinky": {
+                "joints": [
+                  "pinky_01.L",
+                  "pinky_02.L",
+                  "pinky_03.L"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.2,
+                    0.45
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              }
+            },
+            "relax": {
+              "curl": {
+                "thumb": 0.15,
+                "index": 0.12,
+                "middle": 0.2,
+                "ring": 0.27,
+                "pinky": 0.33
+              },
+              "spread": {
+                "thumb": 0.0,
+                "index": 0.1,
+                "middle": 0.0,
+                "ring": 0.05,
+                "pinky": 0.15
+              },
+              "opposition": 0.2
+            },
+            "palm_normal_armature": [
+              0.0,
+              0.0,
+              -1.0
+            ],
+            "contacts": {
+              "thumb_index": {
+                "opposition": 0.9,
+                "thumb_curl": 0.0125,
+                "index_curl": 0.6425,
+                "distance": 0.001067,
+                "relative_distance": 0.0126
+              }
+            }
+          },
+          "right": {
+            "hand_bone": "hand.R",
+            "fingers": {
+              "thumb": {
+                "joints": [
+                  "thumb_01.R",
+                  "thumb_02.R",
+                  "thumb_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    -0.5441,
+                    0.0,
+                    -0.839021
+                  ],
+                  [
+                    -0.597138,
+                    0.0,
+                    -0.802139
+                  ],
+                  [
+                    -0.600105,
+                    0.0,
+                    -0.799921
+                  ]
+                ],
+                "flex_signs": [
+                  1,
+                  1,
+                  1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    0.55
+                  ],
+                  [
+                    0.0,
+                    0.85
+                  ],
+                  [
+                    0.0,
+                    1.1
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  32.963,
+                  36.665,
+                  36.877
+                ],
+                "curl_response": "linear",
+                "confidence": "medium",
+                "reasons": [
+                  "'thumb_01.R' flex axis is 33.0 deg away from local X/Z; using exact axis",
+                  "thumb flex direction estimated heuristically (toward palm and pinky side)",
+                  "'thumb_02.R' flex axis is 36.7 deg away from local X/Z; using exact axis",
+                  "'thumb_03.R' flex axis is 36.9 deg away from local X/Z; using exact axis"
+                ],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.359683,
+                    0.0,
+                    -0.933075
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.25,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 21.081,
+                  "confidence": "medium",
+                  "reasons": [
+                    "'thumb_01.R' spread axis is 21.1 deg away from local X/Z; using exact axis",
+                    "thumb spread (radial abduction) estimated from the palm plane"
+                  ]
+                },
+                "opposition": {
+                  "joint_index": 0,
+                  "rotation_local": [
+                    0.8403049,
+                    -0.3159524,
+                    -0.3771485,
+                    -0.2276416
+                  ],
+                  "swing_rad": 0.8,
+                  "twist_rad": -0.84375,
+                  "confidence": "medium",
+                  "reasons": [
+                    "thumb opposition fitted by forward kinematics (target weights normal/across/forward = [1.0, 1.125, 0.0]); reach: index 10%, little finger 7% of the index length"
+                  ]
+                }
+              },
+              "index": {
+                "joints": [
+                  "index_01.R",
+                  "index_02.R",
+                  "index_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.35
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              },
+              "middle": {
+                "joints": [
+                  "middle_01.R",
+                  "middle_02.R",
+                  "middle_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": 1,
+                  "limits_rad": [
+                    -0.15,
+                    0.15
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              },
+              "ring": {
+                "joints": [
+                  "ring_01.R",
+                  "ring_02.R",
+                  "ring_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.15,
+                    0.3
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              },
+              "pinky": {
+                "joints": [
+                  "pinky_01.R",
+                  "pinky_02.R",
+                  "pinky_03.R"
+                ],
+                "flex_axes_local": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "flex_signs": [
+                  -1,
+                  -1,
+                  -1
+                ],
+                "flexion_limits_rad": [
+                  [
+                    0.0,
+                    1.45
+                  ],
+                  [
+                    0.0,
+                    1.7
+                  ],
+                  [
+                    0.0,
+                    1.2
+                  ]
+                ],
+                "weights": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "reference_quaternions": [
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "rotation_modes": [
+                  "QUATERNION",
+                  "QUATERNION",
+                  "QUATERNION"
+                ],
+                "axis_deviation_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "curl_response": "linear",
+                "confidence": "high",
+                "reasons": [],
+                "calibrated": true,
+                "spread": {
+                  "joint_index": 0,
+                  "axis_local": [
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
+                  "sign": -1,
+                  "limits_rad": [
+                    -0.2,
+                    0.45
+                  ],
+                  "axis_deviation_deg": 0.0,
+                  "confidence": "high",
+                  "reasons": []
+                }
+              }
+            },
+            "relax": {
+              "curl": {
+                "thumb": 0.15,
+                "index": 0.12,
+                "middle": 0.2,
+                "ring": 0.27,
+                "pinky": 0.33
+              },
+              "spread": {
+                "thumb": 0.0,
+                "index": 0.1,
+                "middle": 0.0,
+                "ring": 0.05,
+                "pinky": 0.15
+              },
+              "opposition": 0.2
+            },
+            "palm_normal_armature": [
+              0.0,
+              0.0,
+              -1.0
+            ],
+            "contacts": {
+              "thumb_index": {
+                "opposition": 0.9,
+                "thumb_curl": 0.0125,
+                "index_curl": 0.6425,
+                "distance": 0.001067,
+                "relative_distance": 0.0126
+              }
+            }
+          }
+        }
+      },
+      "diagnostics": {
+        "detection": {
+          "sides": {
+            "left": {
+              "fingers": {
+                "thumb": {
+                  "joints": [
+                    "thumb_01.L",
+                    "thumb_02.L",
+                    "thumb_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "index": {
+                  "joints": [
+                    "index_01.L",
+                    "index_02.L",
+                    "index_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "middle": {
+                  "joints": [
+                    "middle_01.L",
+                    "middle_02.L",
+                    "middle_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "ring": {
+                  "joints": [
+                    "ring_01.L",
+                    "ring_02.L",
+                    "ring_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "pinky": {
+                  "joints": [
+                    "pinky_01.L",
+                    "pinky_02.L",
+                    "pinky_03.L"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                }
+              },
+              "missing": [],
+              "hand_bone": "hand.L",
+              "hand_confidence": "high",
+              "hand_reasons": []
+            },
+            "right": {
+              "fingers": {
+                "thumb": {
+                  "joints": [
+                    "thumb_01.R",
+                    "thumb_02.R",
+                    "thumb_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "index": {
+                  "joints": [
+                    "index_01.R",
+                    "index_02.R",
+                    "index_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "middle": {
+                  "joints": [
+                    "middle_01.R",
+                    "middle_02.R",
+                    "middle_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "ring": {
+                  "joints": [
+                    "ring_01.R",
+                    "ring_02.R",
+                    "ring_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                },
+                "pinky": {
+                  "joints": [
+                    "pinky_01.R",
+                    "pinky_02.R",
+                    "pinky_03.R"
+                  ],
+                  "confidence": "high",
+                  "reasons": [],
+                  "side_source": "name",
+                  "role": null,
+                  "candidates": 1
+                }
+              },
+              "missing": [],
+              "hand_bone": "hand.R",
+              "hand_confidence": "high",
+              "hand_reasons": []
+            }
+          },
+          "warnings": [],
+          "unassigned_finger_bones": []
+        },
+        "notes": [],
+        "overrides_applied": []
+      },
+      "low_confidence": [],
+      "saved": true
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-04",
+    "operation": "plan_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [
+      {
+        "type": "plan",
+        "name": "plan_4968b6af46bfc1f0",
+        "owned": true,
+        "operation_ids": [
+          "m2_spread",
+          "m2_relaxed",
+          "m2_pinch",
+          "m2_ok",
+          "m2_peace",
+          "m2_grip",
+          "m2_count",
+          "m2_count",
+          "m2_count",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_open"
+        ]
+      }
+    ],
+    "data": {
+      "plan_id": "plan_4968b6af46bfc1f0",
+      "character_id": "RigA",
+      "profile_id": "RigA_44c7da658c0d",
+      "profile_source": "saved",
+      "clips": [
+        {
+          "kind": "gesture",
+          "gesture": "spread",
+          "side": "right",
+          "start_seconds": 0.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 1.0,
+            "index": 1.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_spread",
+          "end_seconds": 0.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:62268eb199eafc7df5409cdcde7822dc2bd36fa487e161a397e5319692766822",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 1,
+          "frames": {
+            "operation_id": "m2_spread",
+            "start_frame": 1.0,
+            "end_frame": 17.8,
+            "finger_windows_frames": {
+              "thumb": [
+                1.0,
+                17.8
+              ],
+              "index": [
+                1.0,
+                17.8
+              ],
+              "middle": [
+                1.0,
+                17.8
+              ],
+              "ring": [
+                1.0,
+                17.8
+              ],
+              "pinky": [
+                1.0,
+                17.8
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "relaxed",
+          "side": "right",
+          "start_seconds": 1.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 1.0,
+          "operation_id": "m2_relaxed",
+          "end_seconds": 1.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:24f4339e34807814a46b928a3b28d157a69de2380570ef6d2bd549b9a52b9104",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 2,
+          "frames": {
+            "operation_id": "m2_relaxed",
+            "start_frame": 25.0,
+            "end_frame": 41.8,
+            "finger_windows_frames": {
+              "thumb": [
+                25.0,
+                41.8
+              ],
+              "index": [
+                25.0,
+                41.8
+              ],
+              "middle": [
+                25.0,
+                41.8
+              ],
+              "ring": [
+                25.0,
+                41.8
+              ],
+              "pinky": [
+                25.0,
+                41.8
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "pinch",
+          "side": "right",
+          "start_seconds": 2.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0125,
+            "index": 0.6425,
+            "middle": 0.35,
+            "ring": 0.4,
+            "pinky": 0.45
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "contact": "thumb_index",
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.9,
+          "relax": 0.0,
+          "operation_id": "m2_pinch",
+          "end_seconds": 2.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:ff4886f19cd0c9c2b8fb4c03de704e49e2ac6b1b062b965b2944abaf7cafa49f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 3,
+          "frames": {
+            "operation_id": "m2_pinch",
+            "start_frame": 49.0,
+            "end_frame": 65.8,
+            "finger_windows_frames": {
+              "thumb": [
+                49.0,
+                65.8
+              ],
+              "index": [
+                49.0,
+                65.8
+              ],
+              "middle": [
+                49.0,
+                65.8
+              ],
+              "ring": [
+                49.0,
+                65.8
+              ],
+              "pinky": [
+                49.0,
+                65.8
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "ok",
+          "side": "right",
+          "start_seconds": 3.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0125,
+            "index": 0.6425,
+            "middle": 0.05,
+            "ring": 0.05,
+            "pinky": 0.05
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "contact": "thumb_index",
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.5,
+            "pinky": 0.8
+          },
+          "opposition": 0.9,
+          "relax": 0.0,
+          "operation_id": "m2_ok",
+          "end_seconds": 3.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:43a9d7991b08fbfc4a645f6b948bc5532ac642646210ed02f7998abc74389d32",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 4,
+          "frames": {
+            "operation_id": "m2_ok",
+            "start_frame": 73.0,
+            "end_frame": 89.8,
+            "finger_windows_frames": {
+              "thumb": [
+                73.0,
+                89.8
+              ],
+              "index": [
+                73.0,
+                89.8
+              ],
+              "middle": [
+                73.0,
+                89.8
+              ],
+              "ring": [
+                73.0,
+                89.8
+              ],
+              "pinky": [
+                73.0,
+                89.8
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "peace",
+          "side": "right",
+          "start_seconds": 4.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.7,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 1.0,
+            "middle": -1.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.5,
+          "relax": 0.0,
+          "operation_id": "m2_peace",
+          "end_seconds": 4.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:f87799493585eecbc2f8f5c33f328ea335ff9eedb4408c43cbe412a19c8bf4f3",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 5,
+          "frames": {
+            "operation_id": "m2_peace",
+            "start_frame": 97.0,
+            "end_frame": 113.8,
+            "finger_windows_frames": {
+              "thumb": [
+                97.0,
+                113.8
+              ],
+              "index": [
+                97.0,
+                113.8
+              ],
+              "middle": [
+                97.0,
+                113.8
+              ],
+              "ring": [
+                97.0,
+                113.8
+              ],
+              "pinky": [
+                97.0,
+                113.8
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "grip",
+          "side": "right",
+          "start_seconds": 5.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.45,
+            "index": 0.7,
+            "middle": 0.7,
+            "ring": 0.7,
+            "pinky": 0.7
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.8,
+          "relax": 0.0,
+          "operation_id": "m2_grip",
+          "end_seconds": 5.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:8b5b7992979055fb75229b0f2655e77f05d94657830a80e9a760636b3d9acdc6",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 6,
+          "frames": {
+            "operation_id": "m2_grip",
+            "start_frame": 121.0,
+            "end_frame": 137.8,
+            "finger_windows_frames": {
+              "thumb": [
+                121.0,
+                137.8
+              ],
+              "index": [
+                121.0,
+                137.8
+              ],
+              "middle": [
+                121.0,
+                137.8
+              ],
+              "ring": [
+                121.0,
+                137.8
+              ],
+              "pinky": [
+                121.0,
+                137.8
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 6.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 0,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 6.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:1be788d54fcab069e19ab79ae9a637f5d79b7a0b70c863d81b95b86786cb879f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 7,
+          "frames": {
+            "operation_id": "m2_count",
+            "start_frame": 145.0,
+            "end_frame": 159.4,
+            "finger_windows_frames": {
+              "thumb": [
+                145.0,
+                159.4
+              ],
+              "index": [
+                145.0,
+                159.4
+              ],
+              "middle": [
+                145.0,
+                159.4
+              ],
+              "ring": [
+                145.0,
+                159.4
+              ],
+              "pinky": [
+                145.0,
+                159.4
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 7.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 1,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 7.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:ac364af7e81885ca4fb118e5c13e54825fe718392ac8a8c9bdc6e908c1e14d5f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 7,
+          "frames": {
+            "operation_id": "m2_count",
+            "start_frame": 169.0,
+            "end_frame": 183.4,
+            "finger_windows_frames": {
+              "thumb": [
+                169.0,
+                183.4
+              ],
+              "index": [
+                169.0,
+                183.4
+              ],
+              "middle": [
+                169.0,
+                183.4
+              ],
+              "ring": [
+                169.0,
+                183.4
+              ],
+              "pinky": [
+                169.0,
+                183.4
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 8.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 2,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 8.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:0818cd0d34a7732dbb748fbace54a0accfb8da31215b93a627897960d5926506",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 7,
+          "frames": {
+            "operation_id": "m2_count",
+            "start_frame": 193.0,
+            "end_frame": 207.4,
+            "finger_windows_frames": {
+              "thumb": [
+                193.0,
+                207.4
+              ],
+              "index": [
+                193.0,
+                207.4
+              ],
+              "middle": [
+                193.0,
+                207.4
+              ],
+              "ring": [
+                193.0,
+                207.4
+              ],
+              "pinky": [
+                193.0,
+                207.4
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.5,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 0,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 9.863636364,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:e624a3fcccf52a44867cbaceef781a8cd35c1590a876a1be3357c2403a4e5a68",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 229.0,
+            "end_frame": 237.727273,
+            "finger_windows_frames": {
+              "pinky": [
+                229.0,
+                237.727273
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.681818182,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 1,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.045454545,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:9efbafca722c9178bdea201ca00dccbd98410e00b76d1accd58cf6af6e0c1771",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 233.363636,
+            "end_frame": 242.090909,
+            "finger_windows_frames": {
+              "ring": [
+                233.363636,
+                242.090909
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.863636364,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 2,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.227272727,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:8f02fb54f539175f94f58408f48c34576cdb346bae3216a665325aa8610f6a80",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 237.727273,
+            "end_frame": 246.454545,
+            "finger_windows_frames": {
+              "middle": [
+                237.727273,
+                246.454545
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.863636364,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 3,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.227272727,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c9f6c09c10d91b1e623b19f783aa9452748f4067b32f6c7016e4801913123309",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 237.727273,
+            "end_frame": 246.454545,
+            "finger_windows_frames": {
+              "pinky": [
+                237.727273,
+                246.454545
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.045454545,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 4,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.409090909,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:e1311770e19f945357b1fae511749dc25f9f73d20a9d89c76e556249c436e787",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 242.090909,
+            "end_frame": 250.818182,
+            "finger_windows_frames": {
+              "index": [
+                242.090909,
+                250.818182
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.045454545,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 5,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.409090909,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c9282a0b7c8f091ece34ebc895f56d1fe3153a8f003064b7d0106991a63edca3",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 242.090909,
+            "end_frame": 250.818182,
+            "finger_windows_frames": {
+              "ring": [
+                242.090909,
+                250.818182
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.227272727,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 6,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.590909091,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:2cef32d884064942dcd3989308863a7d51501a0801ccf21b9cd3edf758ae9ee5",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 246.454545,
+            "end_frame": 255.181818,
+            "finger_windows_frames": {
+              "middle": [
+                246.454545,
+                255.181818
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.227272727,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 7,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.590909091,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:fa87079ca2af70ec4a14e33c5dae31bb50c3d4e81bb2c225114ed414132fa298",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 246.454545,
+            "end_frame": 255.181818,
+            "finger_windows_frames": {
+              "pinky": [
+                246.454545,
+                255.181818
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.409090909,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 8,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.772727273,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:0ac4ac1a7a3e5d9eb960d39066eb9a15f4e4ae48c529cc7b8b3ef69d7949b1d9",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 250.818182,
+            "end_frame": 259.545455,
+            "finger_windows_frames": {
+              "index": [
+                250.818182,
+                259.545455
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.409090909,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 9,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.772727273,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c5a68d40775470a913ee2040d7cb3f6af4fcc6a2f98e6288e687325bfe02c566",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 250.818182,
+            "end_frame": 259.545455,
+            "finger_windows_frames": {
+              "ring": [
+                250.818182,
+                259.545455
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.590909091,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 10,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.954545455,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c440365234eb424973c271dbe5b57356b3c908c21ad10ead03503adec96d34ce",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 255.181818,
+            "end_frame": 263.909091,
+            "finger_windows_frames": {
+              "middle": [
+                255.181818,
+                263.909091
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.590909091,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 11,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.954545455,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:8288fb8c73058ca94c79f3dd7346bca02ca85aad6d29d3cbac0d540d0f60ae0f",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 255.181818,
+            "end_frame": 263.909091,
+            "finger_windows_frames": {
+              "pinky": [
+                255.181818,
+                263.909091
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.772727273,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 12,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.136363636,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:f25e2ccae0e360641d8ef2fd7b99bab9db362c42ffea1ecb6bfed659e6d9953e",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 259.545455,
+            "end_frame": 268.272727,
+            "finger_windows_frames": {
+              "index": [
+                259.545455,
+                268.272727
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.772727273,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 13,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.136363636,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c46a5dcd6603baf16ae9019e64fc858153f0363a89ad2d15237789ea4bcc9d28",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 259.545455,
+            "end_frame": 268.272727,
+            "finger_windows_frames": {
+              "ring": [
+                259.545455,
+                268.272727
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.954545455,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 14,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.318181818,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:3c36a45d47765b958c9cc1d66f3b1db9995cac1327f25b43c533d6e99795b4bc",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 263.909091,
+            "end_frame": 272.636364,
+            "finger_windows_frames": {
+              "middle": [
+                263.909091,
+                272.636364
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 11.136363636,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 15,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.5,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:a92d1460f426ece51862f1d52cb4739db8b5bc46c4a8b75aa0803825d2c0c4f6",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_wave",
+            "start_frame": 268.272727,
+            "end_frame": 277.0,
+            "finger_windows_frames": {
+              "index": [
+                268.272727,
+                277.0
+              ]
+            }
+          }
+        },
+        {
+          "kind": "pose",
+          "gesture": null,
+          "side": "right",
+          "start_seconds": 12.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {},
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_open",
+          "end_seconds": 12.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:b3a3b8dafa61c4177f57f092171a80c46a36a951c9810809ac5aa9b413d23e59",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 9,
+          "frames": {
+            "operation_id": "m2_open",
+            "start_frame": 289.0,
+            "end_frame": 303.4,
+            "finger_windows_frames": {
+              "thumb": [
+                289.0,
+                303.4
+              ],
+              "index": [
+                289.0,
+                303.4
+              ],
+              "middle": [
+                289.0,
+                303.4
+              ],
+              "ring": [
+                289.0,
+                303.4
+              ],
+              "pinky": [
+                289.0,
+                303.4
+              ]
+            }
+          }
+        }
+      ],
+      "conflicts": {
+        "committed": [],
+        "foreign": [],
+        "existing_operation_ids": []
+      },
+      "cost": {
+        "fcurves": 60,
+        "keys": 2052,
+        "bones": 15
+      },
+      "frame_range": [
+        1.0,
+        303.4
+      ],
+      "time_map": {
+        "fps": 24.0,
+        "fps_base": 1.0,
+        "frame_origin": 1.0
+      }
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-05",
+    "operation": "validate_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "passed": true,
+      "violations": [],
+      "metrics": {
+        "sampled_frames": [
+          -1,
+          306
+        ],
+        "sample_count": 308,
+        "max_limit_excess_rad": 0.0,
+        "max_step_deg_per_frame": 18.4436,
+        "max_step_location": {
+          "bone": "ring_02.R",
+          "frame": 200
+        },
+        "timing": [
+          {
+            "operation_id": "m2_spread",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_relaxed",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_pinch",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_ok",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_peace",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_grip",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_count",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_count",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_count",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 0.0
+          },
+          {
+            "operation_id": "m2_open",
+            "max_error_frames": 0.0
+          }
+        ]
+      },
+      "scope": {
+        "type": "plan",
+        "plan_id": "plan_4968b6af46bfc1f0"
+      }
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-06",
+    "operation": "commit_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [
+      {
+        "type": "action",
+        "name": "MB_RigA",
+        "owned": true,
+        "created": true,
+        "slot": "OBRigA",
+        "fcurves": 60,
+        "placement": "active_action",
+        "operation_ids": [
+          "m2_spread",
+          "m2_relaxed",
+          "m2_pinch",
+          "m2_ok",
+          "m2_peace",
+          "m2_grip",
+          "m2_count",
+          "m2_count",
+          "m2_count",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_open"
+        ]
+      },
+      {
+        "type": "action_slot",
+        "name": "OBRigA",
+        "owned": true,
+        "placement": "active_action",
+        "operation_ids": [
+          "m2_spread",
+          "m2_relaxed",
+          "m2_pinch",
+          "m2_ok",
+          "m2_peace",
+          "m2_grip",
+          "m2_count",
+          "m2_count",
+          "m2_count",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_wave",
+          "m2_open"
+        ]
+      }
+    ],
+    "data": {
+      "committed": [
+        "m2_spread",
+        "m2_relaxed",
+        "m2_pinch",
+        "m2_ok",
+        "m2_peace",
+        "m2_grip",
+        "m2_count",
+        "m2_wave",
+        "m2_open"
+      ],
+      "unchanged": [],
+      "replaced": [],
+      "removed_by_policy": [],
+      "rescheduled": [],
+      "blended": [],
+      "clips": [
+        {
+          "kind": "gesture",
+          "gesture": "spread",
+          "side": "right",
+          "start_seconds": 0.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 1.0,
+            "index": 1.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_spread",
+          "end_seconds": 0.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:62268eb199eafc7df5409cdcde7822dc2bd36fa487e161a397e5319692766822",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 1
+        },
+        {
+          "kind": "gesture",
+          "gesture": "relaxed",
+          "side": "right",
+          "start_seconds": 1.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 1.0,
+          "operation_id": "m2_relaxed",
+          "end_seconds": 1.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:24f4339e34807814a46b928a3b28d157a69de2380570ef6d2bd549b9a52b9104",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 2
+        },
+        {
+          "kind": "gesture",
+          "gesture": "pinch",
+          "side": "right",
+          "start_seconds": 2.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0125,
+            "index": 0.6425,
+            "middle": 0.35,
+            "ring": 0.4,
+            "pinky": 0.45
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "contact": "thumb_index",
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.9,
+          "relax": 0.0,
+          "operation_id": "m2_pinch",
+          "end_seconds": 2.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:ff4886f19cd0c9c2b8fb4c03de704e49e2ac6b1b062b965b2944abaf7cafa49f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 3
+        },
+        {
+          "kind": "gesture",
+          "gesture": "ok",
+          "side": "right",
+          "start_seconds": 3.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.0125,
+            "index": 0.6425,
+            "middle": 0.05,
+            "ring": 0.05,
+            "pinky": 0.05
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "contact": "thumb_index",
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.5,
+            "pinky": 0.8
+          },
+          "opposition": 0.9,
+          "relax": 0.0,
+          "operation_id": "m2_ok",
+          "end_seconds": 3.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:43a9d7991b08fbfc4a645f6b948bc5532ac642646210ed02f7998abc74389d32",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 4
+        },
+        {
+          "kind": "gesture",
+          "gesture": "peace",
+          "side": "right",
+          "start_seconds": 4.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.7,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 1.0,
+            "middle": -1.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.5,
+          "relax": 0.0,
+          "operation_id": "m2_peace",
+          "end_seconds": 4.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:f87799493585eecbc2f8f5c33f328ea335ff9eedb4408c43cbe412a19c8bf4f3",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 5
+        },
+        {
+          "kind": "gesture",
+          "gesture": "grip",
+          "side": "right",
+          "start_seconds": 5.0,
+          "duration_seconds": 0.7,
+          "target": {
+            "thumb": 0.45,
+            "index": 0.7,
+            "middle": 0.7,
+            "ring": 0.7,
+            "pinky": 0.7
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.8,
+          "relax": 0.0,
+          "operation_id": "m2_grip",
+          "end_seconds": 5.7,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:8b5b7992979055fb75229b0f2655e77f05d94657830a80e9a760636b3d9acdc6",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 6
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 6.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 0,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 6.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:1be788d54fcab069e19ab79ae9a637f5d79b7a0b70c863d81b95b86786cb879f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 7
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 7.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 1,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 7.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:ac364af7e81885ca4fb118e5c13e54825fe718392ac8a8c9bdc6e908c1e14d5f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 8
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 8.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 2,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 8.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:0818cd0d34a7732dbb748fbace54a0accfb8da31215b93a627897960d5926506",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 9
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.5,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 0,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 9.863636364,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:e624a3fcccf52a44867cbaceef781a8cd35c1590a876a1be3357c2403a4e5a68",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 10
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.681818182,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 1,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.045454545,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:9efbafca722c9178bdea201ca00dccbd98410e00b76d1accd58cf6af6e0c1771",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 11
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.863636364,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 2,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.227272727,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:8f02fb54f539175f94f58408f48c34576cdb346bae3216a665325aa8610f6a80",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 12
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 9.863636364,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 3,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.227272727,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c9f6c09c10d91b1e623b19f783aa9452748f4067b32f6c7016e4801913123309",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 13
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.045454545,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 4,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.409090909,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:e1311770e19f945357b1fae511749dc25f9f73d20a9d89c76e556249c436e787",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 14
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.045454545,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 5,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.409090909,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c9282a0b7c8f091ece34ebc895f56d1fe3153a8f003064b7d0106991a63edca3",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 15
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.227272727,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 6,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.590909091,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:2cef32d884064942dcd3989308863a7d51501a0801ccf21b9cd3edf758ae9ee5",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 16
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.227272727,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 7,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.590909091,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:fa87079ca2af70ec4a14e33c5dae31bb50c3d4e81bb2c225114ed414132fa298",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 17
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.409090909,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 8,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.772727273,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:0ac4ac1a7a3e5d9eb960d39066eb9a15f4e4ae48c529cc7b8b3ef69d7949b1d9",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 18
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.409090909,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 9,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.772727273,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c5a68d40775470a913ee2040d7cb3f6af4fcc6a2f98e6288e687325bfe02c566",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 19
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.590909091,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 10,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.954545455,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c440365234eb424973c271dbe5b57356b3c908c21ad10ead03503adec96d34ce",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 20
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.590909091,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "pinky": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 11,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 10.954545455,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:8288fb8c73058ca94c79f3dd7346bca02ca85aad6d29d3cbac0d540d0f60ae0f",
+          "channels": [
+            "hand.right.pinky.curl"
+          ],
+          "sequence": 21
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.772727273,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.6
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 12,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.136363636,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:f25e2ccae0e360641d8ef2fd7b99bab9db362c42ffea1ecb6bfed659e6d9953e",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 22
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.772727273,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "ring": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 13,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.136363636,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:c46a5dcd6603baf16ae9019e64fc858153f0363a89ad2d15237789ea4bcc9d28",
+          "channels": [
+            "hand.right.ring.curl"
+          ],
+          "sequence": 23
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 10.954545455,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "middle": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 14,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.318181818,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:3c36a45d47765b958c9cc1d66f3b1db9995cac1327f25b43c533d6e99795b4bc",
+          "channels": [
+            "hand.right.middle.curl"
+          ],
+          "sequence": 24
+        },
+        {
+          "kind": "gesture",
+          "gesture": "wave_fingers",
+          "side": "right",
+          "start_seconds": 11.136363636,
+          "duration_seconds": 0.363636364,
+          "target": {
+            "index": 0.0
+          },
+          "easing": "smoothstep",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "amplitude": 0.6,
+            "base_curl": 0.0,
+            "beat": 15,
+            "cycles": 2,
+            "direction": "pinky_to_index",
+            "include_thumb": false,
+            "strength": 1.0
+          },
+          "operation_id": "m2_wave",
+          "end_seconds": 11.5,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:a92d1460f426ece51862f1d52cb4739db8b5bc46c4a8b75aa0803825d2c0c4f6",
+          "channels": [
+            "hand.right.index.curl"
+          ],
+          "sequence": 25
+        },
+        {
+          "kind": "pose",
+          "gesture": null,
+          "side": "right",
+          "start_seconds": 12.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {},
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_open",
+          "end_seconds": 12.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:b3a3b8dafa61c4177f57f092171a80c46a36a951c9810809ac5aa9b413d23e59",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 26
+        }
+      ],
+      "fcurve_count": 60,
+      "key_count": 2052,
+      "frame_range": [
+        1.0,
+        303.4
+      ],
+      "written": true
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-07",
+    "operation": "validate_animation",
+    "operation_id": null,
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "passed": true,
+      "violations": [],
+      "metrics": {
+        "sampled_frames": [
+          -1,
+          306
+        ],
+        "sample_count": 308,
+        "max_limit_excess_rad": 0.0,
+        "max_step_deg_per_frame": 18.4436,
+        "max_step_location": {
+          "bone": "ring_02.R",
+          "frame": 200
+        },
+        "timing": [
+          {
+            "operation_id": "m2_spread",
+            "max_error_frames": 1e-06
+          },
+          {
+            "operation_id": "m2_relaxed",
+            "max_error_frames": 1e-06
+          },
+          {
+            "operation_id": "m2_pinch",
+            "max_error_frames": 3e-06
+          },
+          {
+            "operation_id": "m2_ok",
+            "max_error_frames": 3e-06
+          },
+          {
+            "operation_id": "m2_peace",
+            "max_error_frames": 3e-06
+          },
+          {
+            "operation_id": "m2_grip",
+            "max_error_frames": 3e-06
+          },
+          {
+            "operation_id": "m2_count",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_count",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_count",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 7e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 4e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 7e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 7e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 1.4e-05
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 1.4e-05
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 6e-06
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 1.4e-05
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 1.4e-05
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 1.1e-05
+          },
+          {
+            "operation_id": "m2_wave",
+            "max_error_frames": 8e-06
+          },
+          {
+            "operation_id": "m2_open",
+            "max_error_frames": 6e-06
+          }
+        ]
+      },
+      "fidelity": {
+        "passed": true,
+        "max_error_deg": 1.88441,
+        "worst_location": {
+          "bone": "index_02.R",
+          "frame": 58
+        },
+        "tolerance_deg": 2.5,
+        "missing_bones": []
+      },
+      "scope": {
+        "type": "committed",
+        "keying": "sparse"
+      }
+    }
+  },
+  {
+    "schema_version": "1.1",
+    "command_id": "m2-08",
+    "operation": "inspect_animation",
+    "operation_id": "m2_count",
+    "status": "ok",
+    "engine_version": "0.2.0",
+    "dry_run": false,
+    "warnings": [],
+    "artifacts": [],
+    "data": {
+      "has_owned_animation": true,
+      "modified_channels": [],
+      "modified": false,
+      "keying": "sparse",
+      "profile_id": "RigA_44c7da658c0d",
+      "time_map": {
+        "fps": 24.0,
+        "fps_base": 1.0,
+        "frame_origin": 1.0
+      },
+      "artifacts": [
+        {
+          "created": true,
+          "fcurves": 60,
+          "name": "MB_RigA",
+          "owned": true,
+          "placement": "active_action",
+          "slot": "OBRigA",
+          "type": "action"
+        },
+        {
+          "name": "OBRigA",
+          "owned": true,
+          "placement": "active_action",
+          "type": "action_slot"
+        }
+      ],
+      "clip": {
+        "kind": "gesture",
+        "gesture": "count",
+        "side": "right",
+        "start_seconds": 6.0,
+        "duration_seconds": 0.6,
+        "target": {
+          "thumb": 0.75,
+          "index": 0.0,
+          "middle": 1.0,
+          "ring": 1.0,
+          "pinky": 1.0
+        },
+        "easing": "ease_in_out_cubic",
+        "bezier": null,
+        "stagger_seconds": 0.0,
+        "track": "hands",
+        "params": {
+          "beat": 0,
+          "count_style": "index_first",
+          "hold_fraction": 0.4,
+          "sequence": [
+            1,
+            2,
+            3
+          ],
+          "strength": 1.0
+        },
+        "spread": {
+          "thumb": 0.0,
+          "index": 0.0,
+          "middle": 0.0,
+          "ring": 0.0,
+          "pinky": 0.0
+        },
+        "opposition": 0.0,
+        "relax": 0.0,
+        "operation_id": "m2_count",
+        "end_seconds": 6.6,
+        "engine_version": "0.2.0",
+        "clip_hash": "sha256:1be788d54fcab069e19ab79ae9a637f5d79b7a0b70c863d81b95b86786cb879f",
+        "channels": [
+          "hand.right.thumb.curl",
+          "hand.right.index.curl",
+          "hand.right.middle.curl",
+          "hand.right.ring.curl",
+          "hand.right.pinky.curl",
+          "hand.right.thumb.spread",
+          "hand.right.index.spread",
+          "hand.right.middle.spread",
+          "hand.right.ring.spread",
+          "hand.right.pinky.spread",
+          "hand.right.thumb.opposition",
+          "hand.right.relax"
+        ],
+        "sequence": 7,
+        "frames": {
+          "operation_id": "m2_count",
+          "start_frame": 145.0,
+          "end_frame": 159.4,
+          "finger_windows_frames": {
+            "thumb": [
+              145.0,
+              159.4
+            ],
+            "index": [
+              145.0,
+              159.4
+            ],
+            "middle": [
+              145.0,
+              159.4
+            ],
+            "ring": [
+              145.0,
+              159.4
+            ],
+            "pinky": [
+              145.0,
+              159.4
+            ]
+          }
+        }
+      },
+      "clips": [
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 6.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 1.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 0,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 6.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:1be788d54fcab069e19ab79ae9a637f5d79b7a0b70c863d81b95b86786cb879f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 7,
+          "frames": {
+            "operation_id": "m2_count",
+            "start_frame": 145.0,
+            "end_frame": 159.4,
+            "finger_windows_frames": {
+              "thumb": [
+                145.0,
+                159.4
+              ],
+              "index": [
+                145.0,
+                159.4
+              ],
+              "middle": [
+                145.0,
+                159.4
+              ],
+              "ring": [
+                145.0,
+                159.4
+              ],
+              "pinky": [
+                145.0,
+                159.4
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 7.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 1.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 1,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 7.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:ac364af7e81885ca4fb118e5c13e54825fe718392ac8a8c9bdc6e908c1e14d5f",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 8,
+          "frames": {
+            "operation_id": "m2_count",
+            "start_frame": 169.0,
+            "end_frame": 183.4,
+            "finger_windows_frames": {
+              "thumb": [
+                169.0,
+                183.4
+              ],
+              "index": [
+                169.0,
+                183.4
+              ],
+              "middle": [
+                169.0,
+                183.4
+              ],
+              "ring": [
+                169.0,
+                183.4
+              ],
+              "pinky": [
+                169.0,
+                183.4
+              ]
+            }
+          }
+        },
+        {
+          "kind": "gesture",
+          "gesture": "count",
+          "side": "right",
+          "start_seconds": 8.0,
+          "duration_seconds": 0.6,
+          "target": {
+            "thumb": 0.75,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 1.0
+          },
+          "easing": "ease_in_out_cubic",
+          "bezier": null,
+          "stagger_seconds": 0.0,
+          "track": "hands",
+          "params": {
+            "beat": 2,
+            "count_style": "index_first",
+            "hold_fraction": 0.4,
+            "sequence": [
+              1,
+              2,
+              3
+            ],
+            "strength": 1.0
+          },
+          "spread": {
+            "thumb": 0.0,
+            "index": 0.0,
+            "middle": 0.0,
+            "ring": 0.0,
+            "pinky": 0.0
+          },
+          "opposition": 0.0,
+          "relax": 0.0,
+          "operation_id": "m2_count",
+          "end_seconds": 8.6,
+          "engine_version": "0.2.0",
+          "clip_hash": "sha256:0818cd0d34a7732dbb748fbace54a0accfb8da31215b93a627897960d5926506",
+          "channels": [
+            "hand.right.thumb.curl",
+            "hand.right.index.curl",
+            "hand.right.middle.curl",
+            "hand.right.ring.curl",
+            "hand.right.pinky.curl",
+            "hand.right.thumb.spread",
+            "hand.right.index.spread",
+            "hand.right.middle.spread",
+            "hand.right.ring.spread",
+            "hand.right.pinky.spread",
+            "hand.right.thumb.opposition",
+            "hand.right.relax"
+          ],
+          "sequence": 9,
+          "frames": {
+            "operation_id": "m2_count",
+            "start_frame": 193.0,
+            "end_frame": 207.4,
+            "finger_windows_frames": {
+              "thumb": [
+                193.0,
+                207.4
+              ],
+              "index": [
+                193.0,
+                207.4
+              ],
+              "middle": [
+                193.0,
+                207.4
+              ],
+              "ring": [
+                193.0,
+                207.4
+              ],
+              "pinky": [
+                193.0,
+                207.4
+              ]
+            }
+          }
+        }
+      ],
+      "operation_hash": "sha256:71a4eb4af3c3a326e12c9eaf184c504faf6d373d604a0e47ad7e96bbb0b38f0d"
+    }
+  }
+]

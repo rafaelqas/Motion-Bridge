@@ -1,0 +1,12 @@
+[
+  {"schema_version": "1.1", "command_id": "base", "operation": "animate_gesture", "character_id": "RigA", "operation_id": "fist_base",
+   "payload": {"gesture": "fist", "side": "right", "start_seconds": 0.0, "duration_seconds": 1.0, "output": "commit"}},
+  {"schema_version": "1.1", "command_id": "layer", "operation": "set_semantic_pose", "character_id": "RigA", "operation_id": "loosen",
+   "payload": {"side": "right", "fingers": {"index": {"spread": 0.6}, "pinky": {"spread": 0.6}}, "relax": 0.5,
+               "start_seconds": 0.5, "duration_seconds": 1.0, "output": "commit", "on_conflict": "blend", "blend_weight": 0.5}},
+  {"schema_version": "1.1", "command_id": "after", "operation": "animate_gesture", "character_id": "RigA", "operation_id": "point_after",
+   "payload": {"gesture": "point", "side": "right", "start_seconds": 0.2, "duration_seconds": 0.5, "output": "commit",
+               "on_conflict": "schedule_after"}},
+  {"schema_version": "1.1", "command_id": "check", "operation": "validate_animation", "character_id": "RigA",
+   "payload": {"committed": true}}
+]

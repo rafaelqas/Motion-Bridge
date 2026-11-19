@@ -7,10 +7,17 @@ from typing import Any, Mapping, Sequence
 
 from . import mathutil as mu
 from .curves import TimeMap
-from .hands import channels_to_quaternion, joint_angle_from_quaternion
+from .hands import channels_to_quaternion, curl_to_angles
 from .models import FCurveSpec
 from .profiles import ProfileRuntime
-from .timeline import HandClip, build_channels, expected_joint_values
+from .timeline import (
+    HandClip,
+    _finger_channels,
+    affected_fingers,
+    build_channels,
+    expected_joint_values,
+    finger_controls_fn,
+)
 
 LIMIT_TOLERANCE_RAD = 1e-6
 
@@ -36,27 +43,35 @@ def validate_timeline(
     violations: list[dict[str, Any]] = []
     frames = sample_frames(clips, timemap)
     expected = expected_joint_values(clips, profile, timemap, frames) if frames else {}
+    channels = build_channels(clips)
 
     worst_limit = 0.0
     max_step = 0.0
     max_step_where: dict[str, Any] = {}
-    for (side, finger_name), _channel in build_channels(clips).items():
+    for side, finger_name in affected_fingers(channels, profile):
         finger = profile.finger(side, finger_name)
         if finger is None:
             violations.append({"check": "mapping", "finger": f"{side}.{finger_name}", "message": "finger not mapped"})
             continue
+        controls_at = finger_controls_fn(finger, _finger_channels(channels, side, finger_name), profile)
+        reported: set[str] = set()
+        for frame in frames:
+            control = controls_at(timemap.seconds(frame))
+            checks = [(joint.bone, "flexion", angle, joint.lo, joint.hi)
+                      for joint, angle in zip(finger.joints, curl_to_angles(finger, control.curl))]
+            if finger.spread is not None:
+                spread = finger.spread
+                checks.append((finger.joints[spread.joint_index].bone, "spread", spread.angle(control.spread),
+                               spread.lo, spread.hi))
+            for bone, kind, angle, lo, hi in checks:
+                excess = max(lo - angle, angle - hi, 0.0)
+                worst_limit = max(worst_limit, excess)
+                if excess > LIMIT_TOLERANCE_RAD and f"{bone}:{kind}" not in reported:
+                    reported.add(f"{bone}:{kind}")
+                    violations.append({"check": "limits", "bone": bone, "control": kind, "frame": frame,
+                                       "angle_rad": round(angle, 6), "limits_rad": [lo, hi]})
         for joint in finger.joints:
             quats = expected.get(joint.bone, [])
-            for k, q in enumerate(quats):
-                angle = joint_angle_from_quaternion(joint, q)
-                excess = max(joint.lo - angle, angle - joint.hi, 0.0)
-                worst_limit = max(worst_limit, excess)
-                if excess > LIMIT_TOLERANCE_RAD:
-                    violations.append({
-                        "check": "limits", "bone": joint.bone, "frame": frames[k],
-                        "angle_rad": round(angle, 6), "limits_rad": [joint.lo, joint.hi],
-                    })
-                    break
             joint_step, joint_frame = 0.0, None
             for k in range(len(quats) - 1):
                 step = math.degrees(mu.q_angle(quats[k], quats[k + 1]))
@@ -78,11 +93,12 @@ def validate_timeline(
             key_frames_by_group.setdefault(fc.group, set()).update(k.frame for k in fc.keys)
         for clip in clips:
             finger_errors = []
-            for finger_name in clip.fingers:
+            names = clip.fingers or list(profile.side_fingers(clip.side))
+            for finger_name in names:
                 finger = profile.finger(clip.side, finger_name)
                 if finger is None:
                     continue
-                w0, w1 = clip.finger_window(finger_name)
+                w0, w1 = clip.finger_window(finger_name) if finger_name in clip.fingers else (clip.start, clip.end)
                 f0, f1 = timemap.frame(w0), timemap.frame(w1)
                 keys = key_frames_by_group.get(finger.joints[0].bone, set())
                 e0 = min((abs(k - f0) for k in keys), default=float("inf"))
