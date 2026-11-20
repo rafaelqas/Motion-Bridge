@@ -106,10 +106,23 @@ class MOTIONBRIDGE_PT_character(_Base, bpy.types.Panel):
                 _wrapped(box, "This profile predates spread and thumb opposition. Add them without losing your fixes:",
                          icon="INFO")
                 box.operator("motionbridge.upgrade_profile", icon="FILE_REFRESH")
+        elif state.mapping and state.mapping_character == obj.name:
+            # Analysis done but nothing saved yet: say so and offer the save right here, so the
+            # person is not left clicking Analyze Rig again (the Rig Mapping panel starts closed).
+            box = layout.box()
+            pending = [m for m in state.mapping if m.confidence in ("missing", "low", "medium")]
+            box.label(text="Step 2 of 2: save the calibration", icon="TRIA_RIGHT")
+            if pending:
+                _wrapped(box, f"{len(pending)} finger(s) worth a look in Rig Mapping (optional).", icon="INFO")
+            else:
+                _wrapped(box, "Every finger was detected with high confidence.", icon="CHECKMARK")
+            box.operator("motionbridge.confirm_mapping", text="Save Calibration", icon="CHECKMARK")
+            _wrapped(box, "Analyze Rig only proposes; nothing is used until you save.", max_lines=2)
         else:
             box = layout.box()
             box.alert = True
             box.label(text="Needs Calibration", icon="ERROR")
+            _wrapped(box, "Step 1 of 2: analyze the rig.", max_lines=1)
             box.operator("motionbridge.analyze_rig", icon="VIEWZOOM")
         layout.operator("motionbridge.inspect_rig", icon="INFO")
         if state.inspect_summary:
@@ -177,6 +190,15 @@ class MOTIONBRIDGE_PT_hands(_Base, bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         state = context.window_manager.motionbridge
+        obj = active_armature(context)
+        if obj is None:
+            layout.label(text="Select an armature object", icon="INFO")
+            return
+        if not _profile_info(obj):
+            box = layout.box()
+            box.alert = True
+            _wrapped(box, "Calibrate the rig first (Character panel): the sliders do nothing until then.",
+                     icon="ERROR")
         layout.row(align=True).prop(state, "side", expand=True)
         split = layout.split(factor=0.5, align=True)
         curls, spreads = split.column(align=True), split.column(align=True)

@@ -695,6 +695,8 @@ class Engine:
             "low_confidence": low,
             "needs_review": bool(low),
             "saved": False,
+            "next_step": ("fix the low_confidence items with mapping_overrides/joint_overrides, then calibrate_rig"
+                          if low else "calibrate_rig: this proposal is a draft and is not used until saved"),
         }
 
     @staticmethod

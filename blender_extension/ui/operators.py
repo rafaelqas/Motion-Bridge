@@ -225,7 +225,8 @@ class MOTIONBRIDGE_OT_analyze_rig(_ArmatureOperator):
                     item.reasons = "; ".join(data.get("reasons", []))[:1000]
             missing = sum(len(s.get("missing", [])) for s in detection.values())
             low = len(resp["data"]["low_confidence"])
-            return finish(self, resp, f"Analysis done: {missing} missing, {low} low-confidence finger(s)")
+            return finish(self, resp, f"Analysis done: {missing} missing, {low} low-confidence finger(s). "
+                                      "Next: Save Calibration")
         return finish(self, resp, "")
 
 

@@ -3,6 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [Não lançado]
+
+### Corrigido
+- Calibração pela interface: depois do *Analyze Rig*, o painel *Character* continuava mostrando "Needs Calibration"
+  com o mesmo botão, e o *Confirm Mapping* ficava no painel *Rig Mapping*, que começa fechado. Quem testava ficava
+  repetindo a análise sem nunca salvar (visto no teste manual com a Miku). Agora o painel mostra "Step 2 of 2" com o
+  botão **Save Calibration**, e o painel *Hands* avisa que os sliders não fazem nada antes da calibração.
+- `propose_rig_profile` devolve `next_step`, deixando explícito para o agente que a proposta é um rascunho e que o
+  próximo passo é `calibrate_rig`.
+
 ## [0.3.0] — 2026-11-19 (ciclo 3: M4, ponte para agentes)
 
 O plano numera o M4 como 0.4.0. Ele veio antes do M3 (rosto) por decisão do roteiro, e a versão segue SemVer.
