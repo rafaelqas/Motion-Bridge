@@ -70,6 +70,7 @@ Em erro, `data` dá lugar a `error: {code, message, details, retryable}`. `detai
 | `inspect_animation` | — (`operation_id` opcional no envelope) | clip(s) da operação, `operation_hash`, frames, `modified` |
 | `remove_animation` | `confirm: true`, `on_modified` (`operation_id` obrigatório) | removido (todos os clips da operação), restantes |
 | `validate_animation` | `plan_id` ou `committed: true`, `max_step_deg`, `tolerance_deg` | `passed`, `violations` (limites de flexão e de spread, continuidade, tempo), métricas, fidelidade |
+| `grasp_object` (1.2) | `object`, `side`, `grasp_seconds`; `reach_seconds` (0,8), `close_seconds` (0,25), `hold_seconds` (0,5), `return_seconds` (0,8; 0 = fica na pose da pegada), `grip` (`pinch`), `attach` (true), `output`, `on_conflict`, `on_modified`, `keying`, `placement` | plano com os clips dos dedos (pré-forma + contato) e `reaches` (braço); `grasp.report` com `contacts` por dedo (distância na malha deformada), `all_touching`, `sides`/`opposite_sides`, `placement`, candidatos e tempo |
 | `import_visemes` (M3), `animate_target` (M5) | — | ainda indisponíveis: `INVALID_PARAMETER` com `reason: operation_not_available` |
 
 ## Gestos

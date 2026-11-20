@@ -3,9 +3,25 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
-## [Não lançado]
+## [0.4.0] — 2026-11-20 (ciclo 4: pegar objetos)
+
+### Adicionado
+- `grasp_object` (contrato 1.2): o braço leva a mão até uma borda fina do objeto. Cada dedo fecha até tocar a malha,
+  com o polegar do lado oposto e sem atravessar o corpo, e o objeto passa a seguir a mão sem salto, de forma
+  reversível. O relatório traz o contato de cada dedo medido na malha deformada. Ferramenta MCP
+  `motionbridge_grasp_object`. Veja o [ADR-009](docs/ADR/ADR-009-pegada-de-objetos.md).
+- Benchmark `scripts/bench_grasp.py` (o Mimic tira o chapéu pela aba, com todas as verificações aprovadas) e testes
+  de pegada no contrato (9) e no Blender (5).
+- `validate_animation` confere as chaves do braço; `inspect_animation` e `list_characters` mostram as pegadas.
 
 ### Corrigido
+- Captura de imagem: câmeras ligadas a marcadores da timeline e o compositor da cena deixavam todas as vistas iguais.
+  Agora são desligados durante a captura, que também corta o que fica à frente da mão.
+
+### Alterado
+- Versões: plugin 0.4.0, motor 0.3.0 (commits antigos são regravados na próxima gravação), contrato 1.2, estado 1.2.
+
+### Corrigido (interface e MCP, antes da pegada)
 - Calibração pela interface: depois do *Analyze Rig*, o painel *Character* continuava mostrando "Needs Calibration"
   com o mesmo botão, e o *Confirm Mapping* ficava no painel *Rig Mapping*, que começa fechado. Quem testava ficava
   repetindo a análise sem nunca salvar (visto no teste manual com a Miku). Agora o painel mostra "Step 2 of 2" com o

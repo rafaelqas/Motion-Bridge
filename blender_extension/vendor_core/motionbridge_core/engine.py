@@ -21,6 +21,15 @@ from . import mathutil as mu
 from .backend import PoseSnapshot, SceneBackend
 from .curves import EASINGS
 from .errors import MBError
+from .grasp import (
+    reach_conflicts,
+    reach_data_paths,
+    reach_fcurves,
+    reach_hash,
+    reach_values_at,
+    reach_window,
+    snapshot_values,
+)
 from .gestures import GESTURES, Beat, HandPose, count_beats, describe_gestures, gesture_pose, wave_beats
 from .hands import FingerControl, channels_to_quaternion, pose_channel_values, quaternion_to_channels
 from .models import FINGERS, BoneChannelValues, FCurveSpec, bone_rotation_data_path, rotation_property
@@ -56,7 +65,7 @@ log = logging.getLogger("motionbridge")
 AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
-    "commit_animation", "inspect_animation", "remove_animation", "validate_animation",
+    "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -71,6 +80,8 @@ class Plan:
     clips: list[HandClip]
     profile_id: str
     profile_source: str
+    reaches: list[dict[str, Any]] = field(default_factory=list)
+    """Arm reach records of grasp_object (schema 1.2); empty for finger-only plans."""
 
 
 @dataclass
@@ -463,11 +474,18 @@ class Engine:
             return None, []
         return state, [HandClip.from_dict(c) for c in state.get("clips", [])]
 
-    def _store_plan(self, character_id: str, clips: list[HandClip], profile: dict[str, Any], source: str) -> Plan:
-        blob = json.dumps({"character_id": character_id, "clips": [c.to_dict() for c in clips], "source": source},
-                          sort_keys=True, separators=(",", ":"))
+    @staticmethod
+    def _state_reaches(state: dict[str, Any] | None) -> list[dict[str, Any]]:
+        return [dict(r) for r in (state or {}).get("reaches", [])]
+
+    def _store_plan(self, character_id: str, clips: list[HandClip], profile: dict[str, Any], source: str,
+                    reaches: list[dict[str, Any]] | None = None) -> Plan:
+        doc: dict[str, Any] = {"character_id": character_id, "clips": [c.to_dict() for c in clips], "source": source}
+        if reaches:
+            doc["reaches"] = reaches
+        blob = json.dumps(doc, sort_keys=True, separators=(",", ":"))
         plan_id = "plan_" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
-        plan = Plan(plan_id, character_id, clips, profile["profile_id"], source)
+        plan = Plan(plan_id, character_id, clips, profile["profile_id"], source, list(reaches or []))
         self._plans[plan_id] = plan
         self._plans.move_to_end(plan_id)
         while len(self._plans) > MAX_PLANS:
@@ -503,9 +521,26 @@ class Engine:
         plan_ids = {c.operation_id for c in plan.clips}
         context = [c for c in committed if c.operation_id not in plan_ids]
         combined = context + plan.clips
-        fcurves, frame_range, bones = plan_keys(combined, rt, tm, "sparse")
+        fcurves, frame_range, bones = plan_keys(combined, rt, tm, "sparse") if combined else ([], [0.0, 0.0], [])
         same_op = [c.operation_id for c in committed if c.operation_id in plan_ids]
-        return {
+        summary_reaches = []
+        foreign_arm: list[dict[str, Any]] = []
+        if plan.reaches:
+            state = self.backend.read_owned_state(plan.character_id)
+            others = [r for r in self._state_reaches(state) if r["operation_id"] not in {x["operation_id"] for x in plan.reaches}]
+            foreign_arm = self.backend.find_foreign_channels(plan.character_id, reach_data_paths(plan.reaches))
+            for rec in plan.reaches:
+                w0, w1 = reach_window(rec)
+                summary_reaches.append({"operation_id": rec["operation_id"], "side": rec["side"], "object": rec["object"],
+                                        "chain": rec["chain"], "window_seconds": [round(w0, 6), round(w1, 6)],
+                                        "frames": [round(tm.frame(w0), 6), round(tm.frame(w1), 6)],
+                                        "grasp_seconds": rec["grasp_seconds"], "attach": rec.get("attach"),
+                                        "report": rec.get("report", {})})
+            reach_overlaps = reach_conflicts(plan.reaches, others)
+            frame_range = [min(frame_range[0], *(r["frames"][0] for r in summary_reaches)) if combined else
+                           min(r["frames"][0] for r in summary_reaches),
+                           max(frame_range[1], *(r["frames"][1] for r in summary_reaches))]
+        out = {
             "plan_id": plan.plan_id,
             "character_id": plan.character_id,
             "profile_id": plan.profile_id,
@@ -520,6 +555,11 @@ class Engine:
             "frame_range": _r6(frame_range),
             "time_map": tm.to_dict(),
         }
+        if plan.reaches:
+            out["reaches"] = summary_reaches
+            out["conflicts"]["foreign"] = out["conflicts"]["foreign"] + foreign_arm
+            out["conflicts"]["reaches"] = reach_overlaps
+        return out
 
     def _start_preview(self, ctx: Ctx, character_id: str, values: Sequence[BoneChannelValues], mode: str,
                        source: dict[str, Any], evaluator: Callable[[float], Sequence[BoneChannelValues]] | None) -> dict[str, Any]:
@@ -592,6 +632,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -637,7 +678,8 @@ class Engine:
                 elif cid in self._drafts:
                     status = "draft"
             state = self.backend.read_owned_state(cid)
-            owned = len(group_by_operation(HandClip.from_dict(c) for c in state.get("clips", []))) if state else 0
+            owned = len(set(group_by_operation(HandClip.from_dict(c) for c in state.get("clips", [])))
+                        | {r["operation_id"] for r in state.get("reaches", [])}) if state else 0
             out.append(dict(entry, profile_status=status, hand_controls=controls, owned_clips=owned,
                             profile_review=review))
         return {"characters": out, "count": len(out)}
@@ -826,10 +868,94 @@ class Engine:
         clips = self._clips(ctx, rt, payload, "gesture", ctx.operation_id)
         return self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"], payload)
 
+    def _op_grasp_object(self, ctx: Ctx) -> dict[str, Any]:
+        """Reach an object with one hand and hold it (schema 1.2).
+
+        The host solver (it owns the meshes) picks where the object sits in the hand, the arm pose that puts
+        the hand there and the finger controls that touch the mesh; this method turns that into a finger
+        pose clip, an arm reach record and an optional attachment, then plans/previews/commits them.
+        """
+        payload = ctx.payload
+        cid = self._rig(ctx.character_id).character_id
+        side = payload["side"]
+        profile, rt, _origin = self._profile(ctx, cid, "saved", (side,))
+        self._cancel_character_preview(ctx, cid)  # the solver reads the real pose at grasp_seconds
+        mapped = [f for f in FINGERS if rt.finger(side, f) is not None]
+        if "thumb" not in mapped or not [f for f in mapped if f != "thumb"]:
+            raise MBError("RIG_NOT_CALIBRATED", f"A pinch needs the {side} thumb and at least one other finger mapped.",
+                          {"side": side, "mapped": mapped, "action": "run_calibration"})
+        if rt.finger(side, "thumb").opposition is None:
+            raise MBError("RIG_NOT_CALIBRATED", "The thumb has no opposition calibration (profile 1.0).",
+                          {"side": side, "action": "calibrate_rig with mode 'extend_saved'"})
+        t_grasp = float(payload["grasp_seconds"])
+        t_reach = max(0.0, t_grasp - float(payload["reach_seconds"]))
+        close = min(float(payload["close_seconds"]), t_grasp) or min(0.05, float(payload["close_seconds"]))
+        side_doc = profile["sides"][side]
+        fingers = {f: list(side_doc["fingers"][f]["joints"]) for f in mapped}
+
+        def finger_pose(curls: dict[str, float], opposition: float) -> dict[str, list[float]]:
+            controls = {f: FingerControl(float(c), 0.0) for f, c in curls.items() if f in fingers}
+            thumb = controls.get("thumb", FingerControl(0.0, 0.0))
+            controls["thumb"] = FingerControl(thumb.curl, 0.0, float(opposition))
+            return {v.bone: list(v.values) for v in pose_channel_values(rt, side, controls)}
+
+        request = {"character_id": cid, "side": side, "object": payload["object"], "seconds": t_grasp,
+                   "grip": payload["grip"], "hand_bone": side_doc["hand_bone"], "fingers": fingers,
+                   "contacts": side_doc.get("contacts", {}), "palm_normal_armature": side_doc.get("palm_normal_armature"),
+                   "finger_pose": finger_pose}
+        solution = self.backend.solve_grasp(request)
+        op = ctx.operation_id or f"grasp_{side}_" + hashlib.sha256(payload["object"].encode("utf-8")).hexdigest()[:8]
+        curls = {f: round(float(c), 4) for f, c in solution["fingers"]["curls"].items() if f in fingers}
+        opposition = round(float(solution["fingers"]["opposition"]), 4)
+        # Two beats, like a real reach: the hand pre-shapes on the way (thumb opposed, fingers half closed),
+        # then the fingers close the rest of the way to contact. Spreading the thumb's turn over the whole
+        # reach keeps the motion continuous (no 40-degree jumps per frame).
+        pre_start = min(t_reach, t_grasp - close)
+        clips = []
+        if t_grasp - close - pre_start > 1e-6:
+            pre = {"side": side, "start_seconds": pre_start, "duration_seconds": t_grasp - close - pre_start,
+                   "fingers": {f: {"curl": round(c * 0.5, 4)} for f, c in curls.items()}, "thumb_opposition": opposition,
+                   "easing": "ease_in_out_cubic"}
+            clips += self._clips(ctx, rt, pre, "pose", op)
+        final = {"side": side, "start_seconds": t_grasp - close, "duration_seconds": close,
+                 "fingers": {f: {"curl": c} for f, c in curls.items()}, "thumb_opposition": opposition,
+                 "easing": "ease_in_out_cubic"}
+        clips += self._clips(ctx, rt, final, "pose", op)
+        for beat, clip in enumerate(clips):
+            clip.gesture = "grasp"
+            clip.params = {"object": payload["object"], "grip": payload["grip"], "beat": beat,
+                           "phase": "preshape" if beat < len(clips) - 1 else "contact"}
+            clip.clip_hash = clip.compute_hash()
+        chain = list(solution["chain"])
+        start = self.backend.read_pose_at(cid, chain, t_reach)
+        modes = {b: solution["arm"][b]["rotation_mode"] for b in chain}
+        start_values = {b: snapshot_values(dict(start[b], rotation_mode=modes[b])) for b in chain}
+        target_values = {b: [round(float(v), 7) for v in solution["arm"][b]["values"]] for b in chain}
+        keys = [{"seconds": round(t_reach, 6), "bones": start_values}, {"seconds": round(t_grasp, 6), "bones": target_values}]
+        hold, back = float(payload["hold_seconds"]), float(payload["return_seconds"])
+        if back > 0:
+            if hold > 0:
+                keys.append({"seconds": round(t_grasp + hold, 6), "bones": target_values})
+            keys.append({"seconds": round(t_grasp + hold + back, 6), "bones": start_values})
+        reach = {"operation_id": op, "side": side, "object": payload["object"], "chain": chain, "rotation_modes": modes,
+                 "keys": keys, "grasp_seconds": round(t_grasp, 6),
+                 "attach": {"object": payload["object"], "bone": side_doc["hand_bone"], "seconds": round(t_grasp, 6)}
+                 if payload["attach"] else None,
+                 "report": solution.get("report", {})}
+        reach["hash"] = reach_hash(reach)
+        if not solution.get("report", {}).get("all_touching", True):
+            ctx.warn("GRASP_PARTIAL_CONTACT", "Not every finger touches the object; see report.contacts.",
+                     {"contacts": solution["report"].get("contacts")})
+        result = self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"],
+                                      dict(payload, profile_source="saved"), [reach])
+        result["grasp"] = {"operation_id": op, "object": payload["object"], "side": side,
+                           "fingers": {"curls": curls, "opposition": opposition}, "report": reach["report"]}
+        return result
+
     def _plan_or_commit(self, ctx: Ctx, cid: str, profile: dict[str, Any], rt: ProfileRuntime, clips: list[HandClip],
-                        output: str, payload: dict[str, Any]) -> dict[str, Any]:
+                        output: str, payload: dict[str, Any], reaches: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         source = payload.get("profile_source", "saved")
-        plan = self._store_plan(cid, clips, profile, source)
+        plan = self._store_plan(cid, clips, profile, source, reaches)
         _state, committed = self._committed(cid)
         summary = self._plan_summary(plan, rt, committed, ctx)
         ctx.artifacts.append({"type": "plan", "name": plan.plan_id, "owned": True,
@@ -837,9 +963,9 @@ class Engine:
         if output == "plan" or ctx.dry_run:
             return {"output": "plan", "plan": summary}
         if output == "preview":
-            end = max(c.end for c in clips)
+            end = max([c.end for c in clips] + [r["grasp_seconds"] for r in plan.reaches])
             context = [c for c in committed if c.operation_id not in {x.operation_id for x in clips}]
-            values = self._values_at(context + clips, rt, end, self._scope(clips, rt))
+            values = self._values_at(context + clips, rt, end, self._scope(clips, rt)) + reach_values_at(plan.reaches, end)
             info = self._start_preview(ctx, cid, values, "static", {"type": "plan", "plan_id": plan.plan_id}, None)
             return {"output": "preview", "plan": summary, "preview": dict(info, time_seconds=end)}
         result = self._commit(ctx, plan, payload)
@@ -895,6 +1021,7 @@ class Engine:
             plan_ids = {c.operation_id for c in plan.clips}
             clips = [c for c in committed if c.operation_id not in plan_ids] + plan.clips
             focus = plan.clips
+            reaches = plan.reaches
             source = {"type": "plan", "plan_id": plan.plan_id}
         elif ctx.operation_id:
             cid = self._rig(ctx.character_id).character_id
@@ -905,15 +1032,17 @@ class Engine:
                 raise MBError("INVALID_PARAMETER", f"No committed operation {ctx.operation_id!r}.",
                               {"field": "operation_id", "reason": "operation_not_found"})
             clips = committed
+            reaches = [r for r in self._state_reaches(_state) if r["operation_id"] == ctx.operation_id]
             source = {"type": "operation", "operation_id": ctx.operation_id}
         else:
             raise MBError("INVALID_PARAMETER", "preview_animation needs payload.plan_id or an envelope operation_id.",
                           {"field": "payload.plan_id"})
         tm = self.backend.time_map()
         scope = self._scope(focus, rt)
-        seconds = payload.get("time_seconds", max(c.end for c in focus))
-        values = self._values_at(clips, rt, seconds, scope)
-        key_frames = sorted({round(tm.frame(t), 6) for c in focus for t in (c.start, c.end)})
+        seconds = payload.get("time_seconds", max([c.end for c in focus] + [r["grasp_seconds"] for r in reaches]))
+        values = self._values_at(clips, rt, seconds, scope) + reach_values_at(reaches, seconds)
+        key_frames = sorted({round(tm.frame(t), 6) for c in focus for t in (c.start, c.end)}
+                            | {round(tm.frame(k["seconds"]), 6) for r in reaches for k in r["keys"]})
         if ctx.dry_run:
             return {"applied": False, "mode": payload["mode"], "time_seconds": seconds, "key_frames": key_frames,
                     "pose": {v.bone: _r6(v.values) for v in values}}
@@ -921,8 +1050,11 @@ class Engine:
         if payload["mode"] == "live":
             frozen_clips, frozen_scope = list(clips), set(scope)
 
+            frozen_reaches = list(reaches)
+
             def evaluator(frame: float) -> list[BoneChannelValues]:
-                return self._values_at(frozen_clips, rt, tm.seconds(frame), frozen_scope)
+                t = tm.seconds(frame)
+                return self._values_at(frozen_clips, rt, t, frozen_scope) + reach_values_at(frozen_reaches, t)
 
         info = self._start_preview(ctx, cid, values, payload["mode"], source, evaluator)
         return dict(info, applied=True, time_seconds=seconds, time_frame=round(tm.frame(seconds), 6), key_frames=key_frames)
@@ -965,14 +1097,24 @@ class Engine:
         return changed
 
     def _write(self, ctx: Ctx, cid: str, clips: list[HandClip], rt: ProfileRuntime, profile: dict[str, Any],
-               keying: str, placement: str) -> dict[str, Any]:
+               keying: str, placement: str, reaches: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         tm = self.backend.time_map()
+        reaches = list(reaches or [])
         self._cancel_character_preview(ctx, cid)
-        if not clips:
+        if not clips and not reaches:
             artifacts = self.backend.clear_owned_animation(cid)
             ctx.artifacts.extend(artifacts)
+            ctx.artifacts.extend(self.backend.apply_attachments(cid, []))
             return {"fcurve_count": 0, "key_count": 0, "frame_range": None}
-        fcurves, frame_range, _bones = plan_keys(clips, rt, tm, keying)
+        if clips:
+            fcurves, frame_range, _bones = plan_keys(clips, rt, tm, keying)
+        else:
+            fcurves, frame_range = [], [float("inf"), float("-inf")]
+        if reaches:
+            arm = reach_fcurves(reaches, tm)
+            fcurves = list(fcurves) + arm
+            frames = [k.frame for fc in arm for k in fc.keys]
+            frame_range = [min(frame_range[0], min(frames)), max(frame_range[1], max(frames))]
         state = {
             "schema_version": STATE_SCHEMA_VERSION,
             "character_id": cid,
@@ -982,6 +1124,7 @@ class Engine:
             "keying": keying,
             "time_map": tm.to_dict(),
             "clips": [c.to_dict() for c in sorted(clips, key=lambda c: (c.start, c.operation_id))],
+            "reaches": sorted(reaches, key=lambda r: (reach_window(r)[0], r["operation_id"])),
             "owned_channels": [[fc.data_path, fc.index] for fc in fcurves],
             "written_with": self.backend.host_info(),
         }
@@ -992,6 +1135,8 @@ class Engine:
         state["artifacts"] = [{k: v for k, v in art.items() if k != "operation_ids"} for art in artifacts]
         self.backend.store_owned_state(cid, state)
         ctx.artifacts.extend(artifacts)
+        # Attachments last: the hand pose at the grasp frame must come from the keys just written.
+        ctx.artifacts.extend(self.backend.apply_attachments(cid, [r["attach"] for r in reaches if r.get("attach")]))
         return {"fcurve_count": len(fcurves), "key_count": sum(len(f.keys) for f in fcurves),
                 "frame_range": _r6(frame_range)}
 
@@ -1001,12 +1146,32 @@ class Engine:
             raise MBError("RIG_NOT_CALIBRATED", "Commits require a confirmed (saved) rig profile, not a draft.",
                           {"action": "calibrate_rig"})
         cid = plan.character_id
-        sides = sorted({c.side for c in plan.clips})
+        sides = sorted({c.side for c in plan.clips} | {r["side"] for r in plan.reaches})
         profile, rt, _origin = self._profile(ctx, cid, "saved", sides)
         if profile["profile_id"] != plan.profile_id:
             ctx.warn("PROFILE_CHANGED_SINCE_PLAN", "The rig profile changed after planning; keys use the current profile.",
                      {"planned_profile_id": plan.profile_id, "current_profile_id": profile["profile_id"]})
         state, committed = self._committed(cid)
+        old_reaches = {r["operation_id"]: r for r in self._state_reaches(state)}
+        plan_reach_ops = {r["operation_id"] for r in plan.reaches}
+        changed_reaches = [r for r in plan.reaches if old_reaches.get(r["operation_id"], {}).get("hash") != r.get("hash")]
+        if changed_reaches and on_conflict != "replace_owned":
+            clash = [r["operation_id"] for r in changed_reaches if r["operation_id"] in old_reaches]
+            if clash:
+                raise MBError("OPERATION_EXISTS_WITH_DIFFERENT_HASH", f"Grasp {clash[0]!r} already exists with different parameters.",
+                              {"operation_id": clash[0], "action": "use a new operation_id or on_conflict='replace_owned'"})
+        kept_reaches = [r for op_id, r in old_reaches.items() if op_id not in plan_reach_ops]
+        overlaps = reach_conflicts(plan.reaches, kept_reaches)
+        if overlaps:
+            if on_conflict == "replace_owned":
+                dropped = {oid for c in overlaps for oid in c["operation_ids"]} - plan_reach_ops
+                kept_reaches = [r for r in kept_reaches if r["operation_id"] not in dropped]
+                committed = [c for c in committed if c.operation_id not in dropped]
+                ctx.warn("CLIPS_REPLACED", f"Removed {len(dropped)} overlapping grasp(s).", {"operation_ids": sorted(dropped)})
+            else:
+                raise MBError("CHANNEL_CONFLICT", "This grasp overlaps another grasp of the same arm.",
+                              {"conflicts": overlaps, "action": "choose other times or on_conflict 'replace_owned'"})
+        all_reaches = kept_reaches + [dict(r) for r in plan.reaches]
         old_groups = group_by_operation(committed)
         new: list[HandClip] = []
         unchanged: list[str] = []
@@ -1055,13 +1220,15 @@ class Engine:
             clip.sequence = top + offset
         combined = remaining + new
         tm = self.backend.time_map()
-        needs_rebake = bool(new) or bool(removed_by_policy)
+        needs_rebake = bool(new) or bool(removed_by_policy) or bool(changed_reaches)
         if not needs_rebake and state:
             if (state.get("profile_id") != profile["profile_id"] or state.get("engine_version") != ENGINE_VERSION
                     or state.get("time_map") != tm.to_dict() or state.get("keying") != payload.get("keying", "sparse")):
                 needs_rebake = True
                 ctx.warn("REBAKED", "Profile, engine, keying or frame rate changed since the last bake; keys were regenerated.")
         foreign = self._foreign(cid, combined, rt)
+        if all_reaches:
+            foreign += self.backend.find_foreign_channels(cid, reach_data_paths(all_reaches))
         if foreign:
             raise MBError("CHANNEL_CONFLICT", "Animation not owned by MotionBridge already drives these bones.",
                           {"foreign": foreign[:20], "foreign_count": len(foreign),
@@ -1075,6 +1242,9 @@ class Engine:
             "blended": blended,
             "clips": [c.to_dict() for c in combined],
         }
+        if all_reaches:
+            result["reaches"] = [{"operation_id": r["operation_id"], "side": r["side"], "object": r["object"],
+                                  "window_seconds": list(reach_window(r)), "attach": r.get("attach")} for r in all_reaches]
         if not needs_rebake:
             result.update({"written": False, "reason": "identical operation already committed"})
             return result
@@ -1082,7 +1252,8 @@ class Engine:
         if ctx.dry_run:
             result.update({"written": False, "reason": "dry_run"})
             return result
-        written = self._write(ctx, cid, combined, rt, profile, payload.get("keying", "sparse"), payload.get("placement", "auto"))
+        written = self._write(ctx, cid, combined, rt, profile, payload.get("keying", "sparse"), payload.get("placement", "auto"),
+                              all_reaches)
         result.update(written)
         result["written"] = True
         return result
@@ -1104,6 +1275,9 @@ class Engine:
             "profile_id": state.get("profile_id") if state else None,
             "time_map": state.get("time_map") if state else None,
             "artifacts": state.get("artifacts", []) if state else [],
+            "reaches": [{"operation_id": r["operation_id"], "side": r["side"], "object": r["object"],
+                         "window_seconds": list(reach_window(r)), "attach": r.get("attach"), "report": r.get("report", {})}
+                        for r in self._state_reaches(state)],
         }
         if ctx.operation_id:
             match = [c for c in committed if c.operation_id == ctx.operation_id]
@@ -1119,21 +1293,25 @@ class Engine:
     def _op_remove_animation(self, ctx: Ctx) -> dict[str, Any]:
         cid = self._rig(ctx.character_id).character_id
         state, committed = self._committed(cid)
+        reaches = self._state_reaches(state)
         target = [c for c in committed if c.operation_id == ctx.operation_id]
-        if not target:
+        if not target and not any(r["operation_id"] == ctx.operation_id for r in reaches):
             raise MBError("INVALID_PARAMETER", f"No committed operation {ctx.operation_id!r}.",
                           {"field": "operation_id", "reason": "operation_not_found"})
         self._check_modified(ctx, cid, state, ctx.payload["on_modified"])
         remaining = [c for c in committed if c.operation_id != ctx.operation_id]
+        remaining_reaches = [r for r in reaches if r["operation_id"] != ctx.operation_id]
         if ctx.dry_run:
             return {"removed": [], "would_remove": [ctx.operation_id], "remaining": len(remaining)}
-        if remaining:
-            sides = sorted({c.side for c in remaining})
+        if remaining or remaining_reaches:
+            sides = sorted({c.side for c in remaining} | {r["side"] for r in remaining_reaches})
             profile, rt, _origin = self._profile(ctx, cid, "saved", sides)
-            written = self._write(ctx, cid, remaining, rt, profile, state.get("keying", "sparse") if state else "sparse", "auto")
+            written = self._write(ctx, cid, remaining, rt, profile, state.get("keying", "sparse") if state else "sparse", "auto",
+                                  remaining_reaches)
         else:
             self._cancel_character_preview(ctx, cid)
             ctx.artifacts.extend(self.backend.clear_owned_animation(cid))
+            ctx.artifacts.extend(self.backend.apply_attachments(cid, []))
             written = {"fcurve_count": 0, "key_count": 0, "frame_range": None}
         return dict(written, removed=[ctx.operation_id], remaining=len(remaining))
 
@@ -1150,9 +1328,17 @@ class Engine:
             fcurves, _rng, _bones = plan_keys(clips, rt, tm, "sparse")
             report = validate_timeline(clips, rt, tm, max_step_deg=payload["max_step_deg"], fcurves=fcurves)
             report["scope"] = {"type": "plan", "plan_id": plan.plan_id}
+            if plan.reaches:
+                report["grasps"] = [{"operation_id": r["operation_id"], **r.get("report", {})} for r in plan.reaches]
+                for rec in plan.reaches:
+                    if not rec.get("report", {}).get("all_touching", True):
+                        report["passed"] = False
+                        report["violations"].append({"check": "grasp_contact", "operation_id": rec["operation_id"],
+                                                     "contacts": rec["report"].get("contacts")})
         elif payload["committed"] or ctx.operation_id:
             cid = self._rig(ctx.character_id).character_id
             state, clips = self._committed(cid)
+            committed_reaches = self._state_reaches(state)
             if not clips:
                 raise MBError("INVALID_PARAMETER", f"'{cid}' has no committed MotionBridge animation.",
                               {"reason": "nothing_committed"})
@@ -1173,12 +1359,33 @@ class Engine:
                 report["passed"] = False
                 report["violations"].append({"check": "fidelity", **fidelity})
             report["scope"] = {"type": "committed", "keying": keying}
+            if committed_reaches:
+                arm = self._check_reaches(cid, committed_reaches, tm)
+                report["arm"] = arm
+                if not arm["passed"]:
+                    report["passed"] = False
+                    report["violations"].append({"check": "arm_keys", **arm})
         else:
             raise MBError("INVALID_PARAMETER", "validate_animation needs plan_id, committed=true or an operation_id.",
                           {"field": "payload"})
         if not report["passed"]:
             ctx.warn("VALIDATION_FAILED", f"{len(report['violations'])} validation problem(s) found.")
         return report
+
+    def _check_reaches(self, cid: str, reaches: list[dict[str, Any]], tm: Any) -> dict[str, Any]:
+        """The written arm curves pass through every reach key (within 0.05 degrees)."""
+        worst, where = 0.0, None
+        for rec in reaches:
+            frames = [tm.frame(k["seconds"]) for k in rec["keys"]]
+            sampled = self.backend.sample_owned(cid, rec["chain"], frames)
+            for bone in rec["chain"]:
+                mode = rec["rotation_modes"][bone]
+                for key, got in zip(rec["keys"], sampled.get(bone, [])):
+                    err = mu.q_angle(channels_to_quaternion(key["bones"][bone], mode), channels_to_quaternion(got, mode))
+                    if err > worst:
+                        worst, where = err, {"operation_id": rec["operation_id"], "bone": bone, "seconds": key["seconds"]}
+        deg = round(worst * 57.29577951308232, 4)
+        return {"passed": deg <= 0.05, "max_error_deg": deg, "worst_location": where}
 
     def _op_import_visemes(self, ctx: Ctx) -> dict[str, Any]:
         raise MBError("INVALID_PARAMETER", f"import_visemes is planned for milestone M3 and not available in {PLUGIN_VERSION}.",

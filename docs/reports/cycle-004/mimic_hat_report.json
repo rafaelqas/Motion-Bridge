@@ -1,0 +1,196 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\mimic\\mimic_lab.blend",
+ "args": {
+  "character": "Mimic",
+  "object": "Chapeu_Tyrolean",
+  "side": "right",
+  "grasp": 1.0,
+  "reach": 0.8,
+  "hold": 0.5,
+  "back": 0.8,
+  "out": "dist/bench/mimic_hat"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_contact_on_mesh": {
+   "ok": true,
+   "detail": {
+    "thumb": {
+     "distance": 0.00867,
+     "touching": true
+    },
+    "index": {
+     "distance": 0.03122,
+     "touching": true
+    },
+    "middle": {
+     "distance": 0.03381,
+     "touching": true
+    },
+    "pinky": {
+     "distance": 0.03323,
+     "touching": true
+    }
+   }
+  },
+  "opposite_sides": {
+   "ok": true,
+   "detail": {
+    "thumb": -1,
+    "index": 1,
+    "middle": 1,
+    "pinky": 1
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "fidelity": {
+     "passed": true,
+     "max_error_deg": 1.55802,
+     "worst_location": {
+      "bone": "thumb_01_r_jnt",
+      "frame": 12
+     },
+     "tolerance_deg": 2.5,
+     "missing_bones": []
+    },
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "upperarm_r",
+      "seconds": 1.0
+     }
+    }
+   }
+  },
+  "no_jump_at_grasp": {
+   "ok": true,
+   "detail": {
+    "moved": 2e-06,
+    "rotated_deg": 0.0
+   }
+  },
+  "held_until_end": {
+   "ok": true,
+   "detail": {
+    "max_drift": 3.5e-05,
+    "object_size": 9.054
+   }
+  },
+  "object_moved_with_hand": {
+   "ok": true,
+   "detail": {
+    "distance": 51.2325
+   }
+  },
+  "committed_contact": {
+   "ok": true,
+   "detail": {
+    "distances": {
+     "index": 0.03128,
+     "middle": 0.03407,
+     "pinky": 0.03376,
+     "thumb": 0.00868
+    },
+    "eps_world": 0.06188
+   }
+  }
+ },
+ "grasp": {
+  "operation_id": "bench_grasp",
+  "object": "Chapeu_Tyrolean",
+  "side": "right",
+  "fingers": {
+   "curls": {
+    "index": 0.5363,
+    "thumb": 0.85,
+    "middle": 0.5324,
+    "pinky": 0.5687
+   },
+   "opposition": 0.5
+  },
+  "report": {
+   "contacts": {
+    "thumb": {
+     "distance": 0.00867,
+     "touching": true
+    },
+    "index": {
+     "distance": 0.03122,
+     "touching": true
+    },
+    "middle": {
+     "distance": 0.03381,
+     "touching": true
+    },
+    "pinky": {
+     "distance": 0.03323,
+     "touching": true
+    }
+   },
+   "all_touching": true,
+   "sides": {
+    "thumb": -1,
+    "index": 1,
+    "middle": 1,
+    "pinky": 1
+   },
+   "opposite_sides": true,
+   "support_touching": [
+    "middle",
+    "pinky"
+   ],
+   "opposed_on_mesh": 0.101,
+   "eps_world": 0.06188,
+   "verified_on": "evaluated_mesh",
+   "hand_position_world": [
+    -0.58162,
+    2.59319,
+    53.34009
+   ],
+   "grip": "pinch",
+   "pinch_finger": "index",
+   "opposition_normals_dot": -0.468,
+   "hand_rotation_deg": 55.5,
+   "placement": {
+    "sign": -1,
+    "jitter_deg": 0.0,
+    "depth": 0.4,
+    "rim": 0.911,
+    "turn_deg": 55.5
+   },
+   "candidates": 1776,
+   "valid_candidates": 8,
+   "blocked_by_body": 33,
+   "elapsed_s": 5.618
+  }
+ },
+ "solve_seconds": 5.72,
+ "images": {
+  "start": "1_start_wide.png",
+  "grasp": "2_grasp_wide.png",
+  "carried": "3_carried_wide.png",
+  "grasp_views": [
+   "2_grasp_thumb_side.png",
+   "2_grasp_front.png",
+   "2_grasp_back.png",
+   "2_grasp_palm.png"
+  ]
+ },
+ "elapsed_seconds": 9.07,
+ "passed": true
+}

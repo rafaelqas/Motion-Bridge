@@ -46,6 +46,27 @@ pedir explicitamente uma política (todas afetam só clips do próprio MotionBri
 Exemplos prontos: [`examples/m2_gestures_plan.json`](../examples/m2_gestures_plan.json) (todos os gestos novos num
 plano) e [`examples/m2_blend_layer.json`](../examples/m2_blend_layer.json) (camada com `blend`).
 
+## Pegar um objeto (`grasp_object`, contrato 1.2)
+
+Para segurar algo da cena (um chapéu pela aba, um prato pela borda), não tente compor braço e dedos à mão:
+
+```json
+{"schema_version": "1.2", "command_id": "g1", "operation": "grasp_object", "character_id": "Mimic",
+ "operation_id": "tira_chapeu", "payload": {"object": "Chapeu_Tyrolean", "side": "right", "grasp_seconds": 1.0,
+ "output": "plan"}}
+```
+
+O solver escolhe uma borda fina do objeto, de preferência a mais externa, e testa centenas de posições da mão. Ele
+fica com uma em que a palma e os dedos não entram no objeto nem no corpo, o polegar e o indicador encostam em lados
+opostos e o braço alcança. A resposta traz `grasp.report.contacts` (distância de cada dedo à malha, medida na malha
+deformada), `opposite_sides` e `all_touching`. Confira com `capture_frame` (`plan_id` + `seconds`) e grave com
+`commit_animation`. O objeto passa a seguir a mão a partir do contato. `remove_animation` desfaz tudo, inclusive
+a ligação do objeto.
+
+Erros úteis: `UNREACHABLE_TARGET` (fora do alcance do braço, com a distância), `SOLVER_FAILED` com `reason`
+(`no_thin_part`, `no_graspable_edge`, `no_valid_grasp` e a contagem de rejeições por motivo) e `CHANNEL_CONFLICT`
+(o braço ou o objeto já têm animação própria; nada é sobrescrito).
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.

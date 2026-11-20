@@ -45,6 +45,7 @@ claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_
 | `motionbridge_preview_animation`, `motionbridge_cancel_preview` | prévia reversível |
 | `motionbridge_capture_frame` | **imagem** da mão (palma, dorso, lado do polegar, frente), para o agente conferir. Com `plan_id` + `seconds`, mostra um plano ainda não gravado naquele instante numa chamada só (prévia, render e restauração). Sem `plan_id`, renderiza a cena num `frame`/`seconds` (animação gravada) ou a prévia ativa (sem `frame`/`seconds`). A resposta diz a origem em `source` |
 | `motionbridge_validate_animation`, `motionbridge_commit_animation` | validação e gravação |
+| `motionbridge_grasp_object` | pegar um objeto da cena: braço, contato dos dedos na malha e o objeto preso à mão (ver `report`) |
 | `motionbridge_manage_operation` | inspecionar ou remover uma operação gravada |
 | `motionbridge_execute` | comando(s) JSON v1 brutos |
 

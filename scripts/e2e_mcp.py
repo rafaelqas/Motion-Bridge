@@ -31,6 +31,7 @@ import blender_tools  # noqa: E402
 ROOT = blender_tools.ROOT
 sys.path.insert(0, str(ROOT / "core"))
 from motionbridge_core.bridge import BridgeClient, read_connection_file  # noqa: E402
+from motionbridge_core.version import SCHEMA_VERSION  # noqa: E402
 
 
 class McpClient:
@@ -107,7 +108,7 @@ def main() -> int:
             t0 = time.time()
             data, _ = mcp.tool("motionbridge_get_capabilities")
             timings["first_call_s"] = round(time.time() - t0, 3)
-            check("capabilities", data["status"] == "ok" and data["data"]["schema_version"] == "1.1")
+            check("capabilities", data["status"] == "ok" and data["data"]["schema_version"] == SCHEMA_VERSION)
             data, _ = mcp.tool("motionbridge_list_characters")
             check("list_characters", c in [x["character_id"] for x in data["data"]["characters"]]
                   and all("profile_review" in x for x in data["data"]["characters"]))

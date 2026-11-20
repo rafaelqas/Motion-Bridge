@@ -10,6 +10,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Callable, Sequence
 
 from .curves import TimeMap
+from .errors import MBError
 from .models import BoneChannelValues, FCurveSpec, RigData
 
 PoseSnapshot = dict[str, dict[str, Any]]
@@ -98,3 +99,24 @@ class SceneBackend(ABC):
     @abstractmethod
     def sample_owned(self, character_id: str, bones: Sequence[str], frames: Sequence[float]) -> dict[str, list[tuple[float, ...]]]:
         """Evaluate the owned F-curves of ``bones`` at ``frames`` (rotation-mode values)."""
+
+    # -- grasp (schema 1.2; optional: hosts without meshes raise SOLVER_FAILED) ----------------
+    def solve_grasp(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Find an arm pose and finger controls so ``request['object']`` sits in the hand.
+
+        ``request`` keys: character_id, side, object, seconds, grip, hand_bone, fingers ({finger: [bones]}),
+        contacts (profile contact fits), finger_pose (callable ``(curls, opposition) -> {bone: values}`` in each
+        bone's rotation mode). Returns ``{"arm": {bone: {"rotation_mode", "values"}}, "chain": [upper, lower, hand],
+        "fingers": {"curls": {...}, "opposition": float}, "report": {...}}`` or raises ``MBError``.
+        """
+        raise MBError("SOLVER_FAILED", "This host cannot solve grasps (no mesh access).", {"reason": "host_unsupported"})
+
+    def read_pose_at(self, character_id: str, bones: Sequence[str], seconds: float) -> PoseSnapshot:
+        """Pose channels of ``bones`` as evaluated at ``seconds`` (scene animation included)."""
+        return self.read_pose(character_id, bones)
+
+    def apply_attachments(self, character_id: str, attachments: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Make each object follow its hand bone from its frame on (and restore objects no longer listed)."""
+        if attachments:
+            raise MBError("SOLVER_FAILED", "This host cannot attach objects.", {"reason": "host_unsupported"})
+        return []

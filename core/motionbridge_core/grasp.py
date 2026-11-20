@@ -1,0 +1,118 @@
+"""Arm reach records for grasp_object (schema 1.2), pure Python.
+
+A grasp has two parts:
+
+* the fingers: an ordinary pose ``HandClip`` (curls + thumb opposition found by the host solver so each
+  finger touches the object's mesh), so it shares the timeline, conflicts, preview and validation;
+* the arm: a *reach record* with a few rotation keys on the arm chain (start pose, grasp pose, hold,
+  return). The host computes the grasp pose (it owns the meshes); this module turns records into
+  F-curves, preview values and conflict checks.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Iterable, Sequence
+
+from . import mathutil as mu
+from .curves import TimeMap
+from .hands import channels_to_quaternion, quaternion_to_channels
+from .models import BoneChannelValues, FCurveSpec, KeySpec, bone_rotation_data_path, rotation_channel_count
+
+GRIPS = ("pinch",)
+
+
+def reach_hash(record: dict[str, Any]) -> str:
+    keep = {k: record[k] for k in ("side", "object", "chain", "keys", "rotation_modes", "attach") if k in record}
+    blob = json.dumps(keep, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def reach_window(record: dict[str, Any]) -> tuple[float, float]:
+    times = [k["seconds"] for k in record["keys"]]
+    return min(times), max(times)
+
+
+def reach_conflicts(new: Sequence[dict[str, Any]], existing: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Reaches of the same side whose key windows overlap (they would fight over the arm)."""
+    out = []
+    for a in new:
+        a0, a1 = reach_window(a)
+        for b in existing:
+            if b["operation_id"] == a["operation_id"] or b["side"] != a["side"]:
+                continue
+            b0, b1 = reach_window(b)
+            if a0 < b1 - 1e-9 and b0 < a1 - 1e-9:
+                out.append({"operation_ids": [a["operation_id"], b["operation_id"]], "side": a["side"],
+                            "windows_seconds": [[a0, a1], [b0, b1]]})
+    return out
+
+
+def _smooth(u: float) -> float:
+    u = min(1.0, max(0.0, u))
+    return u * u * (3.0 - 2.0 * u)
+
+
+def reach_values_at(records: Iterable[dict[str, Any]], seconds: float) -> list[BoneChannelValues]:
+    """Arm rotations at a time (smoothstep between keys, like the auto-clamped Bezier keys written)."""
+    out: list[BoneChannelValues] = []
+    for rec in records:
+        keys = sorted(rec["keys"], key=lambda k: k["seconds"])
+        if seconds <= keys[0]["seconds"] - 1e-9 or not keys:
+            continue
+        for bone in rec["chain"]:
+            mode = rec["rotation_modes"][bone]
+            if seconds >= keys[-1]["seconds"]:
+                values = keys[-1]["bones"][bone]
+            else:
+                k1 = next(i for i, k in enumerate(keys) if k["seconds"] > seconds)
+                a, b = keys[k1 - 1], keys[k1]
+                u = _smooth((seconds - a["seconds"]) / max(b["seconds"] - a["seconds"], 1e-9))
+                qa = channels_to_quaternion(a["bones"][bone], mode)
+                qb = mu.q_align_hemisphere(channels_to_quaternion(b["bones"][bone], mode), qa)
+                values = quaternion_to_channels(mu.q_slerp(qa, qb, u), mode, a["bones"][bone])
+            out.append(BoneChannelValues(bone, mode, tuple(values)))
+    return out
+
+
+def reach_fcurves(records: Iterable[dict[str, Any]], timemap: TimeMap) -> list[FCurveSpec]:
+    """One F-curve per arm rotation channel; Bezier keys with auto-clamped handles (flat at holds)."""
+    curves: dict[tuple[str, int], FCurveSpec] = {}
+    for rec in sorted(records, key=lambda r: reach_window(r)[0]):
+        keys = sorted(rec["keys"], key=lambda k: k["seconds"])
+        for bone in rec["chain"]:
+            mode = rec["rotation_modes"][bone]
+            path = bone_rotation_data_path(bone, mode)
+            previous: Sequence[float] | None = None
+            rows = []
+            for key in keys:
+                q = channels_to_quaternion(key["bones"][bone], mode)
+                values = quaternion_to_channels(q, mode, previous)
+                rows.append((timemap.frame(key["seconds"]), values))
+                previous = values
+            for index in range(rotation_channel_count(mode)):
+                fc = curves.setdefault((path, index), FCurveSpec(path, index, bone))
+                for frame, values in rows:
+                    fc.keys = [k for k in fc.keys if abs(k.frame - frame) > 1e-6]
+                    fc.keys.append(KeySpec(frame, float(values[index]), "BEZIER", "AUTO"))
+                fc.keys.sort(key=lambda k: k.frame)
+    return list(curves.values())
+
+
+def reach_data_paths(records: Iterable[dict[str, Any]]) -> set[str]:
+    return {bone_rotation_data_path(b, r["rotation_modes"][b]) for r in records for b in r["chain"]}
+
+
+def snapshot_values(snapshot: dict[str, Any]) -> list[float]:
+    """Rotation values of a backend pose snapshot entry, in its own rotation mode."""
+    mode = snapshot["rotation_mode"]
+    if mode == "QUATERNION":
+        return [float(v) for v in snapshot["rotation_quaternion"]]
+    if mode == "AXIS_ANGLE":
+        return [float(v) for v in snapshot["rotation_axis_angle"]]
+    return [float(v) for v in snapshot["rotation_euler"]]
+
+
+__all__ = ["GRIPS", "reach_hash", "reach_window", "reach_conflicts", "reach_values_at", "reach_fcurves",
+           "reach_data_paths", "snapshot_values"]

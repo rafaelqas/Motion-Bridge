@@ -29,6 +29,7 @@
         "inspect_animation",
         "remove_animation",
         "validate_animation",
+        "grasp_object",
         "import_visemes",
         "animate_target"
       ]
@@ -120,6 +121,13 @@
     {
       "if": {"properties": {"operation": {"const": "validate_animation"}}},
       "then": {"properties": {"payload": {"$ref": "#/$defs/payload_validate_animation"}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "grasp_object"}}},
+      "then": {
+        "required": ["character_id"],
+        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_grasp_object"}}
+      }
     },
     {
       "if": {"properties": {"operation": {"enum": ["import_visemes", "animate_target"]}}},
@@ -356,6 +364,28 @@
           "then": {"required": ["bezier"]}
         }
       ]
+    },
+    "payload_grasp_object": {
+      "type": "object",
+      "description": "Schema 1.2. Reach a scene object with one hand and hold it: the arm is placed so the object sits between the thumb and the fingers, each finger closes until it touches the object's mesh, and (attach) the object then follows the hand.",
+      "required": ["object", "side", "grasp_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "object": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Name of the mesh object to hold."},
+        "side": {"$ref": "#/$defs/side"},
+        "grasp_seconds": {"$ref": "#/$defs/start_seconds", "description": "Moment the fingers touch the object."},
+        "reach_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 30, "default": 0.8, "description": "How long the arm takes to arrive (ends at grasp_seconds)."},
+        "close_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.25, "description": "How long the fingers take to close (ends at grasp_seconds)."},
+        "hold_seconds": {"type": "number", "minimum": 0, "maximum": 600, "default": 0.5, "description": "How long the arm keeps the grasp pose after the contact."},
+        "return_seconds": {"type": "number", "minimum": 0, "maximum": 30, "default": 0.8, "description": "Then the arm goes back to its own pose carrying the object (0 = keep the grasp pose)."},
+        "grip": {"enum": ["pinch"], "default": "pinch", "description": "pinch: a thin part (brim, edge, plate) between the thumb and the fingers."},
+        "attach": {"type": "boolean", "default": true, "description": "Make the object follow the hand from the contact on (Child Of constraints, reversible)."},
+        "output": {"$ref": "#/$defs/output", "default": "plan"},
+        "on_conflict": {"$ref": "#/$defs/on_conflict", "default": "error"},
+        "on_modified": {"$ref": "#/$defs/on_modified", "default": "error"},
+        "keying": {"$ref": "#/$defs/keying", "default": "sparse"},
+        "placement": {"$ref": "#/$defs/placement", "default": "auto"}
+      }
     },
     "payload_animate_gesture": {
       "type": "object",

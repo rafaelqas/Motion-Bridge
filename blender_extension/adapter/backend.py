@@ -75,3 +75,24 @@ class BlenderBackend(SceneBackend):
 
     def sample_owned(self, character_id: str, bones: Sequence[str], frames: Sequence[float]) -> dict[str, list[tuple[float, ...]]]:
         return animation_writer.sample_owned(character_id, bones, frames)
+
+    # grasp (schema 1.2)
+    def solve_grasp(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import grasp_solver
+
+        return grasp_solver.solve(request)
+
+    def read_pose_at(self, character_id: str, bones: Sequence[str], seconds: float) -> dict[str, dict[str, Any]]:
+        scene = bpy.context.scene
+        saved = scene.frame_current
+        frame = scene.frame_start + seconds * scene.render.fps / scene.render.fps_base
+        try:
+            scene.frame_set(int(frame // 1), subframe=frame - frame // 1)
+            return pose_writer.read_pose(character_id, bones)
+        finally:
+            scene.frame_set(saved)
+
+    def apply_attachments(self, character_id: str, attachments: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        from . import attach
+
+        return attach.apply_attachments(character_id, attachments)

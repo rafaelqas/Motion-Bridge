@@ -66,7 +66,12 @@ def capture(params: dict[str, Any], package: str) -> dict[str, Any]:
         "res": (render.resolution_x, render.resolution_y, render.resolution_percentage),
         "filepath": render.filepath, "format": render.image_settings.file_format,
         "transparent": render.film_transparent, "light": shading.light, "color": shading.color_type,
+        "compositing": render.use_compositing, "sequencer": render.use_sequencer,
+        # Camera-bound timeline markers override scene.camera at render time (found on a staged show file).
+        "marker_cameras": [(m, m.camera) for m in scene.timeline_markers if m.camera is not None],
     }
+    for marker, _camera in saved["marker_cameras"]:
+        marker.camera = None
     cam_data = bpy.data.cameras.new("MB_capture_cam")
     cam = bpy.data.objects.new("MB_capture_cam", cam_data)
     scene.collection.objects.link(cam)
@@ -106,7 +111,9 @@ def capture(params: dict[str, Any], package: str) -> dict[str, Any]:
             "front": (center + forward * 10 * extent, -normal),
         }[view]
         _look_at(cam, position, center, up)
-        cam_data.clip_end = 40 * extent + 10
+        # Only a slab around the hand is rendered: the head, body or props in front of it are clipped away.
+        cam_data.clip_start = max(1e-3, 10 * extent - 1.6 * extent)
+        cam_data.clip_end = 10 * extent + 1.6 * extent
         scene.camera = cam
         render.engine = "BLENDER_WORKBENCH"
         shading.light, shading.color_type = "STUDIO", "MATERIAL"
@@ -114,6 +121,8 @@ def capture(params: dict[str, Any], package: str) -> dict[str, Any]:
         render.resolution_percentage = 100
         render.image_settings.file_format = "PNG"
         render.film_transparent = False
+        render.use_compositing = False  # no bloom/glare from the show's compositor in a check image
+        render.use_sequencer = False
         render.filepath = str(target)
         bpy.ops.render.render(write_still=True)
     finally:
@@ -124,6 +133,9 @@ def capture(params: dict[str, Any], package: str) -> dict[str, Any]:
         render.image_settings.file_format = saved["format"]
         render.film_transparent = saved["transparent"]
         shading.light, shading.color_type = saved["light"], saved["color"]
+        render.use_compositing, render.use_sequencer = saved["compositing"], saved["sequencer"]
+        for marker, camera in saved["marker_cameras"]:
+            marker.camera = camera
         bpy.data.objects.remove(cam)
         bpy.data.cameras.remove(cam_data)
         if scene.frame_current != saved["frame"]:

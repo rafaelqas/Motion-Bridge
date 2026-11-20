@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.3.0"
+PLUGIN_VERSION = "0.4.0"
 """SemVer of the distributable extension."""
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.3.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 1
+SCHEMA_MINOR = 2
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
-every 1.0 command is still valid and means the same thing."""
+every 1.0 command is still valid and means the same thing.
+1.2 adds grasp_object (reach an object, close the fingers to mesh contact, attach it)."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""
@@ -22,4 +23,4 @@ FINGERPRINT_SCHEMA = "1.0"
 """Constant mixed into rig fingerprints. Kept independent from PROFILE_SCHEMA_VERSION so that a
 profile-format upgrade does not make every saved profile look like it belongs to another rig."""
 
-STATE_SCHEMA_VERSION = "1.1"
+STATE_SCHEMA_VERSION = "1.2"
