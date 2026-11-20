@@ -621,10 +621,16 @@ class Engine:
             cid = entry["character_id"]
             status = "none"
             controls = False
+            review: list[dict[str, Any]] = []
             try:
                 saved, _rt, _origin = self._profile(Ctx(ctx.cmd), cid, "saved")
                 status = "calibrated"
                 controls = has_hand_controls(saved)
+                # Weak spots of the saved calibration, so an agent knows them without re-proposing.
+                review = [{"finger": i["finger"], "control": i["control"], "confidence": "low"}
+                          for i in control_review_items(saved)]
+                review += [{"finger": i["finger"], "control": "mapping", "confidence": "low"}
+                           for i in low_confidence_items(saved)]
             except MBError as err:
                 if err.details.get("reason") == "fingerprint_mismatch":
                     status = "stale"
@@ -632,7 +638,8 @@ class Engine:
                     status = "draft"
             state = self.backend.read_owned_state(cid)
             owned = len(group_by_operation(HandClip.from_dict(c) for c in state.get("clips", []))) if state else 0
-            out.append(dict(entry, profile_status=status, hand_controls=controls, owned_clips=owned))
+            out.append(dict(entry, profile_status=status, hand_controls=controls, owned_clips=owned,
+                            profile_review=review))
         return {"characters": out, "count": len(out)}
 
     def _op_inspect_rig(self, ctx: Ctx) -> dict[str, Any]:

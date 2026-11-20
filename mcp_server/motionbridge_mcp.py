@@ -32,6 +32,10 @@ SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_TEXT = 400_000
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ENVELOPE = ("character_id", "operation_id", "dry_run")
+# Tools whose responses carry every planned clip in full; MCP returns a compact summary unless verbose=true.
+COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose"}
+VERBOSE_PROP = {"type": "boolean", "default": False,
+                "description": "Return every clip in full (targets, channels, hashes). Default: a compact summary."}
 NEEDS_CHARACTER = {"inspect_rig", "propose_rig_profile", "calibrate_rig", "set_semantic_pose", "animate_gesture",
                    "plan_animation", "inspect_animation", "remove_animation"}
 
@@ -87,6 +91,8 @@ def build_tools() -> list[dict[str, Any]]:
         props["character_id"] = {"type": "string", "description": "Armature object name (see list_characters)."}
         props["operation_id"] = {"type": "string", "description": "Stable id of the result, for idempotent re-runs and edits."}
         props["dry_run"] = {"type": "boolean", "description": "Validate and report without changing the scene."}
+        if operation in COMPACT:
+            props["verbose"] = VERBOSE_PROP
         required = list(payload.get("required", [])) + (["character_id"] if operation in NEEDS_CHARACTER else [])
         tools.append({"name": name, "description": description,
                       "inputSchema": {"type": "object", "properties": props, "required": required,
@@ -101,9 +107,13 @@ def build_tools() -> list[dict[str, Any]]:
     })
     tools.append({
         "name": "motionbridge_capture_frame",
-        "description": "Render a small image of one hand at a frame or time, to check a pose visually. Returns the image.",
+        "description": ("Render a small image of one hand, to check a pose visually. Returns the image. With plan_id + "
+                        "seconds it shows that uncommitted plan at that time in one call (preview, render, restore); "
+                        "without plan_id it renders the scene at frame/seconds (committed animation)."),
         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["character_id"],
-                        "properties": {"character_id": {"type": "string"}, "seconds": {"type": "number", "minimum": 0},
+                        "properties": {"character_id": {"type": "string"},
+                                       "plan_id": {"type": "string", "description": "Uncommitted plan to show (needs seconds)."},
+                                       "seconds": {"type": "number", "minimum": 0},
                                        "frame": {"type": "integer"}, "side": {"enum": ["left", "right"]},
                                        "view": {"enum": ["palm", "back", "thumb_side", "front"]},
                                        "size": {"type": "integer", "minimum": 64, "maximum": 1024}}},
@@ -156,7 +166,7 @@ class Server:
         return reply["result"]
 
     def _command(self, operation: str, args: dict[str, Any]) -> dict[str, Any]:
-        payload = {k: v for k, v in args.items() if k not in ENVELOPE}
+        payload = {k: v for k, v in args.items() if k not in ENVELOPE and k != "verbose"}
         if operation == "inspect_rig":
             payload.setdefault("include_matrices", False)
         command: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "command_id": f"mcp-{next(self.ids):05d}",
@@ -173,7 +183,10 @@ class Server:
             return _text({"error": f"Unknown tool {name}"}, True)
         try:
             if name in TOOLS:
-                response = self._command(TOOLS[name][0], args)
+                operation = TOOLS[name][0]
+                response = self._command(operation, args)
+                if operation in COMPACT and not args.get("verbose"):
+                    response = compact_response(response)
                 return _text(response, response.get("status") != "ok")
             if name == "motionbridge_manage_operation":
                 operation = "inspect_animation" if args.get("action") == "inspect" else "remove_animation"
@@ -236,6 +249,41 @@ class Server:
             if reply is not None:
                 stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
                 stdout.flush()
+
+
+def _compact_clip(clip: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {k: clip[k] for k in ("operation_id", "gesture", "kind", "side", "start_seconds",
+                                                "end_seconds", "target") if clip.get(k) is not None}
+    if out.get("gesture"):
+        out.pop("kind", None)
+    beat = (clip.get("params") or {}).get("beat")
+    if beat is not None:
+        out["beat"] = beat
+    spread = {f: v for f, v in (clip.get("spread") or {}).items() if v}
+    if spread:
+        out["spread"] = spread
+    for key in ("opposition", "relax"):
+        if clip.get(key):
+            out[key] = clip[key]
+    frames = clip.get("frames") or {}
+    if "start_frame" in frames:
+        out["frames"] = [frames["start_frame"], frames["end_frame"]]
+    return out
+
+
+def compact_response(response: dict[str, Any]) -> dict[str, Any]:
+    """Drop what an agent rarely needs (channel lists, hashes, per-finger windows) from clip-heavy responses.
+
+    Ids, times, frames, curl targets, conflicts, cost and every warning/error are kept.
+    """
+    data = response.get("data")
+    if response.get("status") != "ok" or not isinstance(data, dict) or not isinstance(data.get("clips"), list):
+        return response
+    out = dict(response, data=dict(data, clips=[_compact_clip(c) for c in data["clips"]]))
+    out["data"]["detail"] = "compact; call again with verbose=true for channels, easing and hashes"
+    out["artifacts"] = [dict(a, operation_ids=sorted(set(a["operation_ids"]))) if isinstance(a.get("operation_ids"), list)
+                        else a for a in response.get("artifacts", [])]
+    return out
 
 
 def _text(data: Any, is_error: bool) -> dict[str, Any]:

@@ -109,7 +109,8 @@ def main() -> int:
             timings["first_call_s"] = round(time.time() - t0, 3)
             check("capabilities", data["status"] == "ok" and data["data"]["schema_version"] == "1.1")
             data, _ = mcp.tool("motionbridge_list_characters")
-            check("list_characters", c in [x["character_id"] for x in data["data"]["characters"]])
+            check("list_characters", c in [x["character_id"] for x in data["data"]["characters"]]
+                  and all("profile_review" in x for x in data["data"]["characters"]))
             data, _ = mcp.tool("motionbridge_calibrate_rig", character_id=c, save_to_user_dir=False,
                                confirm_low_confidence=True)
             check("calibrate", data["status"] == "ok" and data["data"]["saved"])
@@ -117,22 +118,36 @@ def main() -> int:
                       "start_seconds": 0.0, "duration_seconds": 0.6},
                      {"type": "gesture", "operation_id": "e2e_count", "gesture": "count", "side": "right",
                       "start_seconds": 1.0, "duration_seconds": 3.0, "sequence": [1, 2, 3]}]
-            data, _ = mcp.tool("motionbridge_plan_animation", character_id=c, clips=clips)
+            data, raw = mcp.tool("motionbridge_plan_animation", character_id=c, clips=clips)
             plan_id = data["data"]["plan_id"] if data["status"] == "ok" else None
             check("plan", plan_id is not None, data.get("error"))
+            compact_len = len(raw["content"][0]["text"])
+            _full, raw_full = mcp.tool("motionbridge_plan_animation", character_id=c, clips=clips, verbose=True)
+            full_len = len(raw_full["content"][0]["text"])
+            check("plan_compact_by_default", compact_len * 2 < full_len and '"channels":' not in raw["content"][0]["text"]
+                  and '"channels":' in raw_full["content"][0]["text"], f"compact={compact_len} verbose={full_len}")
             data, _ = mcp.tool("motionbridge_validate_animation", plan_id=plan_id)
             check("validate_plan", data["status"] == "ok" and data["data"]["passed"])
             data, _ = mcp.tool("motionbridge_preview_animation", plan_id=plan_id, time_seconds=0.6)
             check("preview", data["status"] == "ok" and data["data"]["applied"])
             t0 = time.time()
-            data, raw = mcp.tool("motionbridge_capture_frame", character_id=c, seconds=0.6, view="thumb_side", size=256)
+            data, raw = mcp.tool("motionbridge_capture_frame", character_id=c, view="thumb_side", size=256)
             timings["capture_s"] = round(time.time() - t0, 3)
             image = next((x for x in raw["content"] if x["type"] == "image"), None)
             png = base64.b64decode(image["data"]) if image else b""
             (work / "capture.png").write_bytes(png)
-            check("capture_returns_png", png.startswith(b"\x89PNG") and not raw["isError"], len(png))
+            meta = json.loads(raw["content"][-1]["text"])
+            check("capture_returns_png", png.startswith(b"\x89PNG") and not raw["isError"]
+                  and meta.get("source", {}).get("type") == "preview" and meta.get("frame") is None, len(png))
+            _data, raw = mcp.tool("motionbridge_capture_frame", character_id=c, seconds=0.6)
+            check("capture_mixing_preview_and_frame_refused", raw["isError"])
             data, _ = mcp.tool("motionbridge_cancel_preview", all=True)
             check("cancel_preview", data["status"] == "ok")
+            _data, raw = mcp.tool("motionbridge_capture_frame", character_id=c, plan_id=plan_id, seconds=2.0, size=128)
+            meta = json.loads(raw["content"][-1]["text"]) if not raw["isError"] else {}
+            status_after, _ = mcp.tool("motionbridge_cancel_preview", all=True, dry_run=True)
+            check("capture_plan_in_one_call", not raw["isError"] and meta.get("source", {}).get("plan_id") == plan_id
+                  and status_after["data"].get("would_cancel") == [], meta)
             data, _ = mcp.tool("motionbridge_commit_animation", plan_id=plan_id)
             check("commit", data["status"] == "ok" and data["data"]["written"])
             data, _ = mcp.tool("motionbridge_validate_animation", character_id=c, committed=True)

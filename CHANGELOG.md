@@ -13,6 +13,15 @@ O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continu
 - `propose_rig_profile` devolve `next_step`, deixando explícito para o agente que a proposta é um rascunho e que o
   próximo passo é `calibrate_rig`.
 
+### Alterado (atritos do teste real de agente, MB-005)
+- MCP: `plan_animation`, `commit_animation`, `animate_gesture` e `set_semantic_pose` devolvem um resumo por clip
+  (3,3 vezes menor no plano do teste de ponta a ponta). `verbose: true` devolve a resposta completa. O contrato JSON do motor
+  não mudou.
+- MCP: `capture_frame` aceita `plan_id` + `seconds` e mostra um plano não gravado numa chamada só, restaurando a pose.
+  A resposta traz `source` (`plan`, `preview` ou `scene`). Com uma prévia ativa, o `frame` deixa de ser informado
+  como o frame da cena, e pedir um `frame`/`seconds` é recusado, porque a imagem misturaria a prévia com a timeline.
+- `list_characters` traz `profile_review`, com os controles de confiança baixa do perfil salvo.
+
 ## [0.3.0] — 2026-11-19 (ciclo 3: M4, ponte para agentes)
 
 O plano numera o M4 como 0.4.0. Ele veio antes do M3 (rosto) por decisão do roteiro, e a versão segue SemVer.

@@ -8,6 +8,7 @@ and removes the connection file.
 
 from __future__ import annotations
 
+import importlib
 from typing import Any, Callable
 
 import bpy
@@ -18,7 +19,7 @@ from ..vendor_core.motionbridge_core.bridge import (
     write_connection_file,
 )
 from ..vendor_core.motionbridge_core.errors import MBError
-from ..vendor_core.motionbridge_core.version import PLUGIN_VERSION
+from ..vendor_core.motionbridge_core.version import PLUGIN_VERSION, SCHEMA_VERSION
 from . import capture
 
 PUMP_INTERVAL = 0.02
@@ -37,10 +38,65 @@ def _pump() -> float | None:
     return PUMP_INTERVAL
 
 
+def _run(operation: str, payload: dict, **envelope) -> dict:
+    assert _executor is not None
+    command = {"schema_version": SCHEMA_VERSION, "command_id": f"bridge-capture-{operation}", "operation": operation,
+               "payload": payload, **envelope}
+    return _executor("execute", {"command": command})
+
+
+def _active_preview(character_id: str) -> dict | None:
+    api = importlib.import_module(_package + ".api")
+    return next((p for p in api.engine().active_previews() if p["character_id"] == character_id), None)
+
+
+def _capture_plan(params: dict) -> dict:
+    """Show an uncommitted plan at one time, render it and restore the pose: one call for the agent."""
+    if not isinstance(params.get("seconds"), (int, float)) or "frame" in params:
+        raise MBError("INVALID_PARAMETER", "capture with plan_id needs seconds (and no frame).",
+                      {"field": "seconds", "action": "pass seconds: the plan time to show"})
+    resp = _run("preview_animation", {"plan_id": params["plan_id"], "time_seconds": float(params["seconds"])})
+    if resp["status"] != "ok":
+        err = resp["error"]
+        raise MBError(err["code"], err["message"], err.get("details", {}), retryable=err.get("retryable", False))
+    preview = resp["data"]
+    replaced = [w["details"].get("replaced_preview_id") for w in resp.get("warnings", []) if w["code"] == "PREVIEW_REPLACED"]
+    try:
+        shot = capture.capture({k: v for k, v in params.items() if k not in ("plan_id", "seconds", "frame")}, _package)
+    finally:
+        _run("cancel_preview", {"preview_id": preview["preview_id"]})
+    shot.update(frame=preview["time_frame"], source={"type": "plan", "plan_id": params["plan_id"],
+                                                     "time_seconds": preview["time_seconds"], "restored": True})
+    if replaced:
+        shot["replaced_preview_id"] = replaced[0]
+    return shot
+
+
+def _capture(params: dict) -> dict:
+    if params.get("plan_id"):
+        return _capture_plan(params)
+    character_id = params.get("character_id")
+    preview = _active_preview(character_id) if isinstance(character_id, str) else None
+    if preview is not None:
+        if "frame" in params or "seconds" in params:
+            # Changing the frame re-evaluates the animation over the preview pose: the image would mix both.
+            raise MBError("INVALID_PARAMETER", f"Preview {preview['preview_id']} is active on {character_id!r}; a "
+                          "frame/seconds capture would mix it with the timeline.",
+                          {"preview_id": preview["preview_id"],
+                           "action": "omit frame/seconds to capture the preview, pass plan_id + seconds, or cancel_preview"})
+        shot = capture.capture(params, _package)
+        shot["frame"] = None
+        shot["source"] = {"type": "preview", "preview_id": preview["preview_id"]}
+        return shot
+    shot = capture.capture(params, _package)
+    shot["source"] = {"type": "scene"}
+    return shot
+
+
 def _execute(method: str, params: dict) -> Any:
     assert _executor is not None
     if method == "capture":
-        return capture.capture(params, _package)
+        return _capture(params)
     return _executor(method, params)
 
 

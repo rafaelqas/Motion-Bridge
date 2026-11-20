@@ -50,8 +50,11 @@ plano) e [`examples/m2_blend_layer.json`](../examples/m2_blend_layer.json) (cama
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.
 2. Registre o servidor uma vez: `claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_mcp.py"`.
-3. O agente usa as ferramentas `motionbridge_*`, com o mesmo fluxo acima. Para conferir uma pose, use
-   `motionbridge_capture_frame`, que devolve uma imagem da mão.
+3. O agente usa as ferramentas `motionbridge_*`, com o mesmo fluxo acima. Para conferir uma pose de um plano, use
+   `motionbridge_capture_frame` com `plan_id` e `seconds`: devolve a imagem da mão naquele instante e restaura a
+   pose, sem precisar de `preview_animation` nem de `cancel_preview`. Depois do commit, use `seconds` sem `plan_id`.
+4. As respostas de plano e de commit vêm resumidas; `verbose: true` traz tudo. Antes de animar, leia
+   `profile_review` em `list_characters` para saber quais controles têm confiança baixa naquele rig.
 
 ## Dentro do Blender
 

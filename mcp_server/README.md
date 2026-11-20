@@ -43,13 +43,19 @@ claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_
 | `motionbridge_inspect_rig`, `motionbridge_propose_rig_profile`, `motionbridge_calibrate_rig` | esqueleto, detecção e calibração |
 | `motionbridge_set_semantic_pose`, `motionbridge_animate_gesture`, `motionbridge_plan_animation` | poses, gestos e planos |
 | `motionbridge_preview_animation`, `motionbridge_cancel_preview` | prévia reversível |
-| `motionbridge_capture_frame` | **imagem** da mão num frame (palma, dorso, lado do polegar, frente), para o agente conferir |
+| `motionbridge_capture_frame` | **imagem** da mão (palma, dorso, lado do polegar, frente), para o agente conferir. Com `plan_id` + `seconds`, mostra um plano ainda não gravado naquele instante numa chamada só (prévia, render e restauração). Sem `plan_id`, renderiza a cena num `frame`/`seconds` (animação gravada) ou a prévia ativa (sem `frame`/`seconds`). A resposta diz a origem em `source` |
 | `motionbridge_validate_animation`, `motionbridge_commit_animation` | validação e gravação |
 | `motionbridge_manage_operation` | inspecionar ou remover uma operação gravada |
 | `motionbridge_execute` | comando(s) JSON v1 brutos |
 
 Os argumentos são os mesmos campos do contrato ([docs/api_v1.md](../docs/api_v1.md)). O servidor valida cada comando
 localmente antes de enviar, então argumentos errados voltam como erro com o caminho do campo, sem chegar ao Blender.
+
+Para poupar o contexto do agente, `plan_animation`, `commit_animation`, `animate_gesture` e `set_semantic_pose`
+devolvem um **resumo** de cada clip: ids, gesto, lado, tempos, frames, alvos de curl e, quando houver, spread,
+oposição e relax. Conflitos, custo, avisos e erros vêm completos. Passe `verbose: true` para receber os canais, o
+easing e os hashes. `list_characters` traz `profile_review`, com os controles de confiança baixa no perfil salvo
+(por exemplo, a oposição do polegar).
 
 ## Segurança
 
