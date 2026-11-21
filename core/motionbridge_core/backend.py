@@ -151,6 +151,18 @@ class SceneBackend(ABC):
         "locations": [{pelvis: [dx, dy, dz]}] (pelvis frame), "report": {...}}``."""
         raise MBError("SOLVER_FAILED", "This host cannot move the hips (no scene evaluation).", {"reason": "host_unsupported"})
 
+    def solve_rotations(self, request: dict[str, Any]) -> dict[str, Any]:
+        """move_torso / body_gesture (schema 1.6): rotate chains about the character's axes at each key.
+
+        ``request['parts']``: [{"bones": [root..tip], "shares": [...], "components": [{"axis": "forward"|"left"|"up",
+        "angles": [deg per time]}]}]. Returns ``{"chain", "rotation_modes", "deltas": [{bone: [w, x, y, z]}],
+        "report"}``."""
+        raise MBError("SOLVER_FAILED", "This host cannot rotate chains (no scene evaluation).", {"reason": "host_unsupported"})
+
+    def solve_wave(self, request: dict[str, Any]) -> dict[str, Any]:
+        """body_gesture 'wave' (schema 1.6): the arm raised beside the head with the hand swinging, full strength."""
+        raise MBError("SOLVER_FAILED", "This host cannot raise the arm (no scene evaluation).", {"reason": "host_unsupported"})
+
     def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]) -> dict[str, list[dict[str, Any]]]:
         """For each bone and frame: ``{"base": values in the bone's mode (its own animation), "effective":
         [w, x, y, z] local rotation after the MotionBridge layer}``."""

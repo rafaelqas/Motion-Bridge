@@ -133,6 +133,25 @@ Para o personagem olhar para um objeto, para outro personagem, para a própria m
   `LEG_OUT_OF_REACH` indica uma perna esticada além do alcance.
 - **Pés livres:** `plant_feet: false` deixa as pernas acompanharem o quadril.
 
+## Tronco e gestos de corpo (`move_torso`, `body_gesture`, contrato 1.6)
+
+```json
+{"schema_version": "1.6", "command_id": "b1", "operation": "move_torso", "character_id": "Mimic", "operation_id": "inclina",
+ "payload": {"bend_deg": 30, "twist_deg": 25, "start_seconds": 5.3, "duration_seconds": 1.4}}
+{"schema_version": "1.6", "command_id": "b2", "operation": "body_gesture", "character_id": "Mimic", "operation_id": "acena",
+ "payload": {"gesture": "wave", "side": "left", "start_seconds": 8.6, "duration_seconds": 1.6}}
+```
+
+- **Tronco:** `bend_deg` (+ para a frente), `side_deg` (+ para a esquerda do personagem) e `twist_deg` (+ girando
+  para a esquerda). O giro é repartido pela coluna, com `limit_per_bone_deg` (25) por osso; acima disso, o aviso
+  é `MOTION_LIMITED`.
+- **Gestos:** `nod`, `shake`, `tilt` (`side` = para onde inclina), `shrug` e `wave` (`side` = qual braço).
+  Ajustes: `amplitude_deg` e `cycles`.
+- **Calibração:** só o `wave` precisa da mão calibrada; a mão abre e volta ao que era (`hand_pose: "keep"` deixa os
+  dedos como estão).
+- **Conflitos:** um gesto de cabeça e um `look_at` na mesma janela são `CHANNEL_CONFLICT`. Escolha uma janela livre
+  para cada um.
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.

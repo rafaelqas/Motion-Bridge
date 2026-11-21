@@ -1,0 +1,97 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "op": "move_torso",
+ "payload": {
+  "bend_deg": 30,
+  "twist_deg": 25,
+  "start_seconds": 5.3,
+  "duration_seconds": 1.4
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_error_small": {
+   "ok": true,
+   "detail": {
+    "max_error_deg": 0.0
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "hand_r",
+      "seconds": 1.533333
+     }
+    }
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     155.0,
+     159.0,
+     203.0,
+     212.0
+    ],
+    "max_moved": 3.145679951185349e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_body",
+  "chain": [
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "spine_04"
+  ],
+  "report": {
+   "max_error_deg": 0.0,
+   "measured_on": "evaluated_pose",
+   "spine": [
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "spine_04"
+   ],
+   "applied_deg": {
+    "bend": 30.0,
+    "side": 0.0,
+    "twist": 25.0
+   },
+   "clamped": {}
+  },
+  "window_seconds": [
+   5.3,
+   6.7
+  ]
+ },
+ "solve_seconds": 0.91,
+ "images": [
+  "body_before.png",
+  "body_after.png"
+ ],
+ "passed": true
+}

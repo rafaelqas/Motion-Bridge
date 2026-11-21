@@ -1,0 +1,88 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "op": "body_gesture",
+ "payload": {
+  "gesture": "wave",
+  "side": "left",
+  "start_seconds": 8.6,
+  "duration_seconds": 1.6,
+  "on_conflict": "replace_owned"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_error_small": {
+   "ok": true,
+   "detail": {
+    "max_error_deg": 0.0
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0001,
+     "worst_location": {
+      "operation_id": "bench_body",
+      "bone": "hand_l",
+      "seconds": 9.8
+     }
+    }
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     254.0,
+     258.0,
+     308.0,
+     317.0
+    ],
+    "max_moved": 1.9073486328125e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_body",
+  "chain": [
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l"
+  ],
+  "report": {
+   "max_hand_error_deg": 0.0,
+   "measured_on": "evaluated_pose",
+   "gesture": "wave",
+   "amplitude_deg": 22.0,
+   "cycles": 3
+  },
+  "window_seconds": [
+   8.6,
+   10.2
+  ]
+ },
+ "solve_seconds": 1.04,
+ "images": [
+  "body_before.png",
+  "body_after.png"
+ ],
+ "passed": true
+}

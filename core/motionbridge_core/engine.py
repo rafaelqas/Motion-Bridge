@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -36,6 +37,16 @@ from .grasp import (
 )
 from .aim import finger_controls_at, window_weights
 from .body import detect_body
+from .bodygest import (
+    BODY_GESTURES,
+    DEFAULT_AMPLITUDE_DEG,
+    DEFAULT_CYCLES,
+    SPINE_LIMIT_DEG,
+    clavicle_of,
+    detect_spine,
+    envelope,
+    gesture_angles,
+)
 from .look import DEFAULT_LIMITS_DEG, LOOK_SIDE, build_layer_record, build_look_record, detect_head_chain, key_times, look_weights, parse_forward
 from .gestures import GESTURES, Beat, HandPose, count_beats, describe_gestures, gesture_pose, wave_beats
 from .hands import FingerControl, channels_to_quaternion, pose_channel_values, quaternion_to_channels
@@ -73,7 +84,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
-    "point_at", "touch", "move_hips",
+    "point_at", "touch", "move_hips", "move_torso", "body_gesture",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -669,7 +680,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1208,6 +1219,157 @@ class Engine:
         result["hips"] = {"operation_id": op, "offset": offset, "window_seconds": [round(start, 6), round(end, 6)],
                           "chain": solution["chain"], "report": report}
         return result
+
+    def _rotation_layer(self, ctx: Ctx, cid: str, kind: str, side: str, label: str, times: list[float],
+                        parts: list[dict[str, Any]], extra: dict[str, Any], profile: dict[str, Any],
+                        rt: ProfileRuntime | None, clips: list[HandClip], full_from: float) -> dict[str, Any]:
+        """Chains rotated about the character's axes (already weighted per key) -> one layer record, planned or
+        committed like the other body operations."""
+        payload = ctx.payload
+        self._cancel_character_preview(ctx, cid)
+        solution = self.backend.solve_rotations({"character_id": cid, "times": times, "forward": self._forward_of(cid),
+                                                 "parts": parts})
+        report = dict(solution.get("report", {}))
+        report.update(extra)
+        op = ctx.operation_id or f"{kind}_{side}_" + hashlib.sha256(json.dumps(
+            {k: payload.get(k) for k in sorted(payload) if k not in ("output", "on_conflict", "on_modified")},
+            sort_keys=True, default=str).encode("utf-8")).hexdigest()[:8]
+        record = build_layer_record(op, kind, side, label, solution["chain"], solution["rotation_modes"], times,
+                                    solution["deltas"], [1.0] * len(times), report)
+        record["grasp_seconds"] = round(full_from, 6)
+        record["hash"] = reach_hash(record)
+        if report.get("clamped"):
+            ctx.warn("MOTION_LIMITED", "The requested angle is beyond the joint limits; it stops at the limit.",
+                     {"clamped": report["clamped"]})
+        result = self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result[kind] = {"operation_id": op, "chain": solution["chain"], "report": report,
+                        "window_seconds": [round(times[0], 6), round(times[-1], 6)]}
+        return result
+
+    def _op_move_torso(self, ctx: Ctx) -> dict[str, Any]:
+        """Bend, side-bend and twist the torso over a window, shared along the spine (schema 1.6)."""
+        payload = ctx.payload
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        _state, committed = self._committed(cid)
+        profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+        spine = detect_spine(rig, (payload.get("bones") or {}).get("spine"))
+        start = float(payload["start_seconds"])
+        end = start + float(payload["duration_seconds"])
+        ease_in = min(float(payload["ease_in_seconds"]), (end - start) / 2)
+        ease_out = min(float(payload["ease_out_seconds"]), (end - start) / 2)
+        times = key_times(start, end, self.backend.time_map().rate, int(payload["sample_step_frames"]))
+        weights = window_weights(times, start, start + ease_in, end - ease_out, end)
+        limit = float(payload.get("limit_per_bone_deg", SPINE_LIMIT_DEG)) * len(spine)
+        clamped = {}
+        wanted = {"bend": float(payload.get("bend_deg", 0.0)), "side": float(payload.get("side_deg", 0.0)),
+                  "twist": float(payload.get("twist_deg", 0.0))}
+        for k, v in wanted.items():
+            if abs(v) > limit:
+                clamped[k] = {"requested": v, "applied": math.copysign(limit, v)}
+                wanted[k] = math.copysign(limit, v)
+        components = [{"axis": "left", "angles": [wanted["bend"] * w for w in weights]},
+                      {"axis": "forward", "angles": [-wanted["side"] * w for w in weights]},
+                      {"axis": "up", "angles": [wanted["twist"] * w for w in weights]}]
+        parts = [{"bones": spine, "shares": [1.0 / len(spine)] * len(spine), "components": components}]
+        return self._rotation_layer(ctx, cid, "torso", "spine", "torso", times, parts,
+                                    {"spine": spine, "applied_deg": wanted, "clamped": clamped},
+                                    profile, rt, [], start + ease_in)
+
+    def _op_body_gesture(self, ctx: Ctx) -> dict[str, Any]:
+        """A whole-body gesture by intent (schema 1.6): nod, shake, tilt, shrug, wave."""
+        payload = ctx.payload
+        gesture = payload["gesture"]
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        start = float(payload["start_seconds"])
+        end = start + float(payload["duration_seconds"])
+        amplitude = float(payload.get("amplitude_deg") or DEFAULT_AMPLITUDE_DEG[gesture])
+        cycles = int(payload.get("cycles") or DEFAULT_CYCLES[gesture])
+        ease = min(float(payload["ease_seconds"]), (end - start) / 2)
+        times = key_times(start, end, self.backend.time_map().rate, int(payload["sample_step_frames"]))
+        _state, committed = self._committed(cid)
+        if gesture in ("nod", "shake", "tilt"):
+            profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+            head = detect_head_chain(rig)
+            chain = head["neck"] + [head["head"]]
+            shares = [0.4 / len(head["neck"])] * len(head["neck"]) + [0.6] if head["neck"] else [1.0]
+            angles = gesture_angles(gesture, times, start, end, amplitude, cycles, ease)
+            axis = {"nod": "left", "shake": "up", "tilt": "forward"}[gesture]
+            if gesture == "tilt":  # + leans toward the character's left: about forward that is a negative turn
+                angles = [-a if payload.get("side", "left") == "left" else a for a in angles]
+            parts = [{"bones": chain, "shares": shares, "components": [{"axis": axis, "angles": angles}]}]
+            return self._rotation_layer(ctx, cid, "gesture", "head", gesture, times, parts,
+                                        {"gesture": gesture, "amplitude_deg": amplitude, "cycles": cycles, "chain": chain},
+                                        profile, rt, [], start + ease)
+        if gesture == "shrug":
+            profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+            parts = []
+            for side, sign in (("left", 1.0), ("right", -1.0)):
+                upper = self._upper_arm(rig, side)
+                clav = clavicle_of(rig, upper) if upper else None
+                if clav:
+                    angles = [sign * a for a in gesture_angles("shrug", times, start, end, amplitude, cycles, ease)]
+                    parts.append({"bones": [clav], "shares": [1.0], "components": [{"axis": "forward", "angles": angles}]})
+            if not parts:
+                raise MBError("UNSUPPORTED_RIG", "No clavicle/shoulder bones above the arms to shrug.",
+                              {"reason": "no_clavicles"})
+            return self._rotation_layer(ctx, cid, "gesture", "shoulders", "shrug", times, parts,
+                                        {"gesture": "shrug", "amplitude_deg": amplitude,
+                                         "clavicles": [p["bones"][0] for p in parts]}, profile, rt, [], start + ease)
+        # wave: the arm goes up beside the head and the open hand swings
+        side = payload.get("side", "right")
+        profile, rt, _origin = self._profile(ctx, cid, "saved", (side,))
+        side_doc = profile["sides"][side]
+        raise_w = [envelope(t, start, end, ease) for t in times]
+        swing = gesture_angles("wave", times, start + ease, end - ease, amplitude, cycles, min(0.15, ease))
+        self._cancel_character_preview(ctx, cid)
+        solution = self.backend.solve_wave({
+            "character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "forward": self._forward_of(cid),
+            "palm_normal": side_doc.get("palm_normal_armature"), "times": times, "swing_deg": swing,
+        })
+        op = ctx.operation_id or f"wave_{side}"
+        report = dict(solution.get("report", {}))
+        report.update({"gesture": "wave", "amplitude_deg": amplitude, "cycles": cycles})
+        record = build_layer_record(op, "gesture", side, "wave", solution["chain"], solution["rotation_modes"], times,
+                                    solution["deltas"], raise_w, report)
+        record["grasp_seconds"] = round(start + ease, 6)
+        record["hash"] = reach_hash(record)
+        clips: list[HandClip] = []
+        if payload.get("hand_pose", "open") == "open":
+            mapped = [f for f in FINGERS if rt.finger(side, f) is not None]
+            context = [c for c in committed if c.operation_id != op]
+            back = finger_controls_at(context, side, start, mapped)
+            clips = self._clips(ctx, rt, {"gesture": "open_hand", "side": side, "start_seconds": start,
+                                          "duration_seconds": max(ease, 0.05)}, "gesture", op)
+            clips += self._clips(ctx, rt, dict(back, side=side, start_seconds=end - max(ease, 0.05),
+                                               duration_seconds=max(ease, 0.05), easing="ease_in_out_cubic"), "pose", op)
+            for beat, clip in enumerate(clips):
+                clip.params = dict(clip.params, phase="open" if beat == 0 else "release", beat=beat, body_gesture="wave")
+                clip.clip_hash = clip.compute_hash()
+        result = self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result["gesture"] = {"operation_id": op, "chain": solution["chain"], "report": report,
+                             "window_seconds": [round(start, 6), round(end, 6)]}
+        return result
+
+    def _upper_arm(self, rig: Any, side: str) -> str | None:
+        """The upper arm of a side, from the saved hand profile when there is one, else by name."""
+        try:
+            profile, _rt, _o = self._profile(Ctx({"payload": {}}), rig.character_id, "saved", ())
+            hand = profile["sides"].get(side, {}).get("hand_bone")
+            if hand and rig.has_bone(hand) and rig.bone(hand).parent:
+                return rig.bone(rig.bone(hand).parent).parent
+        except MBError:
+            pass
+        from .look import _norm, _side_of
+        for b in rig.bones:
+            n = _norm(b.name)
+            if ("upperarm" in n or "upper_arm" in n or "uparm" in n or n.endswith("arm") and "fore" not in n and "lower" not in n) \
+                    and _side_of(b.name) == side:
+                return b.name
+        return None
 
     def _forward_of(self, cid: str) -> tuple[float, float, float]:
         """The character's front (armature space), from its eyes when it has them; -Y otherwise."""

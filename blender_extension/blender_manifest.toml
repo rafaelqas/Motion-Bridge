@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "motionbridge"
-version = "0.8.0"
+version = "0.9.0"
 name = "MotionBridge"
 tagline = "Semantic animation controls for AI agents and artists"
 maintainer = "MotionBridge Contributors"

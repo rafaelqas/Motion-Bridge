@@ -1,0 +1,88 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "op": "body_gesture",
+ "payload": {
+  "gesture": "shrug",
+  "start_seconds": 8.6,
+  "duration_seconds": 1.2
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_error_small": {
+   "ok": true,
+   "detail": {
+    "max_error_deg": 0.0
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "hand_r",
+      "seconds": 1.533333
+     }
+    }
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     254.0,
+     258.0,
+     296.0,
+     305.0
+    ],
+    "max_moved": 1.0790251743200897e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_body",
+  "chain": [
+   "clavicle_l",
+   "clavicle_r"
+  ],
+  "report": {
+   "max_error_deg": 0.0,
+   "measured_on": "evaluated_pose",
+   "gesture": "shrug",
+   "amplitude_deg": 14.0,
+   "clavicles": [
+    "clavicle_l",
+    "clavicle_r"
+   ]
+  },
+  "window_seconds": [
+   8.6,
+   9.8
+  ]
+ },
+ "solve_seconds": 0.86,
+ "images": [
+  "body_before.png",
+  "body_after.png"
+ ],
+ "passed": true
+}

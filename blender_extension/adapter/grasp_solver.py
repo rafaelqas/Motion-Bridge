@@ -291,7 +291,8 @@ def _two_bone(arm: bpy.types.Object, model: HandModel, chain: list[str], target:
 
     def cur_q(name: str) -> Quaternion:
         pb = pbs[name]
-        return pb.rotation_quaternion.copy() if pb.rotation_mode == "QUATERNION" else _quat(
+        # normalized: animators' quaternions are often not unit (Blender normalizes them when it evaluates the pose)
+        return pb.rotation_quaternion.normalized() if pb.rotation_mode == "QUATERNION" else _quat(
             list(pb.rotation_axis_angle) if pb.rotation_mode == "AXIS_ANGLE" else list(pb.rotation_euler), pb.rotation_mode)
 
     parent = arm.data.bones[upper].parent

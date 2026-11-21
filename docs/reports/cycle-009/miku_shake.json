@@ -1,0 +1,89 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\cat_miku\\miku_clean.blend",
+ "op": "body_gesture",
+ "payload": {
+  "gesture": "shake",
+  "start_seconds": 1.0,
+  "duration_seconds": 2.0
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_error_small": {
+   "ok": true,
+   "detail": {
+    "max_error_deg": 0.0
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_body",
+      "bone": "head",
+      "seconds": 1.333333
+     }
+    }
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     20.0,
+     24.0,
+     74.0,
+     83.0
+    ],
+    "max_moved": 0.0
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 0
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_body",
+  "chain": [
+   "neck",
+   "head"
+  ],
+  "report": {
+   "max_error_deg": 0.0,
+   "measured_on": "evaluated_pose",
+   "gesture": "shake",
+   "amplitude_deg": 25.0,
+   "cycles": 2,
+   "chain": [
+    "neck",
+    "head"
+   ]
+  },
+  "window_seconds": [
+   1.0,
+   3.0
+  ]
+ },
+ "solve_seconds": 0.31,
+ "images": [
+  "body_before.png",
+  "body_after.png"
+ ],
+ "passed": true
+}

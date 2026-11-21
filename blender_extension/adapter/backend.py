@@ -117,6 +117,16 @@ class BlenderBackend(SceneBackend):
 
         return hips_solver.solve(request)
 
+    def solve_rotations(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import body_solver
+
+        return body_solver.solve_rotations(request)
+
+    def solve_wave(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import body_solver
+
+        return body_solver.solve_wave(request)
+
     def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]):
         from . import reach_layer
 

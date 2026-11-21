@@ -3,6 +3,28 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.9.0] — 2026-11-21 (ciclo 9: tronco e gestos de corpo)
+
+### Adicionado
+- `move_torso` (contrato 1.6): inclinar para a frente ou para o lado e girar o tronco, repartido entre os ossos
+  da coluna e com limite por osso.
+- `body_gesture` (contrato 1.6):
+  - `nod` (sim), `shake` (não) e `tilt`, na cadeia do pescoço;
+  - `shrug`, nas clavículas;
+  - `wave`: braço ao lado da cabeça e mão aberta balançando, com os dedos voltando ao que eram.
+  Tudo sobre a animação existente, sem editá-la. Veja o [ADR-014](docs/ADR/ADR-014-tronco-e-gestos.md).
+- Ferramentas MCP `motionbridge_move_torso` e `motionbridge_body_gesture`.
+- Benchmark `scripts/bench_body.py`: 7 casos no Mimic (show) e na Miku, todos com erro de 0,0° na pose avaliada
+  ([relatório](docs/reports/cycle-009.md)).
+
+### Corrigido
+- Quatérnios de animação não unitários eram usados crus pelo solver de dois ossos e pelo cálculo do delta da
+  camada. Isso deixava até 2,9° de erro na mão sobre um braço animado. Afetava a pegada, o `point_at`, o `touch`
+  e o `wave`, e agora é normalizado.
+
+### Alterado
+- Versões: plugin 0.9.0 e contrato 1.6. Comandos 1.0 a 1.5 continuam válidos.
+
 ## [0.8.0] — 2026-11-21 (ciclo 8: mover o quadril com os pés plantados)
 
 ### Adicionado

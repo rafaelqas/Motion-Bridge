@@ -1,0 +1,93 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\cat_miku\\miku_clean.blend",
+ "op": "move_torso",
+ "payload": {
+  "bend_deg": 35,
+  "side_deg": 15,
+  "start_seconds": 1.0,
+  "duration_seconds": 2.0
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_error_small": {
+   "ok": true,
+   "detail": {
+    "max_error_deg": 0.0
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_body",
+      "bone": "spine",
+      "seconds": 1.25
+     }
+    }
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     20.0,
+     24.0,
+     74.0,
+     83.0
+    ],
+    "max_moved": 0.0
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 0
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_body",
+  "chain": [
+   "spine",
+   "chest"
+  ],
+  "report": {
+   "max_error_deg": 0.0,
+   "measured_on": "evaluated_pose",
+   "spine": [
+    "spine",
+    "chest"
+   ],
+   "applied_deg": {
+    "bend": 35.0,
+    "side": 15.0,
+    "twist": 0.0
+   },
+   "clamped": {}
+  },
+  "window_seconds": [
+   1.0,
+   3.0
+  ]
+ },
+ "solve_seconds": 1.73,
+ "images": [
+  "body_before.png",
+  "body_after.png"
+ ],
+ "passed": true
+}

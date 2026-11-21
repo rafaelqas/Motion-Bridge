@@ -1,0 +1,93 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "op": "body_gesture",
+ "payload": {
+  "gesture": "nod",
+  "start_seconds": 2.6,
+  "duration_seconds": 1.4
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_error_small": {
+   "ok": true,
+   "detail": {
+    "max_error_deg": 0.0
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "hand_r",
+      "seconds": 1.533333
+     }
+    }
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     74.0,
+     78.0,
+     122.0,
+     131.0
+    ],
+    "max_moved": 3.5987782028414166e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_body",
+  "chain": [
+   "neck_01",
+   "neck_02",
+   "neck_03",
+   "head"
+  ],
+  "report": {
+   "max_error_deg": 0.0,
+   "measured_on": "evaluated_pose",
+   "gesture": "nod",
+   "amplitude_deg": 18.0,
+   "cycles": 2,
+   "chain": [
+    "neck_01",
+    "neck_02",
+    "neck_03",
+    "head"
+   ]
+  },
+  "window_seconds": [
+   2.6,
+   4.0
+  ]
+ },
+ "solve_seconds": 0.91,
+ "images": [
+  "body_before.png",
+  "body_after.png"
+ ],
+ "passed": true
+}

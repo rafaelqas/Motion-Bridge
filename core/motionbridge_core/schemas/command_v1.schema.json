@@ -41,6 +41,8 @@
         "point_at",
         "touch",
         "move_hips",
+        "move_torso",
+        "body_gesture",
         "import_visemes",
         "animate_target"
       ]
@@ -466,6 +468,50 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_move_hips"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "move_torso"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_move_torso"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "body_gesture"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_body_gesture"
           }
         }
       }
@@ -2145,6 +2191,177 @@
         "on_modified": {
           "$ref": "#/$defs/on_modified",
           "default": "error"
+        }
+      }
+    },
+    "payload_move_torso": {
+      "type": "object",
+      "description": "Schema 1.6. Bend, side-bend and/or twist the torso during a window and come back, shared along the spine (each bone up to limit_per_bone_deg), layered over the body's animation.",
+      "required": [
+        "start_seconds",
+        "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Whole window, ease in and out included."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "bend_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "+ bends forward, - leans back."
+        },
+        "side_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "+ leans toward the character's left."
+        },
+        "twist_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "+ turns the chest toward the character's left."
+        },
+        "limit_per_bone_deg": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 90,
+          "default": 25
+        },
+        "ease_in_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.4
+        },
+        "ease_out_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.4
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spine": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "minItems": 1,
+              "maxItems": 8
+            }
+          }
+        }
+      }
+    },
+    "payload_body_gesture": {
+      "type": "object",
+      "description": "Schema 1.6. A whole-body gesture by intent, layered over the body's animation: nod (yes), shake (no), tilt (head to one side), shrug (both shoulders up), wave (arm raised beside the head, open hand swinging; needs the hand calibrated, the fingers go back to what they were).",
+      "required": [
+        "gesture",
+        "start_seconds",
+        "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Whole window, ease in and out included."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "gesture": {
+          "enum": [
+            "nod",
+            "shake",
+            "tilt",
+            "shrug",
+            "wave"
+          ]
+        },
+        "side": {
+          "$ref": "#/$defs/side",
+          "description": "wave: which arm (default right); tilt: toward which side (default left)."
+        },
+        "amplitude_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 90,
+          "description": "Defaults: nod 18, shake 25, tilt 15, shrug 14, wave 22."
+        },
+        "cycles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "nod / shake / wave repetitions (defaults 2 / 2 / 3)."
+        },
+        "ease_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 0.25
+        },
+        "hand_pose": {
+          "enum": [
+            "open",
+            "keep"
+          ],
+          "default": "open",
+          "description": "wave: open the hand while waving."
         }
       }
     }

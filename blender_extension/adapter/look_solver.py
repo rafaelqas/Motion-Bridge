@@ -131,7 +131,8 @@ def _set_rotation(pb: bpy.types.PoseBone, q: Quaternion) -> None:
 
 def _basis_q(pb: bpy.types.PoseBone) -> Quaternion:
     if pb.rotation_mode == "QUATERNION":
-        return pb.rotation_quaternion.copy()
+        # normalized: an animated quaternion is often not unit; Blender normalizes it when it evaluates the pose
+        return pb.rotation_quaternion.normalized()
     if pb.rotation_mode == "AXIS_ANGLE":
         a = pb.rotation_axis_angle
         return Quaternion(Vector(a[1:4]), a[0])

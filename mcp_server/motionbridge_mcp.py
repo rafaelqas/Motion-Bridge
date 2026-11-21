@@ -33,11 +33,11 @@ MAX_TEXT = 400_000
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ENVELOPE = ("character_id", "operation_id", "dry_run")
 # Tools whose responses carry every planned clip in full; MCP returns a compact summary unless verbose=true.
-COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at", "point_at", "touch", "move_hips"}
+COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture"}
 VERBOSE_PROP = {"type": "boolean", "default": False,
                 "description": "Return every clip in full (targets, channels, hashes). Default: a compact summary."}
 NEEDS_CHARACTER = {"inspect_rig", "propose_rig_profile", "calibrate_rig", "set_semantic_pose", "animate_gesture",
-                   "plan_animation", "inspect_animation", "remove_animation", "grasp_object", "look_at", "point_at", "touch", "move_hips"}
+                   "plan_animation", "inspect_animation", "remove_animation", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture"}
 
 INSTRUCTIONS = (
     "MotionBridge animates character hands in the Blender the user has open, by intent (gestures, curl/spread per "
@@ -46,7 +46,8 @@ INSTRUCTIONS = (
     "output 'plan' -> validate -> preview/capture_frame to look -> commit. To take an object (hat, cup, plate), use "
     "grasp_object: it moves the arm too and checks contact on the meshes. To make a character look at something "
     "(another character, an object, the camera), use look_at: eyes, head and neck share the turn. To point at something use point_at; to put a fingertip on "
-    "something (a button, the character's own shoulder) use touch. To crouch, lean in or shift the weight with the feet planted use move_hips. Times are seconds, sides are from the "
+    "something (a button, the character's own shoulder) use touch. To crouch, lean in or shift the weight with the feet planted use move_hips; to bend or twist the torso move_torso; for nod, shake, tilt, shrug or wave use "
+    "body_gesture. Times are seconds, sides are from the "
     "character's point of view. Never overwrite: on CHANNEL_CONFLICT choose another time or an explicit on_conflict "
     "policy. If the bridge is not running, ask the user to click 'Start Agent Bridge' in Blender's MotionBridge sidebar."
 )
@@ -70,6 +71,8 @@ TOOLS: dict[str, tuple[str, str]] = {
     "motionbridge_point_at": ("point_at", "Point a finger at a target for a while (an object, a bone such as another character's head, a world point, or the camera): the arm aims so the finger's line passes through the target, following it if it moves, layered over the arm's own animation; the fingers make the pointing gesture and go back to what they were. Read point.report.max_aim_error_deg."),
     "motionbridge_touch": ("touch", "Put a fingertip on a target's surface at touch_seconds and hold it there: an object (nearest surface), a point, or a part of a character's body given as {object, bone} (e.g. the character's own shoulder). Contact is measured on the meshes (touch.report.contact_distance, penetration); out-of-reach targets are reported, never forced."),
     "motionbridge_move_hips": ("move_hips", "Shift the hips for a while with the feet planted: crouch (offset.down), lean in (forward) or shift the weight (side), in fractions of the leg length, eased in and out. Layered over the body's animation; FK legs are solved so the feet stay put, IK legs are left to the rig. Read hips.report.max_foot_drift and pelvis_error. No hand calibration needed."),
+    "motionbridge_move_torso": ("move_torso", "Bend (bend_deg, forward +), side-bend (side_deg, left +) and/or twist (twist_deg, left +) the torso for a while, shared along the spine within limits, eased in and out, layered over the body's animation. No hand calibration needed. Read torso.report.max_error_deg and clamped."),
+    "motionbridge_body_gesture": ("body_gesture", "A body gesture by intent: nod (yes), shake (no), tilt, shrug, wave (side = which arm; needs the hand calibrated; the hand opens and goes back to what it was). Options: amplitude_deg, cycles. Layered over the body's animation; conflicts with other head/arm operations in the same window are reported."),
 }
 
 
