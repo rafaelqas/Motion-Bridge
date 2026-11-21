@@ -43,6 +43,7 @@
         "move_hips",
         "move_torso",
         "body_gesture",
+        "walk",
         "import_visemes",
         "animate_target"
       ]
@@ -512,6 +513,28 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_body_gesture"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "walk"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_walk"
           }
         }
       }
@@ -2362,6 +2385,204 @@
           ],
           "default": "open",
           "description": "wave: open the hand while waving."
+        }
+      }
+    },
+    "payload_walk": {
+      "type": "object",
+      "description": "Schema 1.7. Walk with the feet planted, layered over the body's animation: a distance in a direction relative to the facing, or to a target (stopping stop_distance before it); side-steps and steps back with face 'keep'; turning on the spot with turn_deg alone. The pelvis bobs as the legs need, sways over the supporting foot, and the arms swing opposite to the legs. The character stays where it walked to (the travel goes on the root bone when there is one).",
+      "required": [
+        "start_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "World units."
+        },
+        "direction_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "Relative to the facing at the start: 0 forward, 90 left, 180 back, -90 right."
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "Walk toward: {object}, {object, bone} or {point: [x, y, z]} (world).",
+          "properties": {
+            "object": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "bone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "point": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "stop_distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 0,
+          "description": "With target: stop this far from it (world units)."
+        },
+        "face": {
+          "enum": [
+            "travel",
+            "keep"
+          ],
+          "default": "travel",
+          "description": "travel: turn toward where it walks; keep: keep the facing (side-steps, steps back)."
+        },
+        "turn_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "Extra turn of the final facing (+ left); alone, turns on the spot."
+        },
+        "step_length": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1.6,
+          "default": 0.8,
+          "description": "Leg lengths."
+        },
+        "steps_per_second": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 4,
+          "default": 1.8
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Instead of steps_per_second: the whole walk takes this long."
+        },
+        "lift": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.6,
+          "default": 0.12,
+          "description": "Foot clearance, leg lengths."
+        },
+        "sway": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2,
+          "default": 0.025,
+          "description": "Hips over the supporting foot, leg lengths."
+        },
+        "crouch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.3,
+          "default": 0.02,
+          "description": "Minimum lowering of the hips, leg lengths."
+        },
+        "arm_swing_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 14
+        },
+        "foot_roll_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 25,
+          "description": "Heel-off: how far the heel rolls up over the ball before the foot lifts (at a full step)."
+        },
+        "max_turn_per_step_deg": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 90,
+          "default": 45
+        },
+        "lead": {
+          "enum": [
+            "auto",
+            "left",
+            "right"
+          ],
+          "default": "auto",
+          "description": "Which foot steps first."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Explicit bones when the names are not recognised.",
+          "properties": {
+            "pelvis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "root": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "legs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "left": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "right": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
         }
       }
     }

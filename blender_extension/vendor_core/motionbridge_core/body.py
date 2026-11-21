@@ -92,4 +92,26 @@ def detect_body(rig: RigData, overrides: dict[str, Any] | None = None) -> dict[s
     return {"pelvis": pelvis, "legs": legs, "reasons": reasons}
 
 
-__all__ = ["detect_body"]
+_ROOT_NAMES = ("root", "master", "rig", "armature", "global", "world", "base", "main")
+
+
+def detect_root(rig: RigData, pelvis: str, override: str | None = None) -> str | None:
+    """The bone that carries the whole character above the pelvis (``root``, ``master``...), if there is one.
+
+    A walk moves the character with it, so it stays where it walked to after the walk; without one the pelvis
+    carries the travel."""
+    if override:
+        if not rig.has_bone(override):
+            raise MBError("INVALID_PARAMETER", f"No bone named {override!r}.", {"field": "payload.bones.root"})
+        if override not in rig.ancestors(pelvis):
+            raise MBError("INVALID_PARAMETER", f"{override!r} is not above the pelvis {pelvis!r}.",
+                          {"field": "payload.bones.root"})
+        return override
+    for name in reversed(rig.ancestors(pelvis)):  # the top-most first
+        n = _norm(name)
+        if any(n == r or n.startswith(r + "_") or n.endswith("_" + r) or n.startswith(r + ".") for r in _ROOT_NAMES):
+            return name
+    return None
+
+
+__all__ = ["detect_body", "detect_root"]

@@ -152,6 +152,28 @@ Para o personagem olhar para um objeto, para outro personagem, para a própria m
 - **Conflitos:** um gesto de cabeça e um `look_at` na mesma janela são `CHANNEL_CONFLICT`. Escolha uma janela livre
   para cada um.
 
+## Andar (`walk`, contrato 1.7)
+
+```json
+{"schema_version": "1.7", "command_id": "w1", "operation": "walk", "character_id": "Armature", "operation_id": "vai",
+ "payload": {"target": {"point": [1.2, -1.2, 0]}, "stop_distance": 0.3, "start_seconds": 1.0}}
+{"schema_version": "1.7", "command_id": "w2", "operation": "walk", "character_id": "Armature", "operation_id": "lado",
+ "payload": {"distance": 0.6, "direction_deg": 90, "face": "keep", "start_seconds": 4.0}}
+```
+
+- **Para onde:**
+  - `distance` (unidades do mundo) + `direction_deg`: 0 frente, 90 esquerda, 180 trás, −90 direita;
+  - ou `target` + `stop_distance`;
+  - ou só `turn_deg`, para virar no lugar.
+- **`face`:** `travel` vira para onde anda; `keep` mantém a frente (passo lateral, andar de costas).
+- **Ritmo:** `steps_per_second` (1,8) ou `duration_seconds`; `step_length` em comprimentos de perna (0,8).
+- **O que conferir na resposta:**
+  - `walk.plan`: os passos, as pegadas com os tempos e a posição de cada pé, e `end_seconds`;
+  - `walk.report.max_foot_error`: o erro do pé;
+  - `walk.arms`: se cada braço balançou. Um braço ocupado por outra operação não balança.
+- **Depois do andar o personagem fica no destino.** Uma operação no quadril depois do andar é `CHANNEL_CONFLICT`;
+  antes dele, é aceita. Gestos, olhar e tronco podem ser feitos durante o andar.
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.

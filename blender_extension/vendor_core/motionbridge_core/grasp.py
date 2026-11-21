@@ -11,6 +11,8 @@ A grasp has two parts:
 
 from __future__ import annotations
 
+import math
+
 import hashlib
 import json
 from typing import Any, Iterable, Sequence
@@ -39,18 +41,35 @@ def reach_window(record: dict[str, Any]) -> tuple[float, float]:
     return min(times), max(times)
 
 
+def _bone_windows(record: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """Per bone, when the record drives it. ``hold_bones`` (a walk's root and legs) keep their last value after the
+    record ends: they are taken until the end of time."""
+    w0, w1 = reach_window(record)
+    holds = set(record.get("hold_bones") or ())
+    return {b: (w0, math.inf if b in holds else w1) for b in record["chain"]}
+
+
 def reach_conflicts(new: Sequence[dict[str, Any]], existing: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Reaches of the same side whose key windows overlap (they would fight over the arm)."""
+    """Reaches that would fight: same side with overlapping windows, or a bone both drive at the same time."""
     out = []
     for a in new:
         a0, a1 = reach_window(a)
+        wa = _bone_windows(a)
+        a_end = math.inf if a.get("hold_bones") else a1
         for b in existing:
-            if b["operation_id"] == a["operation_id"] or b["side"] != a["side"]:
+            if b["operation_id"] == a["operation_id"]:
                 continue
             b0, b1 = reach_window(b)
-            if a0 < b1 - 1e-9 and b0 < a1 - 1e-9:
-                out.append({"operation_ids": [a["operation_id"], b["operation_id"]], "side": a["side"],
-                            "windows_seconds": [[a0, a1], [b0, b1]]})
+            wb = _bone_windows(b)
+            b_end = math.inf if b.get("hold_bones") else b1
+            shared = sorted(n for n in set(wa) & set(wb)
+                            if wa[n][0] < wb[n][1] - 1e-9 and wb[n][0] < wa[n][1] - 1e-9)
+            if (b["side"] == a["side"] and a0 < b_end - 1e-9 and b0 < a_end - 1e-9) or shared:
+                item = {"operation_ids": [a["operation_id"], b["operation_id"]], "side": a["side"],
+                        "windows_seconds": [[a0, a1], [b0, b1]]}
+                if shared:
+                    item["bones"] = shared
+                out.append(item)
     return out
 
 

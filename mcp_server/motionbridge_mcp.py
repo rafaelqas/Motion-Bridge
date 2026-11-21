@@ -33,11 +33,11 @@ MAX_TEXT = 400_000
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ENVELOPE = ("character_id", "operation_id", "dry_run")
 # Tools whose responses carry every planned clip in full; MCP returns a compact summary unless verbose=true.
-COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture"}
+COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk"}
 VERBOSE_PROP = {"type": "boolean", "default": False,
                 "description": "Return every clip in full (targets, channels, hashes). Default: a compact summary."}
 NEEDS_CHARACTER = {"inspect_rig", "propose_rig_profile", "calibrate_rig", "set_semantic_pose", "animate_gesture",
-                   "plan_animation", "inspect_animation", "remove_animation", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture"}
+                   "plan_animation", "inspect_animation", "remove_animation", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk"}
 
 INSTRUCTIONS = (
     "MotionBridge animates character hands in the Blender the user has open, by intent (gestures, curl/spread per "
@@ -47,7 +47,7 @@ INSTRUCTIONS = (
     "grasp_object: it moves the arm too and checks contact on the meshes. To make a character look at something "
     "(another character, an object, the camera), use look_at: eyes, head and neck share the turn. To point at something use point_at; to put a fingertip on "
     "something (a button, the character's own shoulder) use touch. To crouch, lean in or shift the weight with the feet planted use move_hips; to bend or twist the torso move_torso; for nod, shake, tilt, shrug or wave use "
-    "body_gesture. Times are seconds, sides are from the "
+    "body_gesture; to walk somewhere (a distance, a direction, a target; side-steps, turning) use walk. Times are seconds, sides are from the "
     "character's point of view. Never overwrite: on CHANNEL_CONFLICT choose another time or an explicit on_conflict "
     "policy. If the bridge is not running, ask the user to click 'Start Agent Bridge' in Blender's MotionBridge sidebar."
 )
@@ -73,6 +73,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "motionbridge_move_hips": ("move_hips", "Shift the hips for a while with the feet planted: crouch (offset.down), lean in (forward) or shift the weight (side), in fractions of the leg length, eased in and out. Layered over the body's animation; FK legs are solved so the feet stay put, IK legs are left to the rig. Read hips.report.max_foot_drift and pelvis_error. No hand calibration needed."),
     "motionbridge_move_torso": ("move_torso", "Bend (bend_deg, forward +), side-bend (side_deg, left +) and/or twist (twist_deg, left +) the torso for a while, shared along the spine within limits, eased in and out, layered over the body's animation. No hand calibration needed. Read torso.report.max_error_deg and clamped."),
     "motionbridge_body_gesture": ("body_gesture", "A body gesture by intent: nod (yes), shake (no), tilt, shrug, wave (side = which arm; needs the hand calibrated; the hand opens and goes back to what it was). Options: amplitude_deg, cycles. Layered over the body's animation; conflicts with other head/arm operations in the same window are reported."),
+    "motionbridge_walk": ("walk", "Walk with planted feet from start_seconds: distance (world units) + direction_deg (0 forward, 90 left, 180 back), or target {object|point} + stop_distance; face 'keep' for side-steps or steps back; turn_deg alone turns on the spot. Steps, hips bob and sway, arm swing are planned for you; the character stays where it walked to. Read walk.plan (steps, footfalls, end_seconds) and walk.report.max_foot_error."),
 }
 
 

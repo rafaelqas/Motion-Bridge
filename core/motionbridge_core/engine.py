@@ -36,7 +36,8 @@ from .grasp import (
     snapshot_values,
 )
 from .aim import finger_controls_at, window_weights
-from .body import detect_body
+from .body import detect_body, detect_root
+from .gait import WALK_DEFAULTS
 from .bodygest import (
     BODY_GESTURES,
     DEFAULT_AMPLITUDE_DEG,
@@ -84,7 +85,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
-    "point_at", "touch", "move_hips", "move_torso", "body_gesture",
+    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -680,7 +681,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1202,6 +1203,7 @@ class Engine:
             "character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "offset": offset,
             "forward": self._forward_of(cid), "times": times, "weights": weights, "plant_feet": bool(payload["plant_feet"]),
         })
+        self._refuse_reversed_knees(solution.get("report", {}))
         report = dict(solution.get("report", {}))
         report.update({"pelvis": body["pelvis"], "legs": body["legs"], "detection_notes": body["reasons"]})
         op = ctx.operation_id or "hips_" + hashlib.sha256(json.dumps(offset, sort_keys=True).encode("utf-8")).hexdigest()[:8]
@@ -1353,6 +1355,97 @@ class Engine:
         result["gesture"] = {"operation_id": op, "chain": solution["chain"], "report": report,
                              "window_seconds": [round(start, 6), round(end, 6)]}
         return result
+
+    def _op_walk(self, ctx: Ctx) -> dict[str, Any]:
+        """Walk with planted feet: a distance in a direction, or to a target; side-steps and turns (schema 1.7).
+
+        The host plans the steps (core ``gait``), solves the legs and verifies the feet on the evaluated pose. The
+        travel stays after the walk (the character ends where it walked to); the arms swing opposite to the legs
+        unless another operation already uses them."""
+        payload = ctx.payload
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        state, committed = self._committed(cid)
+        profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+        bones = payload.get("bones") or {}
+        body = detect_body(rig, bones)
+        if set(body["legs"]) != {"left", "right"}:
+            raise MBError("UNSUPPORTED_RIG", "Walking needs both legs.",
+                          {"legs": sorted(body["legs"]), "notes": body["reasons"], "action": "pass payload.bones.legs"})
+        root = detect_root(rig, body["pelvis"], bones.get("root"))
+        if not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
+            raise MBError("INVALID_PARAMETER", "Say where to walk: distance (with direction_deg), target, or turn_deg.",
+                          {"field": "payload"})
+        self._cancel_character_preview(ctx, cid)
+        request = {k: payload[k] for k in ("start_seconds", "distance", "direction_deg", "target", "stop_distance", "face",
+                                           "turn_deg", "duration_seconds", "lead") if k in payload}
+        request.update({k: float(payload.get(k, WALK_DEFAULTS[k])) for k in
+                        ("step_length", "steps_per_second", "swing_fraction", "lift", "sway", "crouch",
+                         "max_turn_per_step_deg", "foot_roll_deg")})
+        request.update({"character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "root": root,
+                        "forward": self._forward_of(cid), "sample_step_frames": int(payload["sample_step_frames"])})
+        solution = self.backend.solve_walk(request)
+        self._refuse_reversed_knees(solution.get("report", {}))
+        times = solution["times"]
+        chain, modes = list(solution["chain"]), dict(solution["rotation_modes"])
+        deltas = [dict(d) for d in solution["deltas"]]
+        report = dict(solution.get("report", {}))
+        report.update({"pelvis": body["pelvis"], "legs": body["legs"], "root": root, "detection_notes": body["reasons"]})
+        op = ctx.operation_id or "walk_" + hashlib.sha256(json.dumps(
+            {k: payload.get(k) for k in sorted(payload) if k not in ("output", "on_conflict", "on_modified")},
+            sort_keys=True, default=str).encode("utf-8")).hexdigest()[:8]
+        # arms: swing opposite to the legs, about the character's left axis (+ angle there = backwards)
+        amp = float(payload.get("arm_swing_deg", WALK_DEFAULTS["arm_swing_deg"]))
+        arms: dict[str, Any] = {}
+        parts = []
+        if amp > 0:
+            t0, t1 = times[0], times[-1]
+            for side in ("left", "right"):
+                upper = self._upper_arm(rig, side)
+                if not upper:
+                    arms[side] = {"swing": False, "reason": "no_upper_arm"}
+                    continue
+                busy = sorted({r["operation_id"] for r in self._state_reaches(state) if r["operation_id"] != op
+                               and upper in r["chain"] and reach_window(r)[0] < t1 and t0 < reach_window(r)[1]})
+                if busy:
+                    arms[side] = {"swing": False, "reason": "arm_busy", "operation_ids": busy}
+                    continue
+                parts.append({"bones": [upper], "shares": [1.0],
+                              "components": [{"axis": "left", "angles": [-amp * v for v in solution["arms"][side]]}]})
+                arms[side] = {"swing": True, "bone": upper, "amplitude_deg": amp}
+        if parts:
+            swing = self.backend.solve_rotations({"character_id": cid, "times": times, "forward": self._forward_of(cid),
+                                                  "parts": parts})
+            for b in swing["chain"]:
+                if b not in chain:
+                    chain.append(b)
+                    modes[b] = swing["rotation_modes"][b]
+            for d, extra in zip(deltas, swing["deltas"]):
+                d.update(extra)
+            report["arm_swing_max_error_deg"] = swing.get("report", {}).get("max_error_deg")
+        record = build_layer_record(op, "walk", "body", solution["plan"].get("target") or "walk", chain, modes, times,
+                                    deltas, [1.0] * len(times), report, solution["locations"])
+        record["hold_bones"] = list(solution["chain"])  # the travel stays after the walk; the arms come back
+        record["grasp_seconds"] = round(solution["end_seconds"], 6)
+        record["hash"] = reach_hash(record)
+        if report.get("unreachable_keys"):
+            ctx.warn("LEG_OUT_OF_REACH", f"At {report['unreachable_keys']} key(s) a foot is too far for the leg; use "
+                     "a shorter step_length.", {"max_foot_error": report.get("max_foot_error")})
+        result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result["walk"] = {"operation_id": op, "window_seconds": [round(times[0], 6), round(times[-1], 6)],
+                          "end_seconds": round(solution["end_seconds"], 6), "plan": solution["plan"], "arms": arms,
+                          "chain": chain, "report": report}
+        return result
+
+    @staticmethod
+    def _refuse_reversed_knees(report: dict[str, Any]) -> None:
+        """A knee bending the wrong way is never written: the solver measures it on the evaluated pose."""
+        if report.get("knee_reversed_keys"):
+            raise MBError("SOLVER_FAILED", "A knee would bend the wrong way; nothing was written.",
+                          {"reason": "knee_reversed", "keys": report["knee_reversed_keys"],
+                           "at": report.get("knee_reversed_at"),
+                           "action": "use a shorter step_length or a smaller offset, or pass payload.bones.legs"})
 
     def _upper_arm(self, rig: Any, side: str) -> str | None:
         """The upper arm of a side, from the saved hand profile when there is one, else by name."""

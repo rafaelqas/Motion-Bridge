@@ -144,6 +144,13 @@ class SceneBackend(ABC):
         time] (full strength, local deltas after the arm's own animation), "target_label": str, "report": {...}}``."""
         raise MBError("SOLVER_FAILED", "This host cannot aim the arm (no scene evaluation).", {"reason": "host_unsupported"})
 
+    def solve_walk(self, request: dict[str, Any]) -> dict[str, Any]:
+        """walk (schema 1.7): plan the steps (``gait``) and solve them on the evaluated scene.
+
+        Returns ``{"times", "chain", "rotation_modes", "deltas": [{bone: [w, x, y, z]}], "locations": [{bone: [dx, dy,
+        dz]}], "arms": {side: [-1..1 per key]}, "end_seconds", "plan": {...}, "report": {...}}``."""
+        raise MBError("SOLVER_FAILED", "This host cannot walk a character (no scene evaluation).", {"reason": "host_unsupported"})
+
     def solve_hips(self, request: dict[str, Any]) -> dict[str, Any]:
         """move_hips (schema 1.5): pelvis translation and leg deltas at each of ``request['times']``.
 

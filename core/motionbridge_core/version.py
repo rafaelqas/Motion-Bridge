@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.9.0"
+PLUGIN_VERSION = "0.10.0"
 """SemVer of the distributable extension."""
 
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "0.5.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.6"
+SCHEMA_VERSION = "1.7"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 6
+SCHEMA_MINOR = 7
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -18,7 +18,8 @@ every 1.0 command is still valid and means the same thing.
 1.3 adds look_at (eyes, head and neck turn toward a target, layered over the body's own animation).
 1.4 adds point_at and touch (the arm aims a finger at a target / puts the fingertip on a surface).
 1.5 adds move_hips (the hips shift down/forward/sideways with the feet planted).
-1.6 adds move_torso (bend, side bend, twist) and body_gesture (nod, shake, tilt, shrug, wave)."""
+1.6 adds move_torso (bend, side bend, twist) and body_gesture (nod, shake, tilt, shrug, wave).
+1.7 adds walk (steps with planted feet toward a distance, a direction or a target; side-steps and turning)."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""

@@ -117,6 +117,11 @@ class BlenderBackend(SceneBackend):
 
         return hips_solver.solve(request)
 
+    def solve_walk(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import walk_solver
+
+        return walk_solver.solve(request)
+
     def solve_rotations(self, request: dict[str, Any]) -> dict[str, Any]:
         from . import body_solver
 

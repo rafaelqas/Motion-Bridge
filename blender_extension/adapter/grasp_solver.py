@@ -271,8 +271,12 @@ def _first_contact(shape: ObjectShape, inv: Matrix, sweep: list[list[Vector]], e
     return None
 
 
-def _two_bone(arm: bpy.types.Object, model: HandModel, chain: list[str], target: Matrix) -> dict[str, Quaternion]:
-    """Basis rotations of upper/lower/hand putting the hand bone matrix at ``target`` (armature space)."""
+def _two_bone(arm: bpy.types.Object, model: HandModel, chain: list[str], target: Matrix,
+              pole_hint: Vector | None = None) -> dict[str, Quaternion]:
+    """Basis rotations of upper/lower/hand putting the hand bone matrix at ``target`` (armature space).
+
+    ``pole_hint`` (armature space, a length) biases the bend direction: with a nearly straight limb the current
+    elbow/knee says little about where it bends, and the solution would flip between frames."""
     upper, lower, hand = chain
     rest, pose = model.rest, model.pose
     pbs = arm.pose.bones
@@ -285,6 +289,8 @@ def _two_bone(arm: bpy.types.Object, model: HandModel, chain: list[str], target:
     cos_a = (a_len ** 2 + dist ** 2 - b_len ** 2) / (2 * a_len * dist)
     angle = math.acos(max(-1.0, min(1.0, cos_a)))
     pole = pose[lower].translation - shoulder
+    if pole_hint is not None:
+        pole = pole - axis * pole.dot(axis) + pole_hint
     pole = pole - axis * pole.dot(axis)
     pole = pole.normalized() if pole.length > 1e-6 else axis.orthogonal().normalized()
     elbow = shoulder + axis * (a_len * math.cos(angle)) + pole * (a_len * math.sin(angle))

@@ -1,0 +1,147 @@
+"""walk (schema 1.7) contract with a canned host solver: travel that stays, arms swinging, conflicts."""
+
+import unittest
+
+import _paths  # noqa: F401
+import helpers
+from test_engine_contracts import ContractCase
+
+LEGS = {"left": ["thigh.L", "shin.L", "foot.L"], "right": ["thigh.R", "shin.R", "foot.R"]}
+
+
+def rig(root=True):
+    top = [("root", None, (0, 0, 0))] if root else []
+    parent = "root" if root else None
+    return helpers.rig_from_names(top + [
+        ("hips", parent, (0, 0, 1)), ("spine", "hips", (0, 0, 1.1)), ("chest", "spine", (0, 0, 1.3)),
+        ("neck", "chest", (0, 0, 1.5)), ("head", "neck", (0, 0, 1.6)),
+        ("upper_arm.L", "chest", (0.2, 0, 1.4)), ("forearm.L", "upper_arm.L", (0.45, 0, 1.4)),
+        ("upper_arm.R", "chest", (-0.2, 0, 1.4)), ("forearm.R", "upper_arm.R", (-0.45, 0, 1.4)),
+        ("thigh.L", "hips", (0.1, 0, 0.9)), ("shin.L", "thigh.L", (0.1, 0, 0.5)), ("foot.L", "shin.L", (0.1, 0, 0.1)),
+        ("thigh.R", "hips", (-0.1, 0, 0.9)), ("shin.R", "thigh.R", (-0.1, 0, 0.5)), ("foot.R", "shin.R", (-0.1, 0, 0.1))])
+
+
+class WalkBackend(helpers.FakeBackend):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.requests, self.swings, self.layer_calls = [], [], []
+
+    def solve_walk(self, request):
+        self.requests.append(request)
+        start = request["start_seconds"]
+        times = [start, start + 0.5, start + 1.0]
+        travel = request["root"] or request["pelvis"]
+        movers = [travel] + ([request["pelvis"]] if request["root"] else [])
+        chain = movers + [b for leg in request["legs"].values() for b in leg]
+        return {"times": times, "chain": chain, "rotation_modes": {b: "QUATERNION" for b in chain},
+                "deltas": [{b: [1.0, 0.0, 0.0, 0.0] for b in chain} for _t in times],
+                "locations": [{b: ([0.0, -0.5 * i, 0.0] if b == travel else [0.0, 0.0, 0.0]) for b in movers}
+                              for i in range(3)],
+                "arms": {"left": [0.0, 0.8, 0.0], "right": [0.0, -0.8, 0.0]}, "end_seconds": times[-1],
+                "plan": {"pattern": "walk", "steps": 3, "target": None},
+                "report": {"max_foot_error": 0.0, "unreachable_keys": 0}}
+
+    def solve_rotations(self, request):
+        self.swings.append(request)
+        chain = [b for p in request["parts"] for b in p["bones"]]
+        return {"chain": chain, "rotation_modes": {b: "QUATERNION" for b in chain},
+                "deltas": [{b: [1.0, 0.0, 0.0, 0.0] for b in chain} for _t in request["times"]],
+                "report": {"max_error_deg": 0.0}}
+
+    def solve_hips(self, request):
+        chain = [request["pelvis"]]
+        return {"chain": chain, "rotation_modes": {"hips": "QUATERNION"},
+                "deltas": [{"hips": [1.0, 0.0, 0.0, 0.0]} for _t in request["times"]],
+                "locations": [{"hips": [0.0, 0.0, -0.1]} for _t in request["times"]], "report": {}}
+
+    def apply_reach_layers(self, character_id, records, fcurves):
+        self.layer_calls.append(list(records))
+        return []
+
+    def sample_layered(self, character_id, bones, frames):
+        return {b: [{"base": [1.0, 0.0, 0.0, 0.0], "effective": [1.0, 0.0, 0.0, 0.0]} for _f in frames] for b in bones}
+
+
+class WalkContractTests(ContractCase):
+    def setUp(self, with_root=True):
+        self.backend = WalkBackend([rig(with_root)])
+        from motionbridge_core import Engine
+        self.engine = Engine(self.backend)
+
+    def walk(self, op="w1", **payload):
+        payload = dict({"distance": 2.0, "start_seconds": 1.0}, **payload)
+        return self.run_cmd(self.engine, "walk", payload, character_id="R", operation_id=op)
+
+    def test_plan_without_calibration_travels_on_the_root(self):
+        data = self.assertOk(self.walk())
+        req = self.backend.requests[0]
+        self.assertEqual((req["root"], req["pelvis"], req["legs"]), ("root", "hips", LEGS))
+        self.assertEqual((req["step_length"], req["steps_per_second"]), (0.8, 1.8))  # defaults filled in
+        reach = data["plan"]["reaches"][0]
+        self.assertEqual(reach["side"], "body")
+        self.assertEqual(data["walk"]["end_seconds"], 2.0)
+        self.assertEqual(data["walk"]["arms"]["left"]["bone"], "upper_arm.L")
+
+    def test_arms_swing_opposite_and_come_back(self):
+        self.assertOk(self.walk(output="commit"))
+        parts = self.backend.swings[0]["parts"]
+        left = next(p for p in parts if p["bones"] == ["upper_arm.L"])["components"][0]
+        right = next(p for p in parts if p["bones"] == ["upper_arm.R"])["components"][0]
+        self.assertEqual(left["axis"], "left")
+        self.assertLess(left["angles"][1], 0)  # forward = negative about the left axis
+        self.assertGreater(right["angles"][1], 0)
+        self.assertEqual((left["angles"][-1], right["angles"][-1]), (0.0, 0.0))
+        rec = self.backend.layer_calls[-1][0]
+        self.assertIn("upper_arm.L", rec["chain"])
+        self.assertNotIn("upper_arm.L", rec["hold_bones"])  # the arms come back, the travel stays
+        self.assertIn("root", rec["hold_bones"])
+        self.assertEqual(rec["keys"][-1]["locations"]["root"], [0.0, -1.0, 0.0])
+
+    def test_no_arm_swing(self):
+        self.assertOk(self.walk(arm_swing_deg=0))
+        self.assertEqual(self.backend.swings, [])
+
+    def test_the_travel_stays_so_later_hips_conflict(self):
+        self.assertOk(self.walk(output="commit"))
+        resp = self.run_cmd(self.engine, "move_hips", {"offset": {"down": 0.1}, "start_seconds": 5.0,
+                                                        "duration_seconds": 1.0, "output": "commit"},
+                            character_id="R", operation_id="h")
+        self.assertCode(resp, "CHANNEL_CONFLICT")
+
+    def test_hips_before_the_walk_are_fine(self):
+        self.assertOk(self.walk(output="commit", start_seconds=3.0))
+        self.assertOk(self.run_cmd(self.engine, "move_hips", {"offset": {"down": 0.1}, "start_seconds": 0.5,
+                                                               "duration_seconds": 1.0, "output": "commit"},
+                                   character_id="R", operation_id="h"))
+
+    def test_without_root_the_pelvis_travels(self):
+        self.setUp(with_root=False)
+        self.assertOk(self.walk())
+        self.assertIsNone(self.backend.requests[0]["root"])
+
+    def test_a_reversed_knee_is_refused(self):
+        solve = self.backend.solve_walk
+
+        def bad(request):
+            out = solve(request)
+            out["report"] = dict(out["report"], knee_reversed_keys=3, knee_reversed_at=[{"seconds": 1.5, "leg": "left"}])
+            return out
+        self.backend.solve_walk = bad
+        resp = self.walk(output="commit")
+        self.assertCode(resp, "SOLVER_FAILED")
+        self.assertEqual(resp["error"]["details"]["reason"], "knee_reversed")
+        self.assertEqual(self.backend.layer_calls, [])  # nothing written
+
+    def test_nothing_to_do(self):
+        self.assertCode(self.run_cmd(self.engine, "walk", {"start_seconds": 1.0}, character_id="R"),
+                        "INVALID_PARAMETER")
+
+    def test_target_and_turn_are_passed_through(self):
+        self.assertOk(self.walk(distance=0, target={"point": [1, -3, 0]}, stop_distance=0.5, face="keep", turn_deg=30))
+        req = self.backend.requests[0]
+        self.assertEqual((req["target"], req["stop_distance"], req["face"], req["turn_deg"]),
+                         ({"point": [1, -3, 0]}, 0.5, "keep", 30))
+
+
+if __name__ == "__main__":
+    unittest.main()

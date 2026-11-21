@@ -20,6 +20,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 from ..vendor_core.motionbridge_core.errors import MBError
+from . import limb
 from .grasp_solver import _two_bone
 from .look_solver import _basis_q, _set_rotation
 from .rig_inspector import armature_object
@@ -74,6 +75,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     drift, pelvis_err, stretched = [], [], 0
     weights = request.get("weights") or [1.0] * len(request["times"])
     full_v = v
+    toes = {side: limb.toe_point(arm, leg[2]) for side, leg in legs.items()}
+    thigh_len = {side: (bones[leg[1]].head_local - bones[leg[0]].head_local).length for side, leg in legs.items()}
+    knee_sign: dict[str, float] = {}
+    reversed_at = []
     try:
         for t, w in zip(request["times"], weights):
             frame = scene.frame_start + t * scene.render.fps / scene.render.fps_base
@@ -89,12 +94,19 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             shifted = {n: (Matrix.Translation(v) @ m if n in pelvis_tree else m) for n, m in pose.items()}
             model = SimpleNamespace(rest={b.name: b.matrix_local.copy() for b in bones}, pose=shifted,
                                     rest_inv={b.name: b.matrix_local.inverted() for b in bones})
+            for side, (thigh, shin, foot) in legs.items():  # this rig's bend direction, read at the first key
+                if side not in knee_sign:
+                    ff = limb.front(pbs[foot].head, limb.toe_position(arm, toes[side]), up, fwd)
+                    knee_sign[side] = limb.knee_sign(pbs[thigh].head, pbs[shin].head, pbs[foot].head, ff, thigh_len[side])
             for side, (thigh, shin, foot) in solved_legs.items():
                 reach = (bones[shin].head_local - bones[thigh].head_local).length + \
                         (bones[foot].head_local - bones[shin].head_local).length
                 if (pose[foot].translation - shifted[thigh].translation).length > 0.999 * reach:
                     stretched += 1
-                q = _two_bone(arm, model, [thigh, shin, foot], pose[foot])
+                ff = limb.front(pbs[foot].head, limb.toe_position(arm, toes[side]), up, fwd)
+                hint = limb.pole_hint(shifted[thigh].translation, shifted[shin].translation, pose[foot].translation,
+                                      ff, knee_sign[side], thigh_len[side])
+                q = _two_bone(arm, model, [thigh, shin, foot], pose[foot], hint)
                 for b in (thigh, shin, foot):
                     d[b] = list(_basis_q(pbs[b]).inverted() @ q[b])
             # verify on the evaluated pose: pelvis translation + leg deltas, for a moment
@@ -109,6 +121,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 if request["plant_feet"]:
                     drift.append(max((mw @ pbs[leg[2]].head - feet_before[side]).length for side, leg in legs.items()))
                 pelvis_err.append(((mw @ pbs[pelvis].head - pelvis_before) - mw.to_3x3() @ v).length)
+                for side, (thigh, shin, foot) in legs.items():  # the knee must never bend the other way
+                    ff = limb.front(pbs[foot].head, limb.toe_position(arm, toes[side]), up, fwd)
+                    if limb.reversed_knee(pbs[thigh].head, pbs[shin].head, pbs[foot].head, ff, knee_sign[side], thigh_len[side]):
+                        reversed_at.append({"seconds": round(t, 4), "leg": side})
             finally:
                 for b, m in kept.items():
                     pbs[b].matrix_basis = m
@@ -125,6 +141,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         "locations": locations,
         "report": {"legs_mode": modes, "max_foot_drift": round(max(drift, default=0.0), 6),
                    "max_pelvis_error": round(max(pelvis_err, default=0.0), 6), "stretched_keys": stretched,
+                   "knee_reversed_keys": len(reversed_at), "knee_reversed_at": reversed_at[:10],
                    "leg_length": round(leg_len * scale, 5), "offset_world": [round(c, 5) for c in (mw.to_3x3() @ full_v)],
                    "measured_on": "evaluated_pose"},
     }

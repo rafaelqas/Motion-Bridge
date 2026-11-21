@@ -3,6 +3,28 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.10.0] — 2026-11-21 (ciclo 10: andar)
+
+### Adicionado
+- `walk` (contrato 1.7): andar com os pés plantados, sobre a animação existente, sem editá-la.
+  - Destino: uma distância numa direção, até um alvo (parando a `stop_distance`) ou só virar no lugar (`turn_deg`).
+  - `face: "keep"` para passos laterais (sem cruzar as pernas) ou para andar de costas.
+  - O plano dos passos (`gait.py`) é Python puro: pegadas, tempo, corpo que começa e para devagar, balanço sobre o pé
+    de apoio e braços em oposição.
+  - O quadril desce só o que as pernas precisam, e o calcanhar sobe sobre a ponta do pé antes de sair do chão.
+  - Pernas FK são resolvidas; pernas IK do rig têm o controle do pé e o pole movidos.
+  - O deslocamento vai para o osso `root`, e o personagem fica onde andou.
+  - Veja o [ADR-015](docs/ADR/ADR-015-andar.md).
+- Ferramenta MCP `motionbridge_walk`.
+- Benchmark `scripts/bench_walk.py`: 7 casos na Miku (FK) e no Mimic (IK, também sobre o show). O pé plantado
+  escorrega no máximo 0,03% da perna ([relatório](docs/reports/cycle-010.md)).
+
+### Alterado
+- Conflitos entre camadas consideram também os ossos em comum. Uma camada que se mantém depois de acabar, como o
+  deslocamento do andar, conflita com operações posteriores nos mesmos ossos.
+- O solver de dois ossos aceita uma dica de direção do joelho/cotovelo (`pole_hint`).
+- Versões: plugin 0.10.0, motor 0.5.0 e contrato 1.7. Comandos 1.0 a 1.6 continuam válidos.
+
 ## [0.9.0] — 2026-11-21 (ciclo 9: tronco e gestos de corpo)
 
 ### Adicionado
