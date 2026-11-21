@@ -52,7 +52,8 @@ Logo, a pegada precisa decidir onde a mão fica e medir o contato na malha real.
 ## Consequências
 - Tipos de pegada: só `pinch` (borda fina). Pegada de força (`power`, um cabo na palma) fica para depois.
 - O braço só pode estar parado ou livre de chaves no intervalo da pegada. Camadas sobre a animação do corpo ficam
-  para depois.
+  para depois. *Atualização (0.5.0):* resolvido pelo [ADR-010](ADR-010-pegada-sobre-animacao.md), que adiciona a
+  camada de deltas no braço e o hold sobreposto para objetos animados.
 - O tempo de solução é de 5 a 7 s no Mimic (64 mil vértices).
 
 ## Validação

@@ -39,6 +39,24 @@ class GraspBackend(helpers.FakeBackend):
         self.attach_calls.append(list(attachments))
         return [{"type": "constraint", "name": f"MB_attach_{a['object']}", "owned": True} for a in attachments]
 
+    layer_calls: list = []
+
+    def apply_reach_layers(self, character_id, records, fcurves):
+        self.layer_calls.append((list(records), list(fcurves)))
+        return [{"type": "constraint", "name": f"{b}:MB_reach", "owned": True} for r in records for b in r["chain"]]
+
+    def sample_layered(self, character_id, bones, frames):
+        """The arm's own animation is the rest pose here; the layer reproduces the delta keys exactly."""
+        records = self.layer_calls[-1][0] if self.layer_calls else []
+        out = {}
+        for rec in records:
+            tm = self.time_map()
+            by_frame = {round(tm.frame(k["seconds"]), 6): k for k in rec["keys"]}
+            for bone in bones:
+                out[bone] = [{"base": [1.0, 0.0, 0.0, 0.0], "effective": by_frame[round(f, 6)]["bones"][bone]}
+                             for f in frames]
+        return out
+
 
 class GraspContractTests(ContractCase):
     def setUp(self):
@@ -100,10 +118,54 @@ class GraspContractTests(ContractCase):
         self.assertNotIn("RigA", self.backend.owned)
         self.assertEqual(self.backend.attach_calls[-1], [])
 
-    def test_foreign_arm_animation_is_never_overwritten(self):
-        self.backend.foreign["RigA"] = [{"data_path": 'pose.bones["forearm.R"].rotation_quaternion', "source": "Body"}]
-        err = self.assertCode(self.grasp("commit"), "CHANNEL_CONFLICT")
-        self.assertIn("foreign", err["details"])
+    def _animate_arm(self):
+        self.backend.layer_calls = []
+        self.backend.foreign["RigA"] = [{"data_path": 'pose.bones["forearm.R"].rotation_quaternion', "source": "active_action",
+                                         "action": "Body"}]
+        # the body animation holds the forearm turned 90 degrees about X at the grasp
+        self.backend.pose["RigA"]["forearm.R"]["rotation_quaternion"] = [0.7071068, 0.7071068, 0.0, 0.0]
+
+    def test_animated_arm_gets_a_layer_instead_of_keys(self):
+        self._animate_arm()
+        data = self.assertOk(self.grasp())
+        self.assertEqual(data["grasp"]["arm_mode"], "layer")
+        self.assertEqual(data["grasp"]["layered_over"], ["Body"])
+        self.assertEqual(data["plan"]["conflicts"]["foreign"], [])  # a layer overwrites nothing
+        reach = data["plan"]["reaches"][0]
+        self.assertEqual(reach["arm_mode"], "layer")
+
+    def test_layer_delta_composes_to_the_solved_pose(self):
+        from motionbridge_core import mathutil as mu
+        self._animate_arm()
+        self.assertOk(self.grasp())
+        plan = self.engine._plans[next(reversed(self.engine._plans))]
+        keys = plan.reaches[0]["keys"]
+        self.assertEqual(keys[0]["bones"]["forearm.R"], [1.0, 0.0, 0.0, 0.0])  # identity at the start...
+        self.assertEqual(keys[-1]["bones"]["forearm.R"], [1.0, 0.0, 0.0, 0.0])  # ...and after the return
+        base = [0.7071068, 0.7071068, 0.0, 0.0]
+        composed = mu.q_mul(base, keys[1]["bones"]["forearm.R"])
+        self.assertLess(mu.q_angle(composed, [0.7071068, 0.0, 0.7071068, 0.0]), 1e-5)
+
+    def test_layer_commit_writes_no_arm_keys_and_validates(self):
+        self._animate_arm()
+        data = self.assertOk(self.grasp("commit"))
+        self.assertTrue(data["commit"]["written"])
+        owned = self.backend.owned["RigA"]
+        self.assertFalse([k for k in owned["fcurves"] if "forearm.R" in k or "upper_arm.R" in k])
+        records, curves = self.backend.layer_calls[-1]
+        self.assertEqual(records[0]["operation_id"], "g1")
+        self.assertEqual(len([c for c in curves if c.data_path.startswith('pose.bones["forearm.R"]')]), 4)
+        report = self.assertOk(self.run_cmd(self.engine, "validate_animation", {"committed": True}, character_id="RigA"))
+        self.assertTrue(report["arm"]["passed"], report["arm"])
+        self.assertOk(self.run_cmd(self.engine, "remove_animation", {"confirm": True}, character_id="RigA", operation_id="g1"))
+        self.assertEqual(self.backend.layer_calls[-1], ([], []))
+
+    def test_layer_preview_composes_over_the_animation(self):
+        from motionbridge_core import mathutil as mu
+        self._animate_arm()
+        self.assertOk(self.grasp("preview"))
+        got = self.backend.pose["RigA"]["forearm.R"]["rotation_quaternion"]
+        self.assertLess(mu.q_angle(got, [0.7071068, 0.0, 0.7071068, 0.0]), 1e-5)
 
     def test_preview_applies_arm_and_fingers_then_restores(self):
         data = self.assertOk(self.grasp("preview"))

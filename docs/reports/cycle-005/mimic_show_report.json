@@ -1,0 +1,271 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\mimic\\mimic_show.blend",
+ "args": {
+  "character": "Mimic",
+  "object": "Chapeu_Tyrolean",
+  "side": "right",
+  "grasp": 1.0333333,
+  "reach": 0.8,
+  "hold": 0.5,
+  "back": 0.8,
+  "out": "dist/bench/mimic_show",
+  "on_conflict": "replace_owned",
+  "operation_id": "bench_grasp"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "solver_contact_on_mesh": {
+   "ok": true,
+   "detail": {
+    "thumb": {
+     "distance": 0.02658,
+     "touching": true
+    },
+    "index": {
+     "distance": 0.03231,
+     "touching": true
+    },
+    "middle": {
+     "distance": 0.03188,
+     "touching": true
+    },
+    "pinky": {
+     "distance": 0.03671,
+     "touching": true
+    }
+   }
+  },
+  "opposite_sides": {
+   "ok": true,
+   "detail": {
+    "thumb": 1,
+    "index": -1,
+    "middle": -1,
+    "pinky": -1
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "fidelity": {
+     "passed": true,
+     "max_error_deg": 1.79537,
+     "worst_location": {
+      "bone": "pinky_02_r_jnt",
+      "frame": 399
+     },
+     "tolerance_deg": 2.5,
+     "missing_bones": []
+    },
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "hand_r",
+      "seconds": 1.533333
+     }
+    }
+   }
+  },
+  "no_jump_at_grasp": {
+   "ok": true,
+   "detail": {
+    "moved": 1.6e-05,
+    "rotated_deg": 0.0
+   }
+  },
+  "held_until_end": {
+   "ok": true,
+   "detail": {
+    "max_drift": 0.000138,
+    "object_size": 9.0539
+   }
+  },
+  "object_moved_with_hand": {
+   "ok": true,
+   "detail": {
+    "distance": 32.2808
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 173,
+    "changed": []
+   }
+  },
+  "arm_unchanged_outside_reach": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     1,
+     6.99999,
+     71.99999,
+     80.99999,
+     110.99999
+    ],
+    "max_moved": 2.16e-05
+   }
+  },
+  "object_back_to_its_animation": {
+   "ok": true,
+   "detail": {
+    "release_frame": 400.0,
+    "frames": [
+     400.0,
+     401.0,
+     405.0,
+     415.0,
+     430.0
+    ],
+    "max_moved": 0.0
+   }
+  },
+  "committed_contact": {
+   "ok": true,
+   "detail": {
+    "distances": {
+     "index": 0.05809,
+     "middle": 0.00229,
+     "pinky": 0.00113,
+     "thumb": 0.00012
+    },
+    "eps_world": 0.06188
+   }
+  }
+ },
+ "grasp": {
+  "operation_id": "bench_grasp",
+  "object": "Chapeu_Tyrolean",
+  "side": "right",
+  "arm_mode": "layer",
+  "fingers": {
+   "curls": {
+    "index": 0.2273,
+    "thumb": 0.9,
+    "middle": 0.2203,
+    "pinky": 0.2234
+   },
+   "opposition": 0.25
+  },
+  "attach": {
+   "object": "Chapeu_Tyrolean",
+   "bone": "hand_r",
+   "seconds": 1.033333,
+   "mode": "overlay",
+   "reference_seconds": 1.0,
+   "release_seconds": 13.3,
+   "own_constraints": [
+    "dono_0_head",
+    "dono_1_hand",
+    "dono_2_free",
+    "dono_3_head"
+   ],
+   "own_animation": true
+  },
+  "report": {
+   "contacts": {
+    "thumb": {
+     "distance": 0.02658,
+     "touching": true
+    },
+    "index": {
+     "distance": 0.03231,
+     "touching": true
+    },
+    "middle": {
+     "distance": 0.03188,
+     "touching": true
+    },
+    "pinky": {
+     "distance": 0.03671,
+     "touching": true
+    }
+   },
+   "all_touching": true,
+   "sides": {
+    "thumb": 1,
+    "index": -1,
+    "middle": -1,
+    "pinky": -1
+   },
+   "opposite_sides": true,
+   "support_touching": [
+    "middle",
+    "pinky"
+   ],
+   "opposed_on_mesh": -0.71,
+   "eps_world": 0.06188,
+   "verified_on": "evaluated_mesh",
+   "hand_position_world": [
+    -5.46069,
+    44.85806,
+    109.58933
+   ],
+   "grip": "pinch",
+   "pinch_finger": "index",
+   "opposition_normals_dot": -0.713,
+   "hand_rotation_deg": 76.6,
+   "placement": {
+    "sign": -1,
+    "jitter_deg": -25.0,
+    "depth": 0.4,
+    "rim": 0.893,
+    "turn_deg": 76.6
+   },
+   "candidates": 1780,
+   "valid_candidates": 4,
+   "blocked_by_body": 2,
+   "elapsed_s": 4.37
+  },
+  "layered_over": [
+   "Mimic_Show"
+  ]
+ },
+ "solve_seconds": 4.69,
+ "arm_mode": "layer",
+ "attach": {
+  "object": "Chapeu_Tyrolean",
+  "bone": "hand_r",
+  "seconds": 1.033333,
+  "mode": "overlay",
+  "reference_seconds": 1.0,
+  "release_seconds": 13.3,
+  "own_constraints": [
+   "dono_0_head",
+   "dono_1_hand",
+   "dono_2_free",
+   "dono_3_head"
+  ],
+  "own_animation": true
+ },
+ "hand_rotation_step_deg": {
+  "animation_alone": 81.0,
+  "with_grasp": 65.61
+ },
+ "images": {
+  "start": "1_start_wide.png",
+  "grasp": "2_grasp_wide.png",
+  "carried": "3_carried_wide.png",
+  "grasp_views": [
+   "2_grasp_thumb_side.png",
+   "2_grasp_front.png",
+   "2_grasp_back.png",
+   "2_grasp_palm.png"
+  ]
+ },
+ "elapsed_seconds": 11.12,
+ "passed": true
+}

@@ -4,7 +4,12 @@
   "title": "MotionBridge command envelope (schema 1.x)",
   "description": "Every request sent by an agent, the UI or the CLI. Times are in seconds, intensities in [0,1]. Unknown fields are rejected.",
   "type": "object",
-  "required": ["schema_version", "command_id", "operation", "payload"],
+  "required": [
+    "schema_version",
+    "command_id",
+    "operation",
+    "payload"
+  ],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
@@ -12,7 +17,9 @@
       "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}$",
       "description": "Major.minor. An incompatible major version is rejected with UNSUPPORTED_VERSION."
     },
-    "command_id": {"$ref": "#/$defs/id"},
+    "command_id": {
+      "$ref": "#/$defs/id"
+    },
     "operation": {
       "enum": [
         "get_capabilities",
@@ -30,108 +37,369 @@
         "remove_animation",
         "validate_animation",
         "grasp_object",
+        "look_at",
         "import_visemes",
         "animate_target"
       ]
     },
     "character_id": {
-      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/character_id"}]
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/character_id"
+        }
+      ]
     },
-    "operation_id": {"$ref": "#/$defs/id"},
-    "dry_run": {"type": "boolean", "default": false},
-    "payload": {"type": "object"}
+    "operation_id": {
+      "$ref": "#/$defs/id"
+    },
+    "dry_run": {
+      "type": "boolean",
+      "default": false
+    },
+    "payload": {
+      "type": "object"
+    }
   },
   "allOf": [
     {
-      "if": {"properties": {"operation": {"const": "get_capabilities"}}},
-      "then": {"properties": {"payload": {"$ref": "#/$defs/payload_get_capabilities"}}}
-    },
-    {
-      "if": {"properties": {"operation": {"const": "list_characters"}}},
-      "then": {"properties": {"payload": {"$ref": "#/$defs/payload_list_characters"}}}
-    },
-    {
-      "if": {"properties": {"operation": {"const": "inspect_rig"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "get_capabilities"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_inspect_rig"}}
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_get_capabilities"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "propose_rig_profile"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "list_characters"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_propose_rig_profile"}}
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_list_characters"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "calibrate_rig"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "inspect_rig"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_calibrate_rig"}}
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_inspect_rig"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "set_semantic_pose"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "propose_rig_profile"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_set_semantic_pose"}}
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_propose_rig_profile"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "animate_gesture"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "calibrate_rig"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_animate_gesture"}}
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_calibrate_rig"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "plan_animation"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "set_semantic_pose"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_plan_animation"}}
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_set_semantic_pose"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "preview_animation"}}},
-      "then": {"properties": {"payload": {"$ref": "#/$defs/payload_preview_animation"}}}
-    },
-    {
-      "if": {"properties": {"operation": {"const": "cancel_preview"}}},
-      "then": {"properties": {"payload": {"$ref": "#/$defs/payload_cancel_preview"}}}
-    },
-    {
-      "if": {"properties": {"operation": {"const": "commit_animation"}}},
-      "then": {"properties": {"payload": {"$ref": "#/$defs/payload_commit_animation"}}}
-    },
-    {
-      "if": {"properties": {"operation": {"const": "inspect_animation"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "animate_gesture"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_inspect_animation"}}
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_animate_gesture"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "remove_animation"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "plan_animation"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id", "operation_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_remove_animation"}}
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_plan_animation"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"const": "validate_animation"}}},
-      "then": {"properties": {"payload": {"$ref": "#/$defs/payload_validate_animation"}}}
-    },
-    {
-      "if": {"properties": {"operation": {"const": "grasp_object"}}},
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "preview_animation"
+          }
+        }
+      },
       "then": {
-        "required": ["character_id"],
-        "properties": {"character_id": {"$ref": "#/$defs/character_id"}, "payload": {"$ref": "#/$defs/payload_grasp_object"}}
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_preview_animation"
+          }
+        }
       }
     },
     {
-      "if": {"properties": {"operation": {"enum": ["import_visemes", "animate_target"]}}},
-      "then": {"properties": {"payload": {"type": "object", "maxProperties": 64}}}
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "cancel_preview"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_cancel_preview"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "commit_animation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_commit_animation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "inspect_animation"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_inspect_animation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "remove_animation"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id",
+          "operation_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_remove_animation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "validate_animation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_validate_animation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "grasp_object"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_grasp_object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "enum": [
+              "import_visemes",
+              "animate_target"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "maxProperties": 64
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "look_at"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_look_at"
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -146,61 +414,186 @@
       "maxLength": 255,
       "description": "Name of the armature object, as returned by list_characters."
     },
-    "bone_name": {"type": "string", "minLength": 1, "maxLength": 255},
-    "side": {"enum": ["left", "right"], "description": "Always from the character's point of view."},
-    "finger": {"enum": ["thumb", "index", "middle", "ring", "pinky"]},
+    "bone_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "side": {
+      "enum": [
+        "left",
+        "right"
+      ],
+      "description": "Always from the character's point of view."
+    },
+    "finger": {
+      "enum": [
+        "thumb",
+        "index",
+        "middle",
+        "ring",
+        "pinky"
+      ]
+    },
     "gesture": {
-      "enum": ["open_hand", "fist", "point", "thumbs_up", "relaxed", "spread", "pinch", "ok", "peace", "grip",
-               "count", "wave_fingers"],
+      "enum": [
+        "open_hand",
+        "fist",
+        "point",
+        "thumbs_up",
+        "relaxed",
+        "spread",
+        "pinch",
+        "ok",
+        "peace",
+        "grip",
+        "count",
+        "wave_fingers"
+      ],
       "description": "1.0: open_hand, fist, point, thumbs_up. 1.1 adds poses (relaxed, spread, pinch, ok, peace, grip) and sequences (count, wave_fingers)."
     },
-    "unit_interval": {"type": "number", "minimum": 0, "maximum": 1},
-    "signed_unit": {"type": "number", "minimum": -1, "maximum": 1},
+    "unit_interval": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "signed_unit": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+    },
     "blend_weight": {
-      "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1,
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "default": 1,
       "description": "With on_conflict 'blend': how far this clip pulls the channels toward its targets (1 = all the way)."
     },
     "count_sequence": {
-      "type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 5}, "minItems": 1, "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 5
+      },
+      "minItems": 1,
+      "maxItems": 20,
       "description": "Numbers shown one after another by the 'count' gesture (0 = closed hand)."
     },
-    "start_seconds": {"type": "number", "minimum": 0, "maximum": 86400},
-    "duration_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 600},
-    "stagger_seconds": {"type": "number", "minimum": 0, "maximum": 2, "default": 0},
-    "easing": {"enum": ["linear", "smoothstep", "ease_in_out_cubic", "bezier"]},
+    "start_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "duration_seconds": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 600
+    },
+    "stagger_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0
+    },
+    "easing": {
+      "enum": [
+        "linear",
+        "smoothstep",
+        "ease_in_out_cubic",
+        "bezier"
+      ]
+    },
     "bezier": {
       "type": "array",
       "description": "Cubic-bezier easing control points [x1, y1, x2, y2] (CSS convention). Required when easing is 'bezier'.",
       "prefixItems": [
-        {"type": "number", "minimum": 0, "maximum": 1},
-        {"type": "number", "minimum": -1, "maximum": 2},
-        {"type": "number", "minimum": 0, "maximum": 1},
-        {"type": "number", "minimum": -1, "maximum": 2}
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 2
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 2
+        }
       ],
       "items": false,
       "minItems": 4,
       "maxItems": 4
     },
-    "track": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
-    "output": {"enum": ["plan", "preview", "commit"]},
+    "track": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "output": {
+      "enum": [
+        "plan",
+        "preview",
+        "commit"
+      ]
+    },
     "on_conflict": {
-      "enum": ["error", "replace_owned", "blend", "schedule_after"],
+      "enum": [
+        "error",
+        "replace_owned",
+        "blend",
+        "schedule_after"
+      ],
       "description": "Overlap with clips already on the same channels: fail, replace them, layer on top (blend) or start after them."
     },
-    "on_modified": {"enum": ["error", "overwrite"]},
-    "keying": {"enum": ["sparse", "bake"]},
-    "placement": {"enum": ["auto", "active_action", "nla"]},
-    "profile_source": {"enum": ["saved", "draft"]},
+    "on_modified": {
+      "enum": [
+        "error",
+        "overwrite"
+      ]
+    },
+    "keying": {
+      "enum": [
+        "sparse",
+        "bake"
+      ]
+    },
+    "placement": {
+      "enum": [
+        "auto",
+        "active_action",
+        "nla"
+      ]
+    },
+    "profile_source": {
+      "enum": [
+        "saved",
+        "draft"
+      ]
+    },
     "sides": {
       "type": "array",
-      "items": {"$ref": "#/$defs/side"},
+      "items": {
+        "$ref": "#/$defs/side"
+      },
       "minItems": 1,
       "maxItems": 2,
       "uniqueItems": true
     },
     "vec3": {
       "type": "array",
-      "items": {"type": "number", "minimum": -1000000, "maximum": 1000000},
+      "items": {
+        "type": "number",
+        "minimum": -1000000,
+        "maximum": 1000000
+      },
       "minItems": 3,
       "maxItems": 3
     },
@@ -209,8 +602,14 @@
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
-        "curl": {"$ref": "#/$defs/unit_interval", "description": "0 = calibrated extended pose, 1 = maximum safe flexion."},
-        "spread": {"$ref": "#/$defs/signed_unit", "description": "Sideways at the knuckle: + away from the middle finger (middle: toward the index), - toward it."}
+        "curl": {
+          "$ref": "#/$defs/unit_interval",
+          "description": "0 = calibrated extended pose, 1 = maximum safe flexion."
+        },
+        "spread": {
+          "$ref": "#/$defs/signed_unit",
+          "description": "Sideways at the knuckle: + away from the middle finger (middle: toward the index), - toward it."
+        }
       }
     },
     "finger_map": {
@@ -218,92 +617,208 @@
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
-        "thumb": {"$ref": "#/$defs/finger_control"},
-        "index": {"$ref": "#/$defs/finger_control"},
-        "middle": {"$ref": "#/$defs/finger_control"},
-        "ring": {"$ref": "#/$defs/finger_control"},
-        "pinky": {"$ref": "#/$defs/finger_control"}
+        "thumb": {
+          "$ref": "#/$defs/finger_control"
+        },
+        "index": {
+          "$ref": "#/$defs/finger_control"
+        },
+        "middle": {
+          "$ref": "#/$defs/finger_control"
+        },
+        "ring": {
+          "$ref": "#/$defs/finger_control"
+        },
+        "pinky": {
+          "$ref": "#/$defs/finger_control"
+        }
       }
     },
     "count_style": {
-      "enum": ["index_first", "thumb_first"],
+      "enum": [
+        "index_first",
+        "thumb_first"
+      ],
       "default": "index_first",
       "description": "index_first: 1 = index, 2 = +middle, 3 = +ring, 4 = +pinky, 5 = +thumb. thumb_first: 1 = thumb, 2 = +index..."
     },
-    "hold_fraction": {"type": "number", "minimum": 0, "maximum": 0.9, "default": 0.4,
-                      "description": "count: fraction of each step spent holding the number (the rest is the transition)."},
-    "wave_cycles": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2},
-    "wave_direction": {"enum": ["pinky_to_index", "index_to_pinky"], "default": "pinky_to_index"},
-    "payload_get_capabilities": {"type": "object", "additionalProperties": false, "properties": {}},
+    "hold_fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.9,
+      "default": 0.4,
+      "description": "count: fraction of each step spent holding the number (the rest is the transition)."
+    },
+    "wave_cycles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 2
+    },
+    "wave_direction": {
+      "enum": [
+        "pinky_to_index",
+        "index_to_pinky"
+      ],
+      "default": "pinky_to_index"
+    },
+    "payload_get_capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
     "payload_list_characters": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {"selected_only": {"type": "boolean", "default": false}}
+      "properties": {
+        "selected_only": {
+          "type": "boolean",
+          "default": false
+        }
+      }
     },
     "payload_inspect_rig": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "include_bones": {"type": "boolean", "default": true},
-        "include_matrices": {"type": "boolean", "default": true},
-        "include_proposal": {"type": "boolean", "default": true}
+        "include_bones": {
+          "type": "boolean",
+          "default": true
+        },
+        "include_matrices": {
+          "type": "boolean",
+          "default": true
+        },
+        "include_proposal": {
+          "type": "boolean",
+          "default": true
+        }
       }
     },
     "payload_propose_rig_profile": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {"sides": {"$ref": "#/$defs/sides", "default": ["left", "right"]}}
+      "properties": {
+        "sides": {
+          "$ref": "#/$defs/sides",
+          "default": [
+            "left",
+            "right"
+          ]
+        }
+      }
     },
     "payload_calibrate_rig": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "sides": {"$ref": "#/$defs/sides", "default": ["left", "right"]},
+        "sides": {
+          "$ref": "#/$defs/sides",
+          "default": [
+            "left",
+            "right"
+          ]
+        },
         "mapping_overrides": {
           "type": "object",
           "maxProperties": 10,
-          "propertyNames": {"pattern": "^(left|right)\\.(thumb|index|middle|ring|pinky)$"},
+          "propertyNames": {
+            "pattern": "^(left|right)\\.(thumb|index|middle|ring|pinky)$"
+          },
           "additionalProperties": {
             "oneOf": [
-              {"type": "null"},
-              {"type": "array", "items": {"$ref": "#/$defs/bone_name"}, "minItems": 2, "maxItems": 4, "uniqueItems": true}
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/bone_name"
+                },
+                "minItems": 2,
+                "maxItems": 4,
+                "uniqueItems": true
+              }
             ]
           }
         },
         "hand_bone_overrides": {
           "type": "object",
           "additionalProperties": false,
-          "properties": {"left": {"$ref": "#/$defs/bone_name"}, "right": {"$ref": "#/$defs/bone_name"}}
+          "properties": {
+            "left": {
+              "$ref": "#/$defs/bone_name"
+            },
+            "right": {
+              "$ref": "#/$defs/bone_name"
+            }
+          }
         },
         "joint_overrides": {
           "type": "object",
           "maxProperties": 40,
-          "propertyNames": {"pattern": "^(left|right)\\.(thumb|index|middle|ring|pinky)\\.[0-3]$"},
+          "propertyNames": {
+            "pattern": "^(left|right)\\.(thumb|index|middle|ring|pinky)\\.[0-3]$"
+          },
           "additionalProperties": {
             "type": "object",
             "minProperties": 1,
             "additionalProperties": false,
             "properties": {
-              "flex_axis_local": {"$ref": "#/$defs/vec3"},
-              "flex_sign": {"enum": [1, -1]},
+              "flex_axis_local": {
+                "$ref": "#/$defs/vec3"
+              },
+              "flex_sign": {
+                "enum": [
+                  1,
+                  -1
+                ]
+              },
               "flexion_limits_rad": {
                 "type": "array",
                 "prefixItems": [
-                  {"type": "number", "minimum": -3.14159, "maximum": 3.14159},
-                  {"type": "number", "minimum": -3.14159, "maximum": 3.14159}
+                  {
+                    "type": "number",
+                    "minimum": -3.14159,
+                    "maximum": 3.14159
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -3.14159,
+                    "maximum": 3.14159
+                  }
                 ],
                 "items": false,
                 "minItems": 2,
                 "maxItems": 2
               },
-              "weight": {"type": "number", "minimum": 0, "maximum": 1},
-              "spread_axis_local": {"$ref": "#/$defs/vec3"},
-              "spread_sign": {"enum": [1, -1]},
+              "weight": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "spread_axis_local": {
+                "$ref": "#/$defs/vec3"
+              },
+              "spread_sign": {
+                "enum": [
+                  1,
+                  -1
+                ]
+              },
               "spread_limits_rad": {
                 "type": "array",
                 "prefixItems": [
-                  {"type": "number", "minimum": -1.5708, "maximum": 0},
-                  {"type": "number", "minimum": 0, "maximum": 1.5708}
+                  {
+                    "type": "number",
+                    "minimum": -1.5708,
+                    "maximum": 0
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1.5708
+                  }
                 ],
                 "items": false,
                 "minItems": 2,
@@ -312,7 +827,11 @@
               "opposition_rotation_local": {
                 "type": "array",
                 "description": "Thumb base joint: local rotation (w, x, y, z) at full opposition.",
-                "items": {"type": "number", "minimum": -1, "maximum": 1},
+                "items": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
                 "minItems": 4,
                 "maxItems": 4
               }
@@ -320,191 +839,691 @@
           }
         },
         "mode": {
-          "enum": ["full", "extend_saved"],
+          "enum": [
+            "full",
+            "extend_saved"
+          ],
           "default": "full",
           "description": "full: detect and calibrate from scratch. extend_saved: keep the saved profile (mapping, flex axes, manual fixes) and only add the 1.1 spread/opposition/relax calibration; the previous file is backed up."
         },
-        "confirm_low_confidence": {"type": "boolean", "default": false},
-        "use_current_pose_as_neutral": {"type": "boolean", "default": false},
-        "embed_in_blend": {"type": "boolean", "default": true},
-        "save_to_user_dir": {"type": "boolean", "default": true}
+        "confirm_low_confidence": {
+          "type": "boolean",
+          "default": false
+        },
+        "use_current_pose_as_neutral": {
+          "type": "boolean",
+          "default": false
+        },
+        "embed_in_blend": {
+          "type": "boolean",
+          "default": true
+        },
+        "save_to_user_dir": {
+          "type": "boolean",
+          "default": true
+        }
       }
     },
     "payload_set_semantic_pose": {
       "type": "object",
-      "required": ["side"],
-      "anyOf": [{"required": ["fingers"]}, {"required": ["thumb_opposition"]}, {"required": ["relax"]}],
+      "required": [
+        "side"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "fingers"
+          ]
+        },
+        {
+          "required": [
+            "thumb_opposition"
+          ]
+        },
+        {
+          "required": [
+            "relax"
+          ]
+        }
+      ],
       "additionalProperties": false,
       "properties": {
-        "side": {"$ref": "#/$defs/side"},
-        "fingers": {"$ref": "#/$defs/finger_map"},
-        "thumb_opposition": {"$ref": "#/$defs/unit_interval", "description": "0 = calibrated thumb, 1 = thumb turned toward the fingers."},
-        "relax": {"$ref": "#/$defs/unit_interval", "description": "Blend toward the profile's natural relaxed hand (a gentle cascade of curls)."},
-        "blend_weight": {"$ref": "#/$defs/blend_weight"},
-        "output": {"$ref": "#/$defs/output", "default": "preview"},
-        "start_seconds": {"$ref": "#/$defs/start_seconds"},
-        "duration_seconds": {"$ref": "#/$defs/duration_seconds"},
-        "easing": {"$ref": "#/$defs/easing", "default": "ease_in_out_cubic"},
-        "bezier": {"$ref": "#/$defs/bezier"},
-        "stagger_seconds": {"$ref": "#/$defs/stagger_seconds"},
-        "track": {"$ref": "#/$defs/track", "default": "hands"},
-        "profile_source": {"$ref": "#/$defs/profile_source", "default": "saved"},
-        "on_conflict": {"$ref": "#/$defs/on_conflict", "default": "error"},
-        "on_modified": {"$ref": "#/$defs/on_modified", "default": "error"},
-        "keying": {"$ref": "#/$defs/keying", "default": "sparse"},
-        "placement": {"$ref": "#/$defs/placement", "default": "auto"}
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "fingers": {
+          "$ref": "#/$defs/finger_map"
+        },
+        "thumb_opposition": {
+          "$ref": "#/$defs/unit_interval",
+          "description": "0 = calibrated thumb, 1 = thumb turned toward the fingers."
+        },
+        "relax": {
+          "$ref": "#/$defs/unit_interval",
+          "description": "Blend toward the profile's natural relaxed hand (a gentle cascade of curls)."
+        },
+        "blend_weight": {
+          "$ref": "#/$defs/blend_weight"
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "preview"
+        },
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "$ref": "#/$defs/duration_seconds"
+        },
+        "easing": {
+          "$ref": "#/$defs/easing",
+          "default": "ease_in_out_cubic"
+        },
+        "bezier": {
+          "$ref": "#/$defs/bezier"
+        },
+        "stagger_seconds": {
+          "$ref": "#/$defs/stagger_seconds"
+        },
+        "track": {
+          "$ref": "#/$defs/track",
+          "default": "hands"
+        },
+        "profile_source": {
+          "$ref": "#/$defs/profile_source",
+          "default": "saved"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "keying": {
+          "$ref": "#/$defs/keying",
+          "default": "sparse"
+        },
+        "placement": {
+          "$ref": "#/$defs/placement",
+          "default": "auto"
+        }
       },
       "allOf": [
         {
-          "if": {"required": ["output"], "properties": {"output": {"enum": ["plan", "commit"]}}},
-          "then": {"required": ["start_seconds", "duration_seconds"]}
+          "if": {
+            "required": [
+              "output"
+            ],
+            "properties": {
+              "output": {
+                "enum": [
+                  "plan",
+                  "commit"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "start_seconds",
+              "duration_seconds"
+            ]
+          }
         },
         {
-          "if": {"required": ["easing"], "properties": {"easing": {"const": "bezier"}}},
-          "then": {"required": ["bezier"]}
+          "if": {
+            "required": [
+              "easing"
+            ],
+            "properties": {
+              "easing": {
+                "const": "bezier"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "bezier"
+            ]
+          }
         }
       ]
     },
     "payload_grasp_object": {
       "type": "object",
       "description": "Schema 1.2. Reach a scene object with one hand and hold it: the arm is placed so the object sits between the thumb and the fingers, each finger closes until it touches the object's mesh, and (attach) the object then follows the hand.",
-      "required": ["object", "side", "grasp_seconds"],
+      "required": [
+        "object",
+        "side",
+        "grasp_seconds"
+      ],
       "additionalProperties": false,
       "properties": {
-        "object": {"type": "string", "minLength": 1, "maxLength": 255, "description": "Name of the mesh object to hold."},
-        "side": {"$ref": "#/$defs/side"},
-        "grasp_seconds": {"$ref": "#/$defs/start_seconds", "description": "Moment the fingers touch the object."},
-        "reach_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 30, "default": 0.8, "description": "How long the arm takes to arrive (ends at grasp_seconds)."},
-        "close_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.25, "description": "How long the fingers take to close (ends at grasp_seconds)."},
-        "hold_seconds": {"type": "number", "minimum": 0, "maximum": 600, "default": 0.5, "description": "How long the arm keeps the grasp pose after the contact."},
-        "return_seconds": {"type": "number", "minimum": 0, "maximum": 30, "default": 0.8, "description": "Then the arm goes back to its own pose carrying the object (0 = keep the grasp pose)."},
-        "grip": {"enum": ["pinch"], "default": "pinch", "description": "pinch: a thin part (brim, edge, plate) between the thumb and the fingers."},
-        "attach": {"type": "boolean", "default": true, "description": "Make the object follow the hand from the contact on (Child Of constraints, reversible)."},
-        "output": {"$ref": "#/$defs/output", "default": "plan"},
-        "on_conflict": {"$ref": "#/$defs/on_conflict", "default": "error"},
-        "on_modified": {"$ref": "#/$defs/on_modified", "default": "error"},
-        "keying": {"$ref": "#/$defs/keying", "default": "sparse"},
-        "placement": {"$ref": "#/$defs/placement", "default": "auto"}
+        "object": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Name of the mesh object to hold."
+        },
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "grasp_seconds": {
+          "$ref": "#/$defs/start_seconds",
+          "description": "Moment the fingers touch the object."
+        },
+        "reach_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 30,
+          "default": 0.8,
+          "description": "How long the arm takes to arrive (ends at grasp_seconds)."
+        },
+        "close_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "default": 0.25,
+          "description": "How long the fingers take to close (ends at grasp_seconds)."
+        },
+        "hold_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "default": 0.5,
+          "description": "How long the arm keeps the grasp pose after the contact."
+        },
+        "return_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 0.8,
+          "description": "Then the arm goes back to its own pose carrying the object (0 = keep the grasp pose)."
+        },
+        "grip": {
+          "enum": [
+            "pinch"
+          ],
+          "default": "pinch",
+          "description": "pinch: a thin part (brim, edge, plate) between the thumb and the fingers."
+        },
+        "attach": {
+          "type": "boolean",
+          "default": true,
+          "description": "Make the object follow the hand from the contact on (Child Of constraints, reversible)."
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "keying": {
+          "$ref": "#/$defs/keying",
+          "default": "sparse"
+        },
+        "placement": {
+          "$ref": "#/$defs/placement",
+          "default": "auto"
+        }
       }
     },
     "payload_animate_gesture": {
       "type": "object",
-      "required": ["gesture", "side", "start_seconds", "duration_seconds"],
+      "required": [
+        "gesture",
+        "side",
+        "start_seconds",
+        "duration_seconds"
+      ],
       "additionalProperties": false,
       "properties": {
-        "gesture": {"$ref": "#/$defs/gesture"},
-        "side": {"$ref": "#/$defs/side"},
-        "start_seconds": {"$ref": "#/$defs/start_seconds"},
-        "duration_seconds": {"$ref": "#/$defs/duration_seconds"},
-        "strength": {"$ref": "#/$defs/unit_interval", "default": 1.0},
-        "easing": {"$ref": "#/$defs/easing", "default": "ease_in_out_cubic"},
-        "bezier": {"$ref": "#/$defs/bezier"},
-        "finger": {"$ref": "#/$defs/finger", "description": "Extended finger for 'point' (default index)."},
-        "stagger_seconds": {"$ref": "#/$defs/stagger_seconds"},
-        "sequence": {"$ref": "#/$defs/count_sequence"},
-        "count_style": {"$ref": "#/$defs/count_style"},
-        "hold_fraction": {"$ref": "#/$defs/hold_fraction"},
-        "cycles": {"$ref": "#/$defs/wave_cycles"},
-        "amplitude": {"$ref": "#/$defs/unit_interval", "description": "wave_fingers: peak curl of each flap (default 0.7)."},
-        "direction": {"$ref": "#/$defs/wave_direction"},
-        "include_thumb": {"type": "boolean", "default": false},
-        "base_curl": {"$ref": "#/$defs/unit_interval", "description": "wave_fingers: curl each finger returns to between flaps (default 0)."},
-        "blend_weight": {"$ref": "#/$defs/blend_weight"},
-        "output": {"$ref": "#/$defs/output", "default": "plan"},
-        "track": {"$ref": "#/$defs/track", "default": "hands"},
-        "profile_source": {"$ref": "#/$defs/profile_source", "default": "saved"},
-        "on_conflict": {"$ref": "#/$defs/on_conflict", "default": "error"},
-        "on_modified": {"$ref": "#/$defs/on_modified", "default": "error"},
-        "keying": {"$ref": "#/$defs/keying", "default": "sparse"},
-        "placement": {"$ref": "#/$defs/placement", "default": "auto"}
+        "gesture": {
+          "$ref": "#/$defs/gesture"
+        },
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "$ref": "#/$defs/duration_seconds"
+        },
+        "strength": {
+          "$ref": "#/$defs/unit_interval",
+          "default": 1.0
+        },
+        "easing": {
+          "$ref": "#/$defs/easing",
+          "default": "ease_in_out_cubic"
+        },
+        "bezier": {
+          "$ref": "#/$defs/bezier"
+        },
+        "finger": {
+          "$ref": "#/$defs/finger",
+          "description": "Extended finger for 'point' (default index)."
+        },
+        "stagger_seconds": {
+          "$ref": "#/$defs/stagger_seconds"
+        },
+        "sequence": {
+          "$ref": "#/$defs/count_sequence"
+        },
+        "count_style": {
+          "$ref": "#/$defs/count_style"
+        },
+        "hold_fraction": {
+          "$ref": "#/$defs/hold_fraction"
+        },
+        "cycles": {
+          "$ref": "#/$defs/wave_cycles"
+        },
+        "amplitude": {
+          "$ref": "#/$defs/unit_interval",
+          "description": "wave_fingers: peak curl of each flap (default 0.7)."
+        },
+        "direction": {
+          "$ref": "#/$defs/wave_direction"
+        },
+        "include_thumb": {
+          "type": "boolean",
+          "default": false
+        },
+        "base_curl": {
+          "$ref": "#/$defs/unit_interval",
+          "description": "wave_fingers: curl each finger returns to between flaps (default 0)."
+        },
+        "blend_weight": {
+          "$ref": "#/$defs/blend_weight"
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "track": {
+          "$ref": "#/$defs/track",
+          "default": "hands"
+        },
+        "profile_source": {
+          "$ref": "#/$defs/profile_source",
+          "default": "saved"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "keying": {
+          "$ref": "#/$defs/keying",
+          "default": "sparse"
+        },
+        "placement": {
+          "$ref": "#/$defs/placement",
+          "default": "auto"
+        }
       },
       "allOf": [
         {
-          "if": {"required": ["easing"], "properties": {"easing": {"const": "bezier"}}},
-          "then": {"required": ["bezier"]}
+          "if": {
+            "required": [
+              "easing"
+            ],
+            "properties": {
+              "easing": {
+                "const": "bezier"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "bezier"
+            ]
+          }
         },
         {
-          "if": {"required": ["finger"]},
-          "then": {"properties": {"gesture": {"const": "point"}}}
+          "if": {
+            "required": [
+              "finger"
+            ]
+          },
+          "then": {
+            "properties": {
+              "gesture": {
+                "const": "point"
+              }
+            }
+          }
         },
         {
-          "if": {"properties": {"gesture": {"const": "count"}}},
-          "then": {"required": ["sequence"]}
+          "if": {
+            "properties": {
+              "gesture": {
+                "const": "count"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sequence"
+            ]
+          }
         },
         {
-          "if": {"anyOf": [{"required": ["sequence"]}, {"required": ["count_style"]}, {"required": ["hold_fraction"]}]},
-          "then": {"properties": {"gesture": {"const": "count"}}}
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "sequence"
+                ]
+              },
+              {
+                "required": [
+                  "count_style"
+                ]
+              },
+              {
+                "required": [
+                  "hold_fraction"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "gesture": {
+                "const": "count"
+              }
+            }
+          }
         },
         {
-          "if": {"anyOf": [{"required": ["cycles"]}, {"required": ["amplitude"]}, {"required": ["direction"]},
-                           {"required": ["include_thumb"]}, {"required": ["base_curl"]}]},
-          "then": {"properties": {"gesture": {"const": "wave_fingers"}}}
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "cycles"
+                ]
+              },
+              {
+                "required": [
+                  "amplitude"
+                ]
+              },
+              {
+                "required": [
+                  "direction"
+                ]
+              },
+              {
+                "required": [
+                  "include_thumb"
+                ]
+              },
+              {
+                "required": [
+                  "base_curl"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "gesture": {
+                "const": "wave_fingers"
+              }
+            }
+          }
         }
       ]
     },
     "clip_spec": {
       "type": "object",
-      "required": ["type", "side", "start_seconds", "duration_seconds"],
+      "required": [
+        "type",
+        "side",
+        "start_seconds",
+        "duration_seconds"
+      ],
       "additionalProperties": false,
       "properties": {
-        "type": {"enum": ["gesture", "pose"]},
-        "operation_id": {"$ref": "#/$defs/id"},
-        "gesture": {"$ref": "#/$defs/gesture"},
-        "fingers": {"$ref": "#/$defs/finger_map"},
-        "thumb_opposition": {"$ref": "#/$defs/unit_interval"},
-        "relax": {"$ref": "#/$defs/unit_interval"},
-        "side": {"$ref": "#/$defs/side"},
-        "start_seconds": {"$ref": "#/$defs/start_seconds"},
-        "duration_seconds": {"$ref": "#/$defs/duration_seconds"},
-        "strength": {"$ref": "#/$defs/unit_interval", "default": 1.0},
-        "easing": {"$ref": "#/$defs/easing", "default": "ease_in_out_cubic"},
-        "bezier": {"$ref": "#/$defs/bezier"},
-        "finger": {"$ref": "#/$defs/finger"},
-        "stagger_seconds": {"$ref": "#/$defs/stagger_seconds"},
-        "sequence": {"$ref": "#/$defs/count_sequence"},
-        "count_style": {"$ref": "#/$defs/count_style"},
-        "hold_fraction": {"$ref": "#/$defs/hold_fraction"},
-        "cycles": {"$ref": "#/$defs/wave_cycles"},
-        "amplitude": {"$ref": "#/$defs/unit_interval"},
-        "direction": {"$ref": "#/$defs/wave_direction"},
-        "include_thumb": {"type": "boolean", "default": false},
-        "base_curl": {"$ref": "#/$defs/unit_interval"},
-        "blend_weight": {"$ref": "#/$defs/blend_weight"},
-        "track": {"$ref": "#/$defs/track", "default": "hands"}
+        "type": {
+          "enum": [
+            "gesture",
+            "pose"
+          ]
+        },
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "gesture": {
+          "$ref": "#/$defs/gesture"
+        },
+        "fingers": {
+          "$ref": "#/$defs/finger_map"
+        },
+        "thumb_opposition": {
+          "$ref": "#/$defs/unit_interval"
+        },
+        "relax": {
+          "$ref": "#/$defs/unit_interval"
+        },
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "$ref": "#/$defs/duration_seconds"
+        },
+        "strength": {
+          "$ref": "#/$defs/unit_interval",
+          "default": 1.0
+        },
+        "easing": {
+          "$ref": "#/$defs/easing",
+          "default": "ease_in_out_cubic"
+        },
+        "bezier": {
+          "$ref": "#/$defs/bezier"
+        },
+        "finger": {
+          "$ref": "#/$defs/finger"
+        },
+        "stagger_seconds": {
+          "$ref": "#/$defs/stagger_seconds"
+        },
+        "sequence": {
+          "$ref": "#/$defs/count_sequence"
+        },
+        "count_style": {
+          "$ref": "#/$defs/count_style"
+        },
+        "hold_fraction": {
+          "$ref": "#/$defs/hold_fraction"
+        },
+        "cycles": {
+          "$ref": "#/$defs/wave_cycles"
+        },
+        "amplitude": {
+          "$ref": "#/$defs/unit_interval"
+        },
+        "direction": {
+          "$ref": "#/$defs/wave_direction"
+        },
+        "include_thumb": {
+          "type": "boolean",
+          "default": false
+        },
+        "base_curl": {
+          "$ref": "#/$defs/unit_interval"
+        },
+        "blend_weight": {
+          "$ref": "#/$defs/blend_weight"
+        },
+        "track": {
+          "$ref": "#/$defs/track",
+          "default": "hands"
+        }
       },
       "allOf": [
-        {"if": {"properties": {"type": {"const": "gesture"}}},
-         "then": {"required": ["gesture"], "not": {"anyOf": [{"required": ["fingers"]}, {"required": ["thumb_opposition"]}, {"required": ["relax"]}]}}},
-        {"if": {"properties": {"type": {"const": "pose"}}},
-         "then": {"anyOf": [{"required": ["fingers"]}, {"required": ["thumb_opposition"]}, {"required": ["relax"]}],
-                  "not": {"required": ["gesture"]}}},
         {
-          "if": {"required": ["easing"], "properties": {"easing": {"const": "bezier"}}},
-          "then": {"required": ["bezier"]}
+          "if": {
+            "properties": {
+              "type": {
+                "const": "gesture"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "gesture"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "fingers"
+                  ]
+                },
+                {
+                  "required": [
+                    "thumb_opposition"
+                  ]
+                },
+                {
+                  "required": [
+                    "relax"
+                  ]
+                }
+              ]
+            }
+          }
         },
         {
-          "if": {"properties": {"gesture": {"const": "count"}}, "required": ["gesture"]},
-          "then": {"required": ["sequence"]}
+          "if": {
+            "properties": {
+              "type": {
+                "const": "pose"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "fingers"
+                ]
+              },
+              {
+                "required": [
+                  "thumb_opposition"
+                ]
+              },
+              {
+                "required": [
+                  "relax"
+                ]
+              }
+            ],
+            "not": {
+              "required": [
+                "gesture"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "easing"
+            ],
+            "properties": {
+              "easing": {
+                "const": "bezier"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "bezier"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gesture": {
+                "const": "count"
+              }
+            },
+            "required": [
+              "gesture"
+            ]
+          },
+          "then": {
+            "required": [
+              "sequence"
+            ]
+          }
         }
       ]
     },
     "payload_plan_animation": {
       "type": "object",
-      "required": ["clips"],
+      "required": [
+        "clips"
+      ],
       "additionalProperties": false,
       "properties": {
-        "clips": {"type": "array", "items": {"$ref": "#/$defs/clip_spec"}, "minItems": 1, "maxItems": 64},
-        "on_conflict": {"$ref": "#/$defs/on_conflict", "default": "error"},
-        "profile_source": {"$ref": "#/$defs/profile_source", "default": "saved"}
+        "clips": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/clip_spec"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "profile_source": {
+          "$ref": "#/$defs/profile_source",
+          "default": "saved"
+        }
       }
     },
     "payload_preview_animation": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "plan_id": {"$ref": "#/$defs/id"},
-        "mode": {"enum": ["static", "live"], "default": "static"},
-        "time_seconds": {"$ref": "#/$defs/start_seconds"}
+        "plan_id": {
+          "$ref": "#/$defs/id"
+        },
+        "mode": {
+          "enum": [
+            "static",
+            "live"
+          ],
+          "default": "static"
+        },
+        "time_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        }
       }
     },
     "payload_cancel_preview": {
@@ -512,40 +1531,235 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "preview_id": {"$ref": "#/$defs/id"},
-        "all": {"const": true}
+        "preview_id": {
+          "$ref": "#/$defs/id"
+        },
+        "all": {
+          "const": true
+        }
       }
     },
     "payload_commit_animation": {
       "type": "object",
-      "required": ["plan_id"],
+      "required": [
+        "plan_id"
+      ],
       "additionalProperties": false,
       "properties": {
-        "plan_id": {"$ref": "#/$defs/id"},
-        "on_conflict": {"$ref": "#/$defs/on_conflict", "default": "error"},
-        "on_modified": {"$ref": "#/$defs/on_modified", "default": "error"},
-        "keying": {"$ref": "#/$defs/keying", "default": "sparse"},
-        "placement": {"$ref": "#/$defs/placement", "default": "auto"}
+        "plan_id": {
+          "$ref": "#/$defs/id"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "keying": {
+          "$ref": "#/$defs/keying",
+          "default": "sparse"
+        },
+        "placement": {
+          "$ref": "#/$defs/placement",
+          "default": "auto"
+        }
       }
     },
-    "payload_inspect_animation": {"type": "object", "additionalProperties": false, "properties": {}},
+    "payload_inspect_animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
     "payload_remove_animation": {
       "type": "object",
-      "required": ["confirm"],
+      "required": [
+        "confirm"
+      ],
       "additionalProperties": false,
       "properties": {
-        "confirm": {"const": true},
-        "on_modified": {"$ref": "#/$defs/on_modified", "default": "error"}
+        "confirm": {
+          "const": true
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        }
       }
     },
     "payload_validate_animation": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "plan_id": {"$ref": "#/$defs/id"},
-        "committed": {"type": "boolean", "default": false},
-        "max_step_deg": {"type": "number", "exclusiveMinimum": 0, "maximum": 180, "default": 30},
-        "tolerance_deg": {"type": "number", "exclusiveMinimum": 0, "maximum": 45, "default": 2.5}
+        "plan_id": {
+          "$ref": "#/$defs/id"
+        },
+        "committed": {
+          "type": "boolean",
+          "default": false
+        },
+        "max_step_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 180,
+          "default": 30
+        },
+        "tolerance_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 45,
+          "default": 2.5
+        }
+      }
+    },
+    "payload_look_at": {
+      "type": "object",
+      "description": "Schema 1.3. Eyes, head and neck turn toward a target during a time window and come back. The turn is shared along the chain within limits and applied as a layer over the body's own animation (never edited). A moving target or a moving body is followed frame by frame.",
+      "required": [
+        "target",
+        "start_seconds",
+        "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "One of: {object} (its bounding-box centre), {object, bone} (a bone of an armature, e.g. another character's head or this character's hand), {point: [x, y, z]} (world), {camera: true}.",
+          "properties": {
+            "object": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "bone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "point": {
+              "$ref": "#/$defs/vec3"
+            },
+            "camera": {
+              "const": true
+            }
+          }
+        },
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Whole window, ease in and out included."
+        },
+        "ease_in_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.3
+        },
+        "ease_out_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.3
+        },
+        "use_eyes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turn the eye bones too (when the rig has them)."
+        },
+        "head_share": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "default": 0.6,
+          "description": "Part of the turn done by the head; the neck bones share the rest."
+        },
+        "limits_deg": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Largest turn: neck (all neck bones together), head, eyes. Defaults 30/45/30.",
+          "properties": {
+            "neck": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180
+            },
+            "head": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180
+            },
+            "eyes": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180
+            }
+          }
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "A key every N frames. 1 (default) follows a fast target exactly; 2+ is lighter but drifts between keys."
+        },
+        "forward": {
+          "enum": [
+            "-Y",
+            "+Y",
+            "-X",
+            "+X"
+          ],
+          "description": "Direction the face points to in rest pose (armature space). Detected from the eyes; -Y otherwise."
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Explicit bones when the names are not recognised.",
+          "properties": {
+            "head": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "neck": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "maxItems": 8
+            },
+            "eyes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "maxItems": 4
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        }
       }
     }
   }

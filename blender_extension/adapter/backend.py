@@ -96,3 +96,18 @@ class BlenderBackend(SceneBackend):
         from . import attach
 
         return attach.apply_attachments(character_id, attachments)
+
+    def apply_reach_layers(self, character_id: str, records, fcurves) -> list[dict[str, Any]]:
+        from . import reach_layer
+
+        return reach_layer.apply_reach_layers(character_id, records, fcurves)
+
+    def solve_look(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import look_solver
+
+        return look_solver.solve(request)
+
+    def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]):
+        from . import reach_layer
+
+        return reach_layer.sample_layered(character_id, bones, frames)

@@ -33,18 +33,19 @@ MAX_TEXT = 400_000
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ENVELOPE = ("character_id", "operation_id", "dry_run")
 # Tools whose responses carry every planned clip in full; MCP returns a compact summary unless verbose=true.
-COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object"}
+COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at"}
 VERBOSE_PROP = {"type": "boolean", "default": False,
                 "description": "Return every clip in full (targets, channels, hashes). Default: a compact summary."}
 NEEDS_CHARACTER = {"inspect_rig", "propose_rig_profile", "calibrate_rig", "set_semantic_pose", "animate_gesture",
-                   "plan_animation", "inspect_animation", "remove_animation", "grasp_object"}
+                   "plan_animation", "inspect_animation", "remove_animation", "grasp_object", "look_at"}
 
 INSTRUCTIONS = (
     "MotionBridge animates character hands in the Blender the user has open, by intent (gestures, curl/spread per "
     "finger, thumb opposition) instead of raw bone rotations. Recommended flow: get_capabilities -> list_characters "
     "-> calibrate_rig (once per rig; propose_rig_profile first if unsure) -> animate_gesture or plan_animation with "
     "output 'plan' -> validate -> preview/capture_frame to look -> commit. To take an object (hat, cup, plate), use "
-    "grasp_object: it moves the arm too and checks contact on the meshes. Times are seconds, sides are from the "
+    "grasp_object: it moves the arm too and checks contact on the meshes. To make a character look at something "
+    "(another character, an object, the camera), use look_at: eyes, head and neck share the turn. Times are seconds, sides are from the "
     "character's point of view. Never overwrite: on CHANNEL_CONFLICT choose another time or an explicit on_conflict "
     "policy. If the bridge is not running, ask the user to click 'Start Agent Bridge' in Blender's MotionBridge sidebar."
 )
@@ -63,7 +64,8 @@ TOOLS: dict[str, tuple[str, str]] = {
     "motionbridge_cancel_preview": ("cancel_preview", "Restore the exact pose that existed before previews (all=true for every preview)."),
     "motionbridge_commit_animation": ("commit_animation", "Write a plan as keyframes in the MotionBridge-owned Action (never touches other animation)."),
     "motionbridge_validate_animation": ("validate_animation", "Check limits, continuity, timing and key fidelity of a plan or of the committed animation."),
-    "motionbridge_grasp_object": ("grasp_object", "Reach a scene object with one hand and hold it: the arm is placed so a thin edge sits between the thumb and the fingers, each finger closes to mesh contact, and the object then follows the hand. Read report.contacts and report.opposite_sides; look with capture_frame (plan_id + seconds)."),
+    "motionbridge_grasp_object": ("grasp_object", "Reach a scene object with one hand and hold it: the arm is placed so a thin edge sits between the thumb and the fingers, each finger closes to mesh contact, and the object then follows the hand. Read report.contacts and report.opposite_sides; look with capture_frame (plan_id + seconds). Over an animated body or prop nothing is overwritten: the arm gets a layer on top of its keys (arm_mode 'layer') and the object is held until its own animation takes it back (attach.mode 'overlay', attach.release_seconds). Finger clips already committed in the way need on_conflict (e.g. replace_owned) on the commit."),
+    "motionbridge_look_at": ("look_at", "Make the character look at a target for a while (an object, a bone such as another character's head or its own hand, a world point, or the camera): eyes, head and neck share the turn within limits, eased in and out, following a moving target frame by frame. Layered over the body's own animation, nothing overwritten. Read look.report.max_aim_error_deg (above ~1 means a limit was reached); no hand calibration needed."),
 }
 
 

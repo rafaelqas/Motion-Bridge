@@ -445,7 +445,10 @@ def _moving(channel: LayeredChannel, t0: float, t1: float) -> bool:
     return any(abs(channel.value_at(t0 + u * (t1 - t0)) - v0) > 1e-12 for u in (0.25, 0.5, 0.75, 1.0))
 
 
-def _segment_shape(chans: Mapping[str, LayeredChannel], t0: float, t1: float):
+KEY_MERGE_FRAMES = 0.01  # Blender treats keys closer than this as one (BEZT_BINARYSEARCH_THRESH)
+
+
+def _segment_shape(chans: Mapping[str, LayeredChannel], t0: float, t1: float, span_eps: float = TIME_EPS):
     """Easing to give the host for [t0, t1]: the shared shape when every layer moving inside the
     segment spans it exactly; LINEAR otherwise (the fidelity check refines if needed). Channels
     that stay constant over the segment (e.g. a gesture resetting relax 0 -> 0) are ignored."""
@@ -454,7 +457,8 @@ def _segment_shape(chans: Mapping[str, LayeredChannel], t0: float, t1: float):
     if not active:
         return None
     shapes = {layer.shape() for layer in active}
-    exact = all(abs(layer.t0 - t0) <= TIME_EPS and abs(layer.t1 - t1) <= TIME_EPS for layer in active)
+    # span_eps: boundaries merged into one key (less than KEY_MERGE_FRAMES apart) still count as exact
+    exact = all(abs(layer.t0 - t0) <= span_eps and abs(layer.t1 - t1) <= span_eps for layer in active)
     if exact and len(shapes) == 1:
         return active[0].shape()
     return ("linear", None, 1.0)
@@ -505,7 +509,8 @@ def _finger_keys(
     refined = 0
     for k, t in enumerate(times):
         nxt_t = times[k + 1] if k + 1 < len(times) else None
-        interp, easing, bez = _interp_of(_segment_shape(chans, t, nxt_t) if nxt_t is not None else None)
+        merge_eps = max(TIME_EPS, KEY_MERGE_FRAMES / timemap.rate)
+        interp, easing, bez = _interp_of(_segment_shape(chans, t, nxt_t, merge_eps) if nxt_t is not None else None)
         if math.isinf(tolerance_deg):
             interp, easing, bez = "LINEAR", "AUTO", None
         for j, joint in enumerate(joints):
@@ -541,6 +546,22 @@ def _finger_keys(
     return keys, refined
 
 
+
+
+def _collapse_times(times: Sequence[float], timemap: TimeMap) -> list[float]:
+    """Merge boundaries less than ``KEY_MERGE_FRAMES`` apart, keeping the later one.
+
+    Two clips that meet at almost the same time (one stored with 4 decimals, the next computed exactly) would
+    give two keys 0.001 frame apart; Blender keeps only one of them, with the wrong interpolation."""
+    out: list[float] = []
+    for t in times:
+        if out and timemap.frame(t) - timemap.frame(out[-1]) < KEY_MERGE_FRAMES:
+            out[-1] = t
+        else:
+            out.append(t)
+    return out
+
+
 def plan_keys(
     clips: Sequence[HandClip],
     profile: ProfileRuntime,
@@ -565,7 +586,7 @@ def plan_keys(
         chans = _finger_channels(channels, side, finger_name)
         finger = require_controls(profile.finger(side, finger_name), side, finger_name, chans)
         rotations_at = finger_rotations_fn(finger, chans, profile)
-        bounds = sorted({t for ch in chans.values() for t in ch.boundaries()})
+        bounds = _collapse_times(sorted({t for ch in chans.values() for t in ch.boundaries()}), timemap)
         if keying == "sparse":
             times, tol = bounds, tolerance_deg
         else:

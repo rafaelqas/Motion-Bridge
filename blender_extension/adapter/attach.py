@@ -8,6 +8,16 @@ replaced by two Child Of constraints owned by MotionBridge:
 
 Their influences switch at the grasp frame (constant keys) in a small Action owned by MotionBridge.
 Removing the grasp (or attaching again) restores the parent, the matrices and the Action.
+
+Objects that already have their own animation or constraints (a prop the animator hands from the head to
+the hand, say) are never edited. They get an *overlay* instead:
+
+* a helper empty ``MB_hold_<object>``, child of the hand bone, placed where the object is just before the
+  grasp (before the object's own animation changes at that frame);
+* ``MB_attach_hold``: a Copy Transforms constraint at the end of the object's stack, targeting the helper.
+  A driver with a simple expression turns it on at the grasp frame and off at the *release* frame: the first
+  key after the grasp where the object's own animation changes (it flies off, goes back to the head...).
+  Everything the animator set up still runs; MotionBridge only replaces the result while the hand holds it.
 """
 
 from __future__ import annotations
@@ -22,8 +32,9 @@ from ..vendor_core.motionbridge_core.errors import MBError
 from .rig_inspector import armature_object
 
 PROP = "motionbridge_attach"
-FROM, HAND = "MB_attach_from", "MB_attach_hand"
+FROM, HAND, HOLD = "MB_attach_from", "MB_attach_hand", "MB_attach_hold"
 OWNED = "motionbridge_owned"
+OWN_NAMES = (FROM, HAND, HOLD)
 
 
 def _m(matrix: Matrix) -> list[list[float]]:
@@ -40,6 +51,79 @@ def _set_frame(frame: float) -> None:
     bpy.context.scene.frame_set(whole, subframe=frame - whole)
 
 
+def _seconds(frame: float) -> float:
+    scene = bpy.context.scene
+    return (frame - scene.frame_start) * scene.render.fps_base / scene.render.fps
+
+
+def _foreign_fcurves(obj: bpy.types.Object) -> list[bpy.types.FCurve]:
+    """F-curves of the object's own animation (active Action and unmuted NLA strips not owned by MotionBridge)."""
+    ad = obj.animation_data
+    if ad is None:
+        return []
+    out: list[bpy.types.FCurve] = []
+    if ad.action is not None and not ad.action.get(OWNED):
+        out.extend(fc for fc in _fcurves(ad.action) if not fc.mute)
+    for track in ad.nla_tracks:
+        if track.mute:
+            continue
+        for strip in track.strips:
+            if strip.action is not None and not strip.action.get(OWNED) and not strip.mute:
+                out.extend(fc for fc in _fcurves(strip.action) if not fc.mute)
+    return out
+
+
+def plan(obj: bpy.types.Object, grasp_frame: float) -> dict[str, Any]:
+    """How the object will be attached at ``grasp_frame``.
+
+    ``parent``: no animation or constraints of its own; the parenting is swapped (reversible).
+    ``overlay``: it has its own animation/constraints; MotionBridge holds it from the grasp to the release
+    frame without editing them. ``reference_frame`` is where the object's pose is read for the grasp: the
+    frame before when its own animation changes at the grasp frame (an animator's hand-off), so the hand
+    meets the object where it was, not where the hand-off would teleport it."""
+    own_constraints = [c.name for c in obj.constraints if c.name not in OWN_NAMES]
+    curves = _foreign_fcurves(obj)
+    if not own_constraints and not curves:
+        return {"mode": "parent"}
+    keys = sorted({float(kp.co[0]) for fc in curves for kp in fc.keyframe_points})
+    reference = grasp_frame - 1.0 if any(grasp_frame - 1.0 < k <= grasp_frame + 1e-6 for k in keys) else grasp_frame
+    release = None
+    for fc in curves:
+        held = fc.evaluate(grasp_frame)
+        previous = grasp_frame
+        for k in sorted(float(kp.co[0]) for kp in fc.keyframe_points):
+            if k <= grasp_frame + 1e-6:
+                continue
+            if abs(fc.evaluate(k) - held) > 1e-6:
+                # a quick switch (one frame): hold through it; a slow change: let go where it starts
+                at = k if k - previous <= 1.0 + 1e-6 else previous
+                release = at if release is None else min(release, at)
+                break
+            previous = k
+    out = {"mode": "overlay", "reference_frame": reference, "release_frame": release,
+           "own_constraints": own_constraints[:10], "own_animation": bool(curves)}
+    return out
+
+
+def plan_seconds(obj: bpy.types.Object, grasp_frame: float) -> dict[str, Any]:
+    """``plan`` with times in seconds, as stored in the reach record's ``attach``."""
+    info = plan(obj, grasp_frame)
+    if info["mode"] != "overlay":
+        return info
+    return {"mode": "overlay", "reference_seconds": round(_seconds(info["reference_frame"]), 6),
+            "release_seconds": None if info["release_frame"] is None else round(_seconds(info["release_frame"]), 6),
+            "own_constraints": info["own_constraints"], "own_animation": info["own_animation"]}
+
+
+def set_muted(character_id: str, muted: bool) -> None:
+    """Mute/unmute MotionBridge holds of this character's objects (the solver reads objects without them)."""
+    for obj in attached_objects(character_id):
+        for name in OWN_NAMES:
+            con = obj.constraints.get(name)
+            if con is not None:
+                con.mute = muted
+
+
 def attached_objects(character_id: str) -> list[bpy.types.Object]:
     out = []
     for obj in bpy.data.objects:
@@ -53,8 +137,25 @@ def attached_objects(character_id: str) -> list[bpy.types.Object]:
     return out
 
 
+def _restore_overlay(obj: bpy.types.Object, info: dict[str, Any]) -> dict[str, Any]:
+    try:
+        obj.driver_remove(f'constraints["{HOLD}"].influence')
+    except TypeError:
+        pass
+    con = obj.constraints.get(HOLD)
+    if con is not None:
+        obj.constraints.remove(con)
+    helper = bpy.data.objects.get(info.get("helper", ""))
+    if helper is not None and helper.get(OWNED):
+        bpy.data.objects.remove(helper)
+    del obj[PROP]
+    return {"type": "constraint", "name": f"{obj.name}:{HOLD}", "owned": True, "removed": True}
+
+
 def restore(obj: bpy.types.Object) -> dict[str, Any]:
     info = json.loads(obj[PROP])
+    if info.get("mode") == "overlay":
+        return _restore_overlay(obj, info)
     for name in (HAND, FROM):
         con = obj.constraints.get(name)
         if con is not None:
@@ -83,20 +184,67 @@ def _key(obj: bpy.types.Object, constraint: str, frame: float, value: float) -> 
     obj.keyframe_insert(data_path=f'constraints["{constraint}"].influence', frame=frame)
 
 
+def _attach_overlay(arm: bpy.types.Object, obj: bpy.types.Object, character_id: str, spec: dict[str, Any],
+                    info: dict[str, Any]) -> list[dict[str, Any]]:
+    scene = bpy.context.scene
+    saved_frame = scene.frame_current
+    grasp_frame = _frame(float(spec["seconds"]))
+    reference = (_frame(float(spec["reference_seconds"])) if spec.get("reference_seconds") is not None
+                 else info["reference_frame"])
+    if "release_seconds" in spec:
+        release = None if spec["release_seconds"] is None else _frame(float(spec["release_seconds"]))
+    else:
+        release = info["release_frame"]
+    helper = None
+    try:
+        _set_frame(reference)
+        world_ref = obj.matrix_world.copy()
+        _set_frame(grasp_frame)
+        helper = bpy.data.objects.new(f"MB_hold_{obj.name}"[:63], None)
+        helper[OWNED] = True
+        helper.empty_display_type = "PLAIN_AXES"
+        helper.empty_display_size = max(obj.dimensions) * 0.1 / max(arm.matrix_world.to_scale()[0], 1e-6) or 0.1
+        (obj.users_collection[0] if obj.users_collection else scene.collection).objects.link(helper)
+        helper.parent = arm
+        helper.parent_type = "BONE"
+        helper.parent_bone = spec["bone"]
+        bpy.context.view_layer.update()
+        helper.matrix_world = world_ref
+        helper.hide_render = True
+        helper.hide_select = True
+        con = obj.constraints.new("COPY_TRANSFORMS")
+        con.name = HOLD
+        con.target = helper
+        con.mix_mode = "REPLACE"
+        driver = obj.driver_add(f'constraints["{HOLD}"].influence').driver
+        driver.type = "SCRIPTED"
+        driver.expression = (f"1.0 if {grasp_frame!r} <= frame < {release!r} else 0.0" if release is not None
+                             else f"1.0 if frame >= {grasp_frame!r} else 0.0")
+        obj[PROP] = json.dumps({"character_id": character_id, "bone": spec["bone"], "seconds": spec["seconds"],
+                                "mode": "overlay", "helper": helper.name, "reference_frame": reference,
+                                "release_frame": release})
+    except Exception:
+        if obj.get(PROP):
+            restore(obj)
+        elif helper is not None:
+            bpy.data.objects.remove(helper)
+        raise
+    finally:
+        scene.frame_set(saved_frame)
+    return [{"type": "constraint", "name": f"{obj.name}:{HOLD}", "owned": True, "mode": "overlay",
+             "frame": round(grasp_frame, 4), "release_frame": None if release is None else round(release, 4),
+             "bone": spec["bone"], "helper": helper.name}]
+
+
 def attach(character_id: str, spec: dict[str, Any]) -> list[dict[str, Any]]:
     arm = armature_object(character_id)
     obj = bpy.data.objects.get(spec["object"])
     if obj is None:
         raise MBError("INVALID_PARAMETER", f"No object named {spec['object']!r} to attach.",
                       {"field": "payload.object", "reason": "object_not_found"})
-    ad = obj.animation_data
-    if ad is not None and ((ad.action is not None and not ad.action.get(OWNED)) or len(ad.nla_tracks)):
-        raise MBError("CHANNEL_CONFLICT", f"{obj.name!r} already has its own animation; MotionBridge will not change it.",
-                      {"object": obj.name, "action": "attach: false, or move that animation off the object"})
-    if obj.constraints:
-        raise MBError("CHANNEL_CONFLICT", f"{obj.name!r} already has constraints; MotionBridge will not stack on them.",
-                      {"object": obj.name, "constraints": [c.name for c in obj.constraints][:10],
-                       "action": "attach: false, or remove those constraints"})
+    info = plan(obj, _frame(float(spec["seconds"])))
+    if info["mode"] == "overlay":
+        return _attach_overlay(arm, obj, character_id, spec, info)
     scene = bpy.context.scene
     saved_frame = scene.frame_current
     grasp_frame = _frame(float(spec["seconds"]))

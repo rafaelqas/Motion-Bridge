@@ -120,3 +120,24 @@ class SceneBackend(ABC):
         if attachments:
             raise MBError("SOLVER_FAILED", "This host cannot attach objects.", {"reason": "host_unsupported"})
         return []
+
+    def apply_reach_layers(self, character_id: str, records: Sequence[dict[str, Any]],
+                           fcurves: Sequence[FCurveSpec]) -> list[dict[str, Any]]:
+        """Apply the delta curves of ``layer`` reach records after the arm's own animation (idempotent: removes
+        the previous layer first). ``fcurves`` are the delta rotations, one curve per arm channel."""
+        if records:
+            raise MBError("SOLVER_FAILED", "This host cannot layer an arm over its own animation.",
+                          {"reason": "host_unsupported"})
+        return []
+
+    def solve_look(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Aim the head chain at ``request['target']`` at each of ``request['times']`` (schema 1.3).
+
+        Returns ``{"rotation_modes": {bone: mode}, "deltas": [{bone: [w, x, y, z]} per time] (full strength, local
+        basis deltas applied after the bone's own animation), "target_label": str, "report": {...}}``."""
+        raise MBError("SOLVER_FAILED", "This host cannot aim the head (no scene evaluation).", {"reason": "host_unsupported"})
+
+    def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]) -> dict[str, list[dict[str, Any]]]:
+        """For each bone and frame: ``{"base": values in the bone's mode (its own animation), "effective":
+        [w, x, y, z] local rotation after the MotionBridge layer}``."""
+        return {}

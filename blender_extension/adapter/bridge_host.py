@@ -55,8 +55,15 @@ def _capture_plan(params: dict) -> dict:
     if not isinstance(params.get("seconds"), (int, float)) or "frame" in params:
         raise MBError("INVALID_PARAMETER", "capture with plan_id needs seconds (and no frame).",
                       {"field": "seconds", "action": "pass seconds: the plan time to show"})
+    # The scene goes to that time first, so the body, the props and an animated arm under a layered reach are
+    # shown as they are then (not only the previewed bones over the current frame).
+    scene = bpy.context.scene
+    saved_frame = scene.frame_current
+    frame = scene.frame_start + float(params["seconds"]) * scene.render.fps / scene.render.fps_base
+    scene.frame_set(int(frame // 1), subframe=frame - frame // 1)
     resp = _run("preview_animation", {"plan_id": params["plan_id"], "time_seconds": float(params["seconds"])})
     if resp["status"] != "ok":
+        scene.frame_set(saved_frame)
         err = resp["error"]
         raise MBError(err["code"], err["message"], err.get("details", {}), retryable=err.get("retryable", False))
     preview = resp["data"]
@@ -65,6 +72,7 @@ def _capture_plan(params: dict) -> dict:
         shot = capture.capture({k: v for k, v in params.items() if k not in ("plan_id", "seconds", "frame")}, _package)
     finally:
         _run("cancel_preview", {"preview_id": preview["preview_id"]})
+        scene.frame_set(saved_frame)
     shot.update(frame=preview["time_frame"], source={"type": "plan", "plan_id": params["plan_id"],
                                                      "time_seconds": preview["time_seconds"], "restored": True})
     if replaced:

@@ -42,8 +42,18 @@ def apply_values(obj: bpy.types.Object, values: Sequence[BoneChannelValues]) -> 
         setattr(pb, rotation_property(pb.rotation_mode), vals)
 
 
+LAYER_CONSTRAINT = "MB_reach"  # see reach_layer.py
+
+
 def apply_pose(character_id: str, values: Sequence[BoneChannelValues]) -> None:
-    apply_values(armature_object(character_id), values)
+    obj = armature_object(character_id)
+    # A preview shows the full pose of the posed bones: a committed arm layer would add its delta on top.
+    for v in values:
+        pb = obj.pose.bones.get(v.bone)
+        con = pb.constraints.get(LAYER_CONSTRAINT) if pb is not None else None
+        if con is not None:
+            con.mute = True
+    apply_values(obj, values)
 
 
 def restore_pose(character_id: str, snapshot: dict[str, dict[str, Any]]) -> None:
@@ -58,6 +68,9 @@ def restore_pose(character_id: str, snapshot: dict[str, dict[str, Any]]) -> None
         for prop in _CHANNELS:
             if prop in entry:
                 setattr(pb, prop, entry[prop])
+        con = pb.constraints.get(LAYER_CONSTRAINT)
+        if con is not None:
+            con.mute = False
 
 
 def posed_tail_positions(character_id: str, bones: Sequence[str]) -> dict[str, tuple[float, float, float]]:

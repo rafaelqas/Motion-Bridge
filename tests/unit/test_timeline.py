@@ -91,6 +91,16 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(len(fcurves), 15 * 4)
         self.assertIn("thumb_03.R", bones)
 
+    def test_nearly_touching_clips_share_one_key(self):
+        # a clip stored with 4 decimals ends 0.001 frame before the next one starts: Blender would merge the two
+        # keys and keep the wrong interpolation, so the planner writes one key there
+        clips = [gesture_clip("a", "fist", 1.0, 0.2333), gesture_clip("b", "point", 1.2333333, 1.0)]
+        fcurves, _rng, _bones = plan_keys(clips, self.rt_a, self.tm, "sparse")
+        frames = [k.frame for fc in fcurves for k in fc.keys]
+        ordered = sorted(set(round(f, 6) for f in frames))
+        self.assertTrue(all(b - a >= 0.01 for a, b in zip(ordered, ordered[1:])), ordered)
+        self.assertLess(max_fidelity_error(clips, self.rt_a, self.tm, "sparse")[0], 2.5)
+
     def test_fidelity_quaternion_sparse_and_bake(self):
         clips = [gesture_clip("a", "fist", 1.0, 0.6), gesture_clip("b", "thumbs_up", 2.0, 0.5)]
         worst, _ = max_fidelity_error(clips, self.rt_a, self.tm, "sparse")

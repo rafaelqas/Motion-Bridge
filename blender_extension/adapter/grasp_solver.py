@@ -12,6 +12,11 @@ Everything is measured on the real meshes:
   as a hat brim are crossed, not entered, so crossing is tested with rays between steps);
 * the arm is solved analytically (two bones + wrist) in the plane of the current elbow;
 * the winner is applied for a moment and checked on the evaluated (deformed) mesh, then the pose is restored.
+
+Over an animated scene the solver works at the grasp frame with everything as animated there (body, arm,
+the object), except two things: MotionBridge's own arm layers and object holds are muted while it solves,
+and an object whose own animation hands it off at the grasp frame is read one frame earlier (where the hand
+must meet it; see ``attach.plan``).
 """
 
 from __future__ import annotations
@@ -154,12 +159,12 @@ class HandModel:
 class ObjectShape:
     """The object as a BVH in its local space, scaled to the armature's units."""
 
-    def __init__(self, arm: bpy.types.Object, obj: bpy.types.Object) -> None:
+    def __init__(self, arm: bpy.types.Object, obj: bpy.types.Object, world: Matrix | None = None) -> None:
         depsgraph = bpy.context.evaluated_depsgraph_get()
         evaluated = obj.evaluated_get(depsgraph)
         mesh = evaluated.to_mesh()
         try:
-            full = arm.matrix_world.inverted() @ evaluated.matrix_world
+            full = arm.matrix_world.inverted() @ (world if world is not None else evaluated.matrix_world)
             self.scale = full.to_scale()[0]
             self.to_arm = full @ Matrix.Scale(1.0 / self.scale, 4)  # rigid: scaled local -> armature
             verts = [v.co * self.scale for v in mesh.vertices]
@@ -329,20 +334,37 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         raise MBError("UNSUPPORTED_RIG", f"{hand_bone!r} needs a forearm and an upper arm above it.",
                       {"bone": hand_bone, "reason": "no_arm_chain"})
     chain = [upper.name, lower.name, hand_bone]
+    from . import attach as attach_mod
+    from . import reach_layer
+
+    muted_layers = reach_layer.set_muted(arm, True)
+    attach_mod.set_muted(request["character_id"], True)
     try:
+        attach_plan = attach_mod.plan(obj, frame) if request.get("attach", True) else {"mode": "parent"}
+        world = None
+        if attach_plan["mode"] == "overlay" and abs(attach_plan["reference_frame"] - frame) > 1e-6:
+            ref = attach_plan["reference_frame"]
+            scene.frame_set(int(math.floor(ref)), subframe=ref - math.floor(ref))
+            world = obj.matrix_world.copy()
         scene.frame_set(int(math.floor(frame)), subframe=frame - math.floor(frame))
-        return _solve_at(request, arm, obj, chain, started)
+        result = _solve_at(request, arm, obj, chain, started, world)
+        if request.get("attach", True):
+            result["attach"] = attach_mod.plan_seconds(obj, frame)
+        return result
     finally:
+        attach_mod.set_muted(request["character_id"], False)
+        if muted_layers:
+            reach_layer.set_muted(arm, False)
         scene.frame_set(saved_frame)
 
 
 def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Object, chain: list[str],
-              started: float) -> dict[str, Any]:
+              started: float, world: Matrix | None = None) -> dict[str, Any]:
     fingers: dict[str, list[str]] = request["fingers"]
     longs = [f for f in fingers if f != "thumb"]
     pinch_finger = "index" if "index" in fingers else longs[0]
     model = HandModel(arm, request["hand_bone"], fingers, request["finger_pose"])
-    shape = ObjectShape(arm, obj)
+    shape = ObjectShape(arm, obj, world)
     bones = arm.data.bones
     finger_len = sum(bones[b].length for b in fingers[pinch_finger])
     eps = 0.012 * finger_len
@@ -514,7 +536,7 @@ def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Obj
         curls[f] = refine(f, hit["step"]) if hit and not hit.get("start_inside") else SUPPORT_CURL
     arm_q = _two_bone(arm, model, chain, target)
     site = info.pop("_site")
-    report = _verify(arm, obj, model, shape, chain, arm_q, curls, opp, eps, pinch_finger, site)
+    report = _verify(arm, obj, model, shape, chain, arm_q, curls, opp, eps, pinch_finger, site, world)
     report.update({
         "grip": request["grip"], "pinch_finger": pinch_finger, "opposition_normals_dot": round(opposed, 3),
         "hand_rotation_deg": info.get("turn_deg"), "placement": info,
@@ -532,7 +554,7 @@ def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Obj
 
 
 def _verify(arm, obj, model: HandModel, shape: ObjectShape, chain, arm_q, curls, opp, eps, pinch_finger,
-            site: tuple[Vector, Vector]) -> dict[str, Any]:
+            site: tuple[Vector, Vector], world: Matrix | None = None) -> dict[str, Any]:
     """Apply the solution for a moment and measure the evaluated (deformed) meshes against the object."""
     pbs = arm.pose.bones
     touched = list(chain) + model.finger_bones
@@ -551,7 +573,7 @@ def _verify(arm, obj, model: HandModel, shape: ObjectShape, chain, arm_q, curls,
                 pb.rotation_euler = q.to_euler(pb.rotation_mode, pb.rotation_euler)
         bpy.context.view_layer.update()
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        to_local = obj.matrix_world.inverted()
+        to_local = (world if world is not None else obj.matrix_world).inverted()
         contacts: dict[str, dict[str, Any]] = {}
         normals: dict[str, Vector] = {}
         points: dict[str, Vector] = {}

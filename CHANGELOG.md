@@ -3,6 +3,59 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.6.0] — 2026-11-20 (ciclo 6: olhar para um alvo)
+
+### Adicionado
+- `look_at` (contrato 1.3): olhos, cabeça e pescoço viram para um alvo durante uma janela de tempo e voltam.
+  Veja o [ADR-011](docs/ADR/ADR-011-look-at.md).
+  - **Alvo:** um objeto, um osso (a cabeça de outro personagem, a própria mão), um ponto ou a câmera.
+  - **Detecção:** a cadeia e a direção do rosto vêm dos nomes e dos olhos, sem calibrar a mão.
+  - **Divisão:** a virada é repartida entre pescoço, cabeça e olhos, cada um com limite.
+  - **Alvo em movimento:** é seguido frame a frame.
+  - **Camada:** o olhar é aplicado sobre a animação da cabeça, sem editá-la.
+  - **Verificação:** cada chave é verificada na cena reavaliada. Um alvo preso à própria cabeça é relatado
+    (`LOOK_TARGET_ON_HEAD`) e não torce o pescoço. Um alvo além dos limites também é relatado (`LOOK_LIMITED`).
+- Ferramenta MCP `motionbridge_look_at`.
+- Benchmark `scripts/bench_look.py`: no show, o Mimic olha para o chapéu enquanto o tira. Todas as verificações
+  foram aprovadas ([relatório](docs/reports/cycle-006.md)).
+
+### Alterado
+- Commit, prévia, validação e remoção aceitam animação só de corpo, sem perfil da mão (perfil `body_only`).
+- `validate_animation` com `committed: true` funciona quando só há camadas (sem clipes de dedos), e o relatório
+  de um plano traz `looks`.
+- Versões: plugin 0.6.0 e contrato 1.3. Comandos 1.0 a 1.2 continuam válidos.
+
+## [0.5.0] — 2026-11-20 (ciclo 5: pegada sobre um corpo já animado)
+
+### Adicionado
+- `grasp_object` funciona sobre animação de terceiros, sem alterar nenhuma chave ou constraint do animador. Veja o
+  [ADR-010](docs/ADR/ADR-010-pegada-sobre-animacao.md).
+  - **Braço animado:** a pegada vira uma camada de deltas (`arm_mode: "layer"`). Cada osso recebe um constraint
+    Action `MB_reach`, e o delta é identidade fora da janela da pegada.
+  - **Objeto com animação ou constraints próprios:** o objeto é segurado por um hold sobreposto
+    (`attach.mode: "overlay"`), com um empty preso à mão e um Copy Transforms ligado por driver. Ele é lido um
+    frame antes quando a animação dele muda no frame da pegada, e é solto (`attach.release_seconds`) quando essa
+    animação muda de novo.
+- Benchmark no `mimic_show.blend`: a mão pega o chapéu pela aba no frame 32, onde o show original fazia o chapéu
+  saltar 4,6 unidades. Todas as verificações foram aprovadas, inclusive as chaves originais intactas e o chapéu de
+  volta à própria animação depois do frame 400 ([relatório](docs/reports/cycle-005.md)).
+- `scripts/bench_grasp.py`: `--on-conflict` e as verificações `original_animation_untouched`,
+  `arm_unchanged_outside_reach` e `object_back_to_its_animation`.
+
+### Alterado
+- A validação de um plano assume o `on_conflict` dado no planejamento: com `replace_owned`, os clipes que o commit
+  vai substituir saem da validação (`scope.assumes_replaced`).
+- `capture_frame` com `plan_id` leva a cena para o instante pedido antes da imagem, então o corpo, os objetos e um
+  braço em camada aparecem como estão naquele instante.
+- Uma prévia silencia a camada de braço já gravada nos ossos que mostra, para não aplicar o delta duas vezes.
+- Versões: plugin 0.5.0 e motor 0.4.0 (commits antigos são regravados na próxima gravação). O contrato continua 1.2,
+  porque as respostas só ganharam campos.
+
+### Corrigido
+- Planejamento de chaves: limites de clipes a menos de 0,01 frame (por exemplo, um clipe gravado com 4 casas que
+  termina 0,001 frame antes do próximo) viravam duas chaves. O Blender guarda só uma, com a interpolação errada,
+  e a fidelidade chegava a 3,7°. Agora viram uma chave só.
+
 ## [0.4.0] — 2026-11-20 (ciclo 4: pegar objetos)
 
 ### Adicionado

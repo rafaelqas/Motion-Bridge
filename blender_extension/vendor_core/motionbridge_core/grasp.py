@@ -23,8 +23,13 @@ from .models import BoneChannelValues, FCurveSpec, KeySpec, bone_rotation_data_p
 GRIPS = ("pinch",)
 
 
+def is_layer(record: dict[str, Any]) -> bool:
+    return record.get("arm_mode") == "layer"
+
+
 def reach_hash(record: dict[str, Any]) -> str:
-    keep = {k: record[k] for k in ("side", "object", "chain", "keys", "rotation_modes", "attach") if k in record}
+    keep = {k: record[k] for k in ("side", "object", "chain", "keys", "rotation_modes", "attach", "arm_mode")
+            if k in record}
     blob = json.dumps(keep, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -54,26 +59,61 @@ def _smooth(u: float) -> float:
     return u * u * (3.0 - 2.0 * u)
 
 
-def reach_values_at(records: Iterable[dict[str, Any]], seconds: float) -> list[BoneChannelValues]:
-    """Arm rotations at a time (smoothstep between keys, like the auto-clamped Bezier keys written)."""
+def _key_quaternion(rec: dict[str, Any], bone: str, seconds: float) -> tuple[float, ...] | None:
+    """The record's rotation of ``bone`` at a time (smoothstep slerp between keys); None before the first key."""
+    keys = sorted(rec["keys"], key=lambda k: k["seconds"])
+    if not keys or seconds <= keys[0]["seconds"] - 1e-9:
+        return None
+    mode = rec["rotation_modes"][bone]
+    if seconds >= keys[-1]["seconds"]:
+        return channels_to_quaternion(keys[-1]["bones"][bone], mode)
+    k1 = next(i for i, k in enumerate(keys) if k["seconds"] > seconds)
+    a, b = keys[k1 - 1], keys[k1]
+    u = _smooth((seconds - a["seconds"]) / max(b["seconds"] - a["seconds"], 1e-9))
+    qa = channels_to_quaternion(a["bones"][bone], mode)
+    qb = mu.q_align_hemisphere(channels_to_quaternion(b["bones"][bone], mode), qa)
+    return mu.q_slerp(qa, qb, u)
+
+
+def reach_values_at(records: Iterable[dict[str, Any]], seconds: float,
+                    base: dict[str, Sequence[float]] | None = None) -> list[BoneChannelValues]:
+    """Arm rotations at a time (smoothstep between keys, like the auto-clamped Bezier keys written).
+
+    ``layer`` records need ``base``: the arm's own (animated) rotation of each chain bone at that time, in the
+    bone's rotation mode. The value is ``base @ delta``; layer records without a base are skipped."""
     out: list[BoneChannelValues] = []
     for rec in records:
-        keys = sorted(rec["keys"], key=lambda k: k["seconds"])
-        if seconds <= keys[0]["seconds"] - 1e-9 or not keys:
+        layer = is_layer(rec)
+        if layer and base is None:
             continue
+        if layer and seconds < reach_window(rec)[0] - 1e-9:
+            continue  # before the reach the delta is identity: the arm's own animation shows as it is
         for bone in rec["chain"]:
             mode = rec["rotation_modes"][bone]
-            if seconds >= keys[-1]["seconds"]:
-                values = keys[-1]["bones"][bone]
-            else:
-                k1 = next(i for i, k in enumerate(keys) if k["seconds"] > seconds)
-                a, b = keys[k1 - 1], keys[k1]
-                u = _smooth((seconds - a["seconds"]) / max(b["seconds"] - a["seconds"], 1e-9))
-                qa = channels_to_quaternion(a["bones"][bone], mode)
-                qb = mu.q_align_hemisphere(channels_to_quaternion(b["bones"][bone], mode), qa)
-                values = quaternion_to_channels(mu.q_slerp(qa, qb, u), mode, a["bones"][bone])
-            out.append(BoneChannelValues(bone, mode, tuple(values)))
+            q = _key_quaternion(rec, bone, seconds)
+            if q is None:
+                continue
+            reference = rec["keys"][0]["bones"][bone]
+            if layer:
+                if base is None or bone not in base:
+                    continue
+                reference = base[bone]
+                q = mu.q_normalize(mu.q_mul(channels_to_quaternion(base[bone], mode), q))
+            out.append(BoneChannelValues(bone, mode, tuple(quaternion_to_channels(q, mode, reference))))
     return out
+
+
+def layer_delta(base: Sequence[float], target: Sequence[float], mode: str) -> list[float]:
+    """Delta rotation (bone's mode) with ``base @ delta == target``; both in the bone's rotation mode."""
+    qb, qt = channels_to_quaternion(base, mode), channels_to_quaternion(target, mode)
+    delta = mu.q_normalize(mu.q_mul(mu.q_conj(mu.q_normalize(qb)), qt))
+    if delta[0] < 0:
+        delta = tuple(-c for c in delta)
+    return list(quaternion_to_channels(delta, mode, None))
+
+
+def identity_values(mode: str) -> list[float]:
+    return list(quaternion_to_channels((1.0, 0.0, 0.0, 0.0), mode, None))
 
 
 def reach_fcurves(records: Iterable[dict[str, Any]], timemap: TimeMap) -> list[FCurveSpec]:
@@ -101,6 +141,11 @@ def reach_fcurves(records: Iterable[dict[str, Any]], timemap: TimeMap) -> list[F
 
 
 def reach_data_paths(records: Iterable[dict[str, Any]]) -> set[str]:
+    """Rotation paths the ``keys`` records write in the MotionBridge Action (layer records write none)."""
+    return {bone_rotation_data_path(b, r["rotation_modes"][b]) for r in records if not is_layer(r) for b in r["chain"]}
+
+
+def chain_data_paths(records: Iterable[dict[str, Any]]) -> set[str]:
     return {bone_rotation_data_path(b, r["rotation_modes"][b]) for r in records for b in r["chain"]}
 
 
@@ -114,5 +159,5 @@ def snapshot_values(snapshot: dict[str, Any]) -> list[float]:
     return [float(v) for v in snapshot["rotation_euler"]]
 
 
-__all__ = ["GRIPS", "reach_hash", "reach_window", "reach_conflicts", "reach_values_at", "reach_fcurves",
-           "reach_data_paths", "snapshot_values"]
+__all__ = ["GRIPS", "is_layer", "reach_hash", "reach_window", "reach_conflicts", "reach_values_at", "reach_fcurves",
+           "reach_data_paths", "chain_data_paths", "layer_delta", "identity_values", "snapshot_values"]

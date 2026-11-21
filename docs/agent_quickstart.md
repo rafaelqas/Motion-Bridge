@@ -63,9 +63,39 @@ deformada), `opposite_sides` e `all_touching`. Confira com `capture_frame` (`pla
 `commit_animation`. O objeto passa a seguir a mão a partir do contato. `remove_animation` desfaz tudo, inclusive
 a ligação do objeto.
 
+**Cena já animada (0.5.0).** Se o braço já tem animação própria (o corpo de um show), a resposta traz
+`grasp.arm_mode: "layer"` e `layered_over`. O braço segue a animação original e é desviado só durante a pegada,
+por uma camada que nunca edita as chaves. Se o objeto tem animação ou constraints próprios, ele vem com
+`grasp.attach.mode: "overlay"` e é segurado até `attach.release_seconds`, quando a animação dele o retoma. Se os
+dedos daquela mão já têm clipes do MotionBridge no intervalo, como uma "pegada" antiga só de dedos, planeje e grave
+com `on_conflict: "replace_owned"`. A validação do plano já considera a substituição.
+
 Erros úteis: `UNREACHABLE_TARGET` (fora do alcance do braço, com a distância), `SOLVER_FAILED` com `reason`
 (`no_thin_part`, `no_graspable_edge`, `no_valid_grasp` e a contagem de rejeições por motivo) e `CHANNEL_CONFLICT`
-(o braço ou o objeto já têm animação própria; nada é sobrescrito).
+(outra pegada do mesmo braço no mesmo intervalo, ou clipes de dedos já gravados no caminho).
+
+## Olhar para algo (`look_at`, contrato 1.3)
+
+Para o personagem olhar para um objeto, para outro personagem, para a própria mão ou para a câmera:
+
+```json
+{"schema_version": "1.3", "command_id": "o1", "operation": "look_at", "character_id": "Mimic",
+ "operation_id": "olha_chapeu", "payload": {"target": {"object": "Chapeu_Tyrolean"}, "start_seconds": 0.3,
+ "duration_seconds": 2.4, "output": "plan"}}
+```
+
+- **Sem calibração:** não precisa calibrar a mão. A cadeia (pescoço, cabeça, olhos) vem dos nomes. Confira
+  `look.report.head`, `neck`, `eyes` e `forward_source`. Se algo estiver errado, passe `bones` e/ou `forward`.
+- **Formas de alvo:** `{"object": "Nome"}`, `{"object": "Outro", "bone": "head"}`, `{"point": [x, y, z]}` ou
+  `{"camera": true}`.
+- **Leia `look.report`:**
+  - `max_aim_error_deg`: até cerca de 1° significa que o olhar acerta.
+  - `clamped_keys`: chaves em que um limite foi atingido (aviso `LOOK_LIMITED`).
+  - `target_follows_head_ranges`: trechos em que o alvo está preso à cabeça e não pode ser olhado (aviso
+    `LOOK_TARGET_ON_HEAD`).
+- **Ajustes:** `limits_deg`, `head_share` (quanto a cabeça faz e quanto o pescoço faz) e `use_eyes`.
+- **Ordem com a pegada:** grave a pegada antes. O olhar é resolvido sobre a cena como ela está, inclusive o
+  objeto na mão.
 
 ## Via MCP, no Blender aberto (recomendado)
 

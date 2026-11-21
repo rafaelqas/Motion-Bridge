@@ -1,0 +1,262 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "args": {
+  "character": "Mimic",
+  "object": "Chapeu_Tyrolean",
+  "bone": null,
+  "start": 0.3,
+  "duration": 2.4,
+  "ease": 0.3,
+  "step": 1,
+  "out": "dist/bench/mimic_look",
+  "shots": "0.6,1.2,1.8,2.4"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "fidelity": {
+     "passed": true,
+     "max_error_deg": 1.79537,
+     "worst_location": {
+      "bone": "pinky_02_r_jnt",
+      "frame": 399
+     },
+     "tolerance_deg": 2.5,
+     "missing_bones": []
+    },
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "hand_r",
+      "seconds": 1.533333
+     }
+    }
+   }
+  },
+  "aims_at_target": {
+   "ok": true,
+   "detail": {
+    "frames_within_2deg": 32,
+    "frames_measured": 32,
+    "median_before_deg": 77.62,
+    "median_after_deg": 0.0,
+    "clamped_keys": 5,
+    "target_on_head_keys": 22
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     5.0,
+     9.0,
+     82.99999999999999,
+     91.99999999999999
+    ],
+    "max_moved": 3.814697265625e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 163
+   }
+  },
+  "target_not_moved_by_the_look": {
+   "ok": true,
+   "detail": {
+    "max_moved": 4.88519610399845e-05
+   }
+  }
+ },
+ "look": {
+  "operation_id": "bench_look",
+  "target": {
+   "object": "Chapeu_Tyrolean"
+  },
+  "chain": [
+   "neck_01",
+   "neck_02",
+   "neck_03",
+   "head",
+   "eye_l",
+   "eye_r"
+  ],
+  "report": {
+   "max_aim_error_deg": 22.055,
+   "clamped_keys": 5,
+   "max_turn_deg": {
+    "neck_01": 10.0,
+    "neck_02": 10.0,
+    "neck_03": 10.0,
+    "head": 45.0,
+    "eye_l": 30.0,
+    "eye_r": 30.0
+   },
+   "target_follows_head_keys": 22,
+   "aim_measured_on": "evaluated_pose",
+   "target_follows_head_ranges": [
+    [
+     0.3,
+     1.0
+    ]
+   ],
+   "head": "head",
+   "neck": [
+    "neck_01",
+    "neck_02",
+    "neck_03"
+   ],
+   "eyes": [
+    "eye_l",
+    "eye_r"
+   ],
+   "forward": [
+    -5.220491276963431e-07,
+    -0.9999999999998637,
+    0.0
+   ],
+   "forward_source": "eyes",
+   "chain_confidence": "high",
+   "chain_notes": [],
+   "keys": 73
+  },
+  "window_seconds": [
+   0.3,
+   2.7
+  ]
+ },
+ "solve_seconds": 1.43,
+ "aim": {
+  "frames": [
+   42.0,
+   43.0,
+   44.0,
+   45.0,
+   46.0,
+   47.0,
+   48.0,
+   49.0,
+   50.0,
+   51.0,
+   52.0,
+   53.0,
+   54.0,
+   55.0,
+   56.0,
+   57.0,
+   58.0,
+   59.0,
+   60.0,
+   61.0,
+   62.0,
+   63.0,
+   64.0,
+   65.0,
+   66.0,
+   67.0,
+   68.0,
+   69.0,
+   70.0,
+   71.0,
+   72.0,
+   73.0
+  ],
+  "before_deg": [
+   119.48,
+   119.47,
+   119.15,
+   118.2,
+   116.3,
+   113.02,
+   104.78,
+   86.4,
+   57.55,
+   28.03,
+   12.34,
+   19.39,
+   26.34,
+   31.52,
+   36.27,
+   40.69,
+   44.81,
+   48.98,
+   43.16,
+   55.85,
+   77.41,
+   85.52,
+   85.67,
+   84.06,
+   83.21,
+   81.83,
+   80.23,
+   78.73,
+   77.62,
+   77.17,
+   77.11,
+   77.0
+  ],
+  "after_deg": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "frames_within_2deg": 32,
+  "frames_measured": 32,
+  "median_after_deg": 0.0,
+  "median_before_deg": 77.62,
+  "target_on_head_keys": 22,
+  "clamped_keys": 5
+ },
+ "images": [
+  "look_0.60s.png",
+  "look_1.20s.png",
+  "look_1.80s.png",
+  "look_2.40s.png"
+ ],
+ "passed": true
+}
