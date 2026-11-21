@@ -1,0 +1,167 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "args": {
+  "character": "Mimic",
+  "mode": "touch",
+  "side": "left",
+  "finger": "index",
+  "object": "Mimic",
+  "bone": "spine_04",
+  "start": 5.9,
+  "duration": 0.2,
+  "on_conflict": null,
+  "ease": 0.4,
+  "approach": 0.5,
+  "back": 0.3,
+  "out": "dist/bench/mimic_touch"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "fidelity": {
+     "passed": true,
+     "max_error_deg": 1.79537,
+     "worst_location": {
+      "bone": "pinky_02_r_jnt",
+      "frame": 399
+     },
+     "tolerance_deg": 2.5,
+     "missing_bones": []
+    },
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0001,
+     "worst_location": {
+      "operation_id": "bench_touch",
+      "bone": "hand_l",
+      "seconds": 6.133333
+     }
+    }
+   }
+  },
+  "fingertip_on_surface": {
+   "ok": true,
+   "detail": {
+    "max_clearance": 0.0,
+    "max_depth": 0.01950060762465,
+    "eps": 0.18166
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     158.0,
+     162.0,
+     194.0,
+     203.0
+    ],
+    "max_moved": 1.9073486328125e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_touch",
+  "side": "left",
+  "target": {
+   "object": "Mimic",
+   "bone": "spine_04"
+  },
+  "finger": "index",
+  "chain": [
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l"
+  ],
+  "window_seconds": [
+   5.4,
+   6.4
+  ],
+  "full_seconds": [
+   5.9,
+   6.1
+  ],
+  "report": {
+   "unreachable_keys": 0,
+   "max_gap": 0.0,
+   "measured_on": "evaluated_pose",
+   "finger_radius": 0.29816,
+   "max_tip_error": 0.00051,
+   "contact_eps": 0.18166,
+   "contact_distance": 0.0,
+   "penetration": 0.01949,
+   "calibration": [
+    -0.019485
+   ],
+   "touching": true
+  }
+ },
+ "solve_seconds": 11.53,
+ "contact": {
+  "frames": [
+   178.0,
+   179.0,
+   180.0,
+   181.0,
+   182.0,
+   183.0,
+   184.0
+  ],
+  "clearance_depth": [
+   [
+    0.0,
+    0.0194778461009264
+   ],
+   [
+    0.0,
+    0.0194778461009264
+   ],
+   [
+    0.0,
+    0.019493021070957184
+   ],
+   [
+    0.0,
+    0.01950060762465
+   ],
+   [
+    0.0,
+    0.019493021070957184
+   ],
+   [
+    0.0,
+    0.019493021070957184
+   ],
+   [
+    0.0,
+    0.0194778461009264
+   ]
+  ],
+  "eps": 0.18166
+ },
+ "images": [
+  "touch_5.45s.png",
+  "touch_6.00s.png",
+  "touch_6.35s.png"
+ ],
+ "passed": true
+}

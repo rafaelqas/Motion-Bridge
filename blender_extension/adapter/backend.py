@@ -107,6 +107,11 @@ class BlenderBackend(SceneBackend):
 
         return look_solver.solve(request)
 
+    def solve_arm_aim(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import aim_solver
+
+        return aim_solver.solve(request)
+
     def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]):
         from . import reach_layer
 

@@ -137,6 +137,13 @@ class SceneBackend(ABC):
         basis deltas applied after the bone's own animation), "target_label": str, "report": {...}}``."""
         raise MBError("SOLVER_FAILED", "This host cannot aim the head (no scene evaluation).", {"reason": "host_unsupported"})
 
+    def solve_arm_aim(self, request: dict[str, Any]) -> dict[str, Any]:
+        """point_at / touch (schema 1.4): solve the arm at each of ``request['times']``.
+
+        Returns ``{"chain": [upper, lower, hand], "rotation_modes": {bone: mode}, "deltas": [{bone: [w, x, y, z]} per
+        time] (full strength, local deltas after the arm's own animation), "target_label": str, "report": {...}}``."""
+        raise MBError("SOLVER_FAILED", "This host cannot aim the arm (no scene evaluation).", {"reason": "host_unsupported"})
+
     def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]) -> dict[str, list[dict[str, Any]]]:
         """For each bone and frame: ``{"base": values in the bone's mode (its own animation), "effective":
         [w, x, y, z] local rotation after the MotionBridge layer}``."""

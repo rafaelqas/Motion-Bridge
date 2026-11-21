@@ -202,10 +202,10 @@ def key_times(start: float, end: float, fps: float, step_frames: int) -> list[fl
     return times
 
 
-def build_look_record(op: str, target_label: str, chain: Sequence[str], modes: dict[str, str],
-                      times: Sequence[float], deltas: Sequence[dict[str, Sequence[float]]],
-                      weights: Sequence[float], report: dict[str, Any]) -> dict[str, Any]:
-    """Layer reach record: delta(t) = slerp(identity, full_delta(t), weight(t)) per bone."""
+def build_layer_record(op: str, kind: str, side: str, target_label: str, chain: Sequence[str], modes: dict[str, str],
+                       times: Sequence[float], deltas: Sequence[dict[str, Sequence[float]]],
+                       weights: Sequence[float], report: dict[str, Any]) -> dict[str, Any]:
+    """Layer reach record (look, point, touch): delta(t) = slerp(identity, full_delta(t), weight(t)) per bone."""
     identity = (1.0, 0.0, 0.0, 0.0)
     keys = []
     previous: dict[str, Sequence[float]] = {}
@@ -219,11 +219,16 @@ def build_look_record(op: str, target_label: str, chain: Sequence[str], modes: d
             bones[bone] = [round(v, 7) for v in values]
             previous[bone] = values
         keys.append({"seconds": round(t, 6), "bones": bones})
-    return {"operation_id": op, "kind": "look", "side": LOOK_SIDE, "object": target_label, "chain": list(chain),
+    return {"operation_id": op, "kind": kind, "side": side, "object": target_label, "chain": list(chain),
             "rotation_modes": dict(modes), "arm_mode": "layer", "keys": keys,
             "grasp_seconds": keys[0]["seconds"] if keys else 0.0, "attach": None, "report": report}
 
 
+def build_look_record(op: str, target_label: str, chain: Sequence[str], modes: dict[str, str],
+                      times: Sequence[float], deltas: Sequence[dict[str, Sequence[float]]],
+                      weights: Sequence[float], report: dict[str, Any]) -> dict[str, Any]:
+    return build_layer_record(op, "look", LOOK_SIDE, target_label, chain, modes, times, deltas, weights, report)
+
+
 __all__ = ["LOOK_SIDE", "DEFAULT_LIMITS_DEG", "detect_head_chain", "parse_forward", "look_weight", "look_weights",
-           "key_times",
-           "build_look_record"]
+           "key_times", "build_layer_record", "build_look_record"]

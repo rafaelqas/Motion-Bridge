@@ -38,6 +38,8 @@
         "validate_animation",
         "grasp_object",
         "look_at",
+        "point_at",
+        "touch",
         "import_visemes",
         "animate_target"
       ]
@@ -397,6 +399,50 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_look_at"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "point_at"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_point_at"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "touch"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_touch"
           }
         }
       }
@@ -1759,6 +1805,201 @@
         "on_modified": {
           "$ref": "#/$defs/on_modified",
           "default": "error"
+        }
+      }
+    },
+    "payload_point_at": {
+      "type": "object",
+      "description": "Schema 1.4. Point a finger at a target during a time window and come back: the arm aims so the finger's line passes through the target, layered over the arm's own animation (never edited).",
+      "required": [
+        "side",
+        "target",
+        "start_seconds",
+        "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "One of: {object} (a mesh: its bounding-box centre for point_at, the nearest surface for touch), {object, bone} (a bone of an armature; for touch, the skin of that character over the bone, e.g. the character's own shoulder), {point: [x, y, z]} (world), {camera: true} (point_at only).",
+          "properties": {
+            "object": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "bone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "point": {
+              "$ref": "#/$defs/vec3"
+            },
+            "camera": {
+              "const": true
+            }
+          }
+        },
+        "finger": {
+          "enum": [
+            "index",
+            "middle",
+            "ring",
+            "pinky",
+            "thumb"
+          ],
+          "default": "index",
+          "description": "The finger that points / touches."
+        },
+        "hand_pose": {
+          "enum": [
+            "point",
+            "keep"
+          ],
+          "default": "point",
+          "description": "point: the other fingers curl (pointing gesture) and go back to what they were at the end; keep: the fingers are not animated."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "A key every N frames (a moving target or body is followed between them)."
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Whole window, ease in and out included."
+        },
+        "ease_in_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.4
+        },
+        "ease_out_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.4
+        }
+      }
+    },
+    "payload_touch": {
+      "type": "object",
+      "description": "Schema 1.4. Bring a fingertip onto a target's surface, hold it there (following the target if it moves) and take the hand back. Contact is measured on the meshes.",
+      "required": [
+        "side",
+        "target",
+        "touch_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "One of: {object} (a mesh: its bounding-box centre for point_at, the nearest surface for touch), {object, bone} (a bone of an armature; for touch, the skin of that character over the bone, e.g. the character's own shoulder), {point: [x, y, z]} (world), {camera: true} (point_at only).",
+          "properties": {
+            "object": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "bone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "point": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "finger": {
+          "enum": [
+            "index",
+            "middle",
+            "ring",
+            "pinky",
+            "thumb"
+          ],
+          "default": "index",
+          "description": "The finger that points / touches."
+        },
+        "hand_pose": {
+          "enum": [
+            "point",
+            "keep"
+          ],
+          "default": "point",
+          "description": "point: the other fingers curl (pointing gesture) and go back to what they were at the end; keep: the fingers are not animated."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "A key every N frames (a moving target or body is followed between them)."
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "touch_seconds": {
+          "$ref": "#/$defs/start_seconds",
+          "description": "Moment the fingertip arrives."
+        },
+        "approach_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 0.6
+        },
+        "hold_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "default": 0.4
+        },
+        "return_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 0.6
         }
       }
     }

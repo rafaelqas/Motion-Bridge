@@ -97,6 +97,26 @@ Para o personagem olhar para um objeto, para outro personagem, para a própria m
 - **Ordem com a pegada:** grave a pegada antes. O olhar é resolvido sobre a cena como ela está, inclusive o
   objeto na mão.
 
+## Apontar e tocar (`point_at` e `touch`, contrato 1.4)
+
+```json
+{"schema_version": "1.4", "command_id": "a1", "operation": "point_at", "character_id": "Mimic", "operation_id": "aponta",
+ "payload": {"side": "left", "target": {"object": "Estrela_0"}, "start_seconds": 8.6, "duration_seconds": 1.2}}
+{"schema_version": "1.4", "command_id": "t1", "operation": "touch", "character_id": "Mimic", "operation_id": "mao_peito",
+ "payload": {"side": "left", "target": {"object": "Mimic", "bone": "spine_04"}, "touch_seconds": 5.9}}
+```
+
+- **Calibração:** precisam da mão calibrada, porque o dedo que aponta vem do perfil. O braço vira uma camada
+  sobre a animação, e os dedos fazem o gesto de apontar e voltam ao que eram (`hand_pose: "keep"` deixa os dedos
+  como estão).
+- **`point_at`:** confira `point.report.max_aim_error_deg` (até ~2°).
+- **`touch`:** confira `touch.report.touching`, `contact_distance` e `penetration`. Para tocar o próprio corpo,
+  use `{object: <armature>, bone: <osso>}`: o ponto é a frente daquela parte, e o braço que toca é ignorado na
+  superfície.
+- **Fora de alcance:** `TARGET_OUT_OF_REACH`. O braço para esticado; aproxime o personagem ou mude o tempo.
+- **Conflitos:** clipes de dedo já gravados na janela dão `CHANNEL_CONFLICT`. Escolha uma janela livre ou use
+  `on_conflict: "replace_owned"`.
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.

@@ -34,7 +34,8 @@ from .grasp import (
     reach_window,
     snapshot_values,
 )
-from .look import DEFAULT_LIMITS_DEG, LOOK_SIDE, build_look_record, detect_head_chain, key_times, look_weights, parse_forward
+from .aim import finger_controls_at, window_weights
+from .look import DEFAULT_LIMITS_DEG, LOOK_SIDE, build_layer_record, build_look_record, detect_head_chain, key_times, look_weights, parse_forward
 from .gestures import GESTURES, Beat, HandPose, count_beats, describe_gestures, gesture_pose, wave_beats
 from .hands import FingerControl, channels_to_quaternion, pose_channel_values, quaternion_to_channels
 from .models import FINGERS, BoneChannelValues, FCurveSpec, bone_rotation_data_path, rotation_property
@@ -71,6 +72,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
+    "point_at", "touch",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -665,7 +667,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1069,6 +1071,104 @@ class Engine:
         result["look"] = {"operation_id": op, "target": payload["target"], "chain": chain, "report": report,
                           "window_seconds": [round(start, 6), round(end, 6)]}
         return result
+
+    def _op_point_at(self, ctx: Ctx) -> dict[str, Any]:
+        """Point a finger at a target over a time window (schema 1.4)."""
+        payload = ctx.payload
+        start = float(payload["start_seconds"])
+        end = start + float(payload["duration_seconds"])
+        ease_in = min(float(payload["ease_in_seconds"]), (end - start) / 2)
+        ease_out = min(float(payload["ease_out_seconds"]), (end - start) / 2)
+        return self._aim(ctx, "point", start, start + ease_in, end - ease_out, end, None)
+
+    def _op_touch(self, ctx: Ctx) -> dict[str, Any]:
+        """Bring a fingertip onto a target's surface and hold it there (schema 1.4)."""
+        payload = ctx.payload
+        t = float(payload["touch_seconds"])
+        start = max(0.0, t - float(payload["approach_seconds"]))
+        until = t + float(payload["hold_seconds"])
+        return self._aim(ctx, "touch", start, t, until, until + float(payload["return_seconds"]), t)
+
+    def _aim(self, ctx: Ctx, mode: str, start: float, full_from: float, full_until: float, end: float,
+             touch_seconds: float | None) -> dict[str, Any]:
+        """point_at / touch: the host aims the arm at each key; a layer over the arm's own animation, plus a pointing
+        finger pose that goes back, at the end, to what the fingers were doing before."""
+        payload = ctx.payload
+        cid = self._rig(ctx.character_id).character_id
+        side = payload["side"]
+        finger = payload["finger"]
+        profile, rt, _origin = self._profile(ctx, cid, "saved", (side,))
+        if rt.finger(side, finger) is None:
+            raise MBError("RIG_NOT_CALIBRATED", f"The {side} {finger} finger is not mapped.",
+                          {"joint": f"{side}.{finger}", "action": "run_calibration"})
+        side_doc = profile["sides"][side]
+        mapped = [f for f in FINGERS if rt.finger(side, f) is not None]
+        op = ctx.operation_id or f"{mode}_{side}_" + hashlib.sha256(
+            json.dumps(payload["target"], sort_keys=True).encode("utf-8")).hexdigest()[:8]
+        _state, committed = self._committed(cid)
+        context = [c for c in committed if c.operation_id != op]
+        if payload["hand_pose"] == "point":
+            pose = gesture_pose("point", 1.0, finger)
+            controls = {f: FingerControl(pose.curl.get(f, 0.0), pose.spread.get(f, 0.0)) for f in mapped}
+            if "thumb" in controls and rt.finger(side, "thumb").opposition is not None:
+                controls["thumb"] = FingerControl(controls["thumb"].curl, controls["thumb"].spread, pose.opposition or 0.0)
+        else:
+            held = finger_controls_at(context, side, full_from, mapped)
+            controls = {f: FingerControl(v["curl"], v.get("spread", 0.0)) for f, v in held["fingers"].items()}
+        values = {v.bone: list(v.values) for v in pose_channel_values(rt, side, controls)}
+        finger_bones = [j.bone for j in rt.finger(side, finger).joints]
+        tm = self.backend.time_map()
+        times = key_times(start, end, tm.rate, int(payload["sample_step_frames"]))
+        self._cancel_character_preview(ctx, cid)
+        solution = self.backend.solve_arm_aim({
+            "mode": mode, "character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "finger": finger,
+            "finger_bones": finger_bones, "finger_rotations": {b: values[b] for b in finger_bones if b in values},
+            "hand_rotations": values, "target": payload["target"], "times": times, "touch_seconds": touch_seconds,
+            "full_seconds": [full_from, full_until], "forward": self._forward_of(cid),
+        })
+        chain = list(solution["chain"])
+        weights = window_weights(times, start, full_from, full_until, end)
+        report = dict(solution.get("report", {}))
+        label = solution.get("target_label", json.dumps(payload["target"], sort_keys=True))
+        record = build_layer_record(op, mode, side, label, chain, solution["rotation_modes"], times,
+                                    solution["deltas"], weights, report)
+        record["grasp_seconds"] = round(full_from, 6)
+        record["target"] = payload["target"]
+        record["hash"] = reach_hash(record)
+        clips: list[HandClip] = []
+        if payload["hand_pose"] == "point":
+            back = finger_controls_at(context, side, start, mapped)
+            beats = []
+            if full_from - start > 1e-6:
+                beats += self._clips(ctx, rt, {"gesture": "point", "side": side, "start_seconds": start,
+                                               "duration_seconds": full_from - start, "finger": finger}, "gesture", op)
+            if end - full_until > 1e-6:
+                beats += self._clips(ctx, rt, dict(back, side=side, start_seconds=full_until,
+                                                   duration_seconds=end - full_until, easing="ease_in_out_cubic"), "pose", op)
+            for beat, clip in enumerate(beats):
+                clip.params = dict(clip.params, phase="aim" if beat == 0 and clip.gesture == "point" else "release",
+                                   beat=beat, aim=mode)
+                clip.clip_hash = clip.compute_hash()
+            clips = beats
+        if report.get("unreachable_keys"):
+            ctx.warn("TARGET_OUT_OF_REACH", f"The fingertip cannot reach the target at {report['unreachable_keys']} key(s); "
+                     "the arm stops at full extension there.", {"max_gap": report.get("max_gap")})
+        if report.get("max_aim_error_deg", 0) > 2.0 and mode == "point":
+            ctx.warn("POINT_IMPRECISE", f"The finger misses the target by up to {report['max_aim_error_deg']} degrees.",
+                     {"max_aim_error_deg": report["max_aim_error_deg"]})
+        result = self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"],
+                                      dict(payload, profile_source="saved"), [record])
+        result[mode] = {"operation_id": op, "side": side, "target": payload["target"], "finger": finger, "chain": chain,
+                        "window_seconds": [round(start, 6), round(end, 6)],
+                        "full_seconds": [round(full_from, 6), round(full_until, 6)], "report": report}
+        return result
+
+    def _forward_of(self, cid: str) -> tuple[float, float, float]:
+        """The character's front (armature space), from its eyes when it has them; -Y otherwise."""
+        try:
+            return tuple(detect_head_chain(self.backend.read_rig(cid))["forward"])
+        except MBError:
+            return (0.0, -1.0, 0.0)
 
     def _plan_or_commit(self, ctx: Ctx, cid: str, profile: dict[str, Any], rt: ProfileRuntime, clips: list[HandClip],
                         output: str, payload: dict[str, Any], reaches: list[dict[str, Any]] | None = None) -> dict[str, Any]:

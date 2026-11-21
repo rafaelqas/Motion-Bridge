@@ -1,0 +1,169 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "args": {
+  "character": "Mimic",
+  "mode": "point",
+  "side": "left",
+  "finger": "index",
+  "object": "Estrela_0",
+  "bone": null,
+  "start": 8.6,
+  "duration": 1.2,
+  "on_conflict": null,
+  "ease": 0.35,
+  "approach": 0.6,
+  "back": 0.6,
+  "out": "dist/bench/mimic_point"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "fidelity": {
+     "passed": true,
+     "max_error_deg": 1.79537,
+     "worst_location": {
+      "bone": "pinky_02_r_jnt",
+      "frame": 399
+     },
+     "tolerance_deg": 2.5,
+     "missing_bones": []
+    },
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_point",
+      "bone": "hand_l",
+      "seconds": 9.466667
+     }
+    }
+   }
+  },
+  "points_at_target": {
+   "ok": true,
+   "detail": {
+    "max_after_deg": 0.9,
+    "median_before_deg": 168.28
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     254.0,
+     258.0,
+     296.0,
+     305.0
+    ],
+    "max_moved": 2.9793738082529655e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_point",
+  "side": "left",
+  "target": {
+   "object": "Estrela_0"
+  },
+  "finger": "index",
+  "chain": [
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l"
+  ],
+  "window_seconds": [
+   8.6,
+   9.8
+  ],
+  "full_seconds": [
+   8.95,
+   9.45
+  ],
+  "report": {
+   "unreachable_keys": 0,
+   "max_gap": 0.0,
+   "measured_on": "evaluated_pose",
+   "finger_radius": 0.29816,
+   "max_aim_error_deg": 1.162
+  }
+ },
+ "solve_seconds": 1.14,
+ "aim": {
+  "frames": [
+   270.0,
+   271.0,
+   272.0,
+   273.0,
+   274.0,
+   275.0,
+   276.0,
+   277.0,
+   278.0,
+   279.0,
+   280.0,
+   281.0,
+   282.0,
+   283.0,
+   284.0
+  ],
+  "before_deg": [
+   167.44,
+   167.41,
+   167.59,
+   167.96,
+   168.28,
+   168.43,
+   168.45,
+   168.48,
+   168.5,
+   168.28,
+   167.99,
+   167.8,
+   168.04,
+   169.76,
+   170.3
+  ],
+  "after_deg": [
+   0.0,
+   0.9,
+   0.87,
+   0.52,
+   0.2,
+   0.05,
+   0.0,
+   0.13,
+   0.28,
+   0.09,
+   0.2,
+   0.0,
+   0.0,
+   0.62,
+   0.86
+  ]
+ },
+ "images": [
+  "point_8.65s.png",
+  "point_9.20s.png",
+  "point_9.75s.png"
+ ],
+ "passed": true
+}

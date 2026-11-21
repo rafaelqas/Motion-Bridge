@@ -3,6 +3,26 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.7.0] — 2026-11-21 (ciclo 7: apontar e tocar)
+
+### Adicionado
+- `point_at` (contrato 1.4): um dedo aponta para um objeto, um osso, um ponto ou a câmera durante uma janela e
+  volta. O braço mira até a linha do dedo passar pelo alvo, seguindo-o se ele se mover.
+- `touch` (contrato 1.4): a ponta do dedo pousa na superfície de um objeto, de um ponto ou de uma parte do
+  corpo, inclusive do próprio personagem (`{object, bone}`), fica lá e volta. O contato é calibrado e medido na
+  malha (folga e penetração).
+- Nas duas operações:
+  - o resultado é uma camada sobre a animação do braço, sem editá-la;
+  - os dedos fazem o gesto de apontar e, no fim, voltam ao estado que tinham;
+  - um alvo fora de alcance é relatado (`TARGET_OUT_OF_REACH`).
+  Veja o [ADR-012](docs/ADR/ADR-012-point-touch.md).
+- Ferramentas MCP `motionbridge_point_at` e `motionbridge_touch`.
+- Benchmark `scripts/bench_aim.py`: no show, a garra esquerda do Mimic aponta uma estrela (até 0,9°) e toca o
+  próprio peito (pele encostando, 0,02 de afundamento) ([relatório](docs/reports/cycle-007.md)).
+
+### Alterado
+- Versões: plugin 0.7.0 e contrato 1.4. Comandos 1.0 a 1.3 continuam válidos.
+
 ## [0.6.0] — 2026-11-20 (ciclo 6: olhar para um alvo)
 
 ### Adicionado
