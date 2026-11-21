@@ -1,4 +1,4 @@
-"""walk (schema 1.7, footfalls 1.8) contract with a canned host solver: travel that stays, arms swinging, conflicts."""
+"""walk (schema 1.7, footfalls 1.8, ground 1.9) contract with a canned host solver: travel that stays, arms swinging, conflicts."""
 
 import unittest
 
@@ -147,7 +147,12 @@ class WalkContractTests(ContractCase):
                                                                          "turn_deg": 10, "land_seconds": 2.0}]
         self.assertOk(self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "footfalls": falls},
                                    character_id="R", operation_id="f"))
-        self.assertEqual(self.backend.requests[0]["footfalls"], falls)
+        sent = self.backend.requests[0]["footfalls"]
+        self.assertEqual([f.pop("contact") for f in sent], ["ankle", "ankle"])  # the schema's default (1.9)
+        for f in sent:
+            if "at" in f and f["at"].get("up") == 0:
+                del f["at"]["up"]
+        self.assertEqual(sent, falls)
 
     def test_footfalls_do_not_mix_with_planned_forms(self):
         resp = self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "distance": 1.0,
@@ -160,6 +165,33 @@ class WalkContractTests(ContractCase):
         resp = self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "footfalls": [{"foot": "left"}]},
                             character_id="R")
         self.assertIn(resp["error"]["code"], ("INVALID_SCHEMA", "INVALID_PARAMETER"))
+
+    # ground and contact (schema 1.9)
+    def test_ground_and_contact_are_passed_through(self):
+        falls = [{"foot": "left", "at": {"forward": 0.4, "left": 0.1, "up": 0.2}, "contact": "ball"}]
+        self.assertOk(self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "footfalls": falls, "ground": "given"},
+                                   character_id="R", operation_id="g"))
+        req = self.backend.requests[0]
+        self.assertEqual((req["ground"], req["footfalls"][0]["contact"], req["footfalls"][0]["at"]["up"]),
+                         ("given", "ball", 0.2))
+        self.assertOk(self.walk(op="s", ground="surface", ground_objects=["Floor", "Stairs"]))
+        req = self.backend.requests[1]
+        self.assertEqual((req["ground"], req["ground_objects"]), ("surface", ["Floor", "Stairs"]))
+        self.assertOk(self.walk(op="f"))
+        self.assertEqual(self.backend.requests[2]["ground"], "flat")
+
+    def test_ground_combinations_are_checked(self):
+        cases = [({"distance": 1.0, "ground": "given"}, "payload.ground"),
+                 ({"distance": 1.0, "ground": "surface"}, "payload.ground_objects"),
+                 ({"distance": 1.0, "ground_objects": ["Floor"]}, "payload.ground"),
+                 ({"footfalls": [{"foot": "left", "at": {"forward": 0.4, "up": 0.2}}]}, "payload.footfalls[0].at.up"),
+                 ({"footfalls": [{"foot": "left", "at": {"forward": 0.4, "up": 0.2}}], "ground": "surface",
+                   "ground_objects": ["Floor"]}, "payload.footfalls[0].at.up")]
+        for payload, field in cases:
+            resp = self.run_cmd(self.engine, "walk", dict({"start_seconds": 1.0}, **payload), character_id="R")
+            self.assertCode(resp, "INVALID_PARAMETER")
+            self.assertEqual(resp["error"]["details"]["field"], field, payload)
+        self.assertEqual(self.backend.requests, [])
 
     def test_an_unreachable_foot_is_refused(self):
         solve = self.backend.solve_walk

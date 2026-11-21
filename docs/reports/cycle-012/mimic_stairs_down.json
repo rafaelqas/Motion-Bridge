@@ -1,0 +1,472 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\mimic\\mimic_lab.blend",
+ "payload": {
+  "start_seconds": 1.0,
+  "steps_per_second": 1.2,
+  "footfalls": [
+   {
+    "foot": "left",
+    "at": {
+     "forward": 15.0,
+     "left": 3.8
+    },
+    "contact": "heel"
+   },
+   {
+    "foot": "right",
+    "at": {
+     "forward": 16.2,
+     "left": -3.8
+    },
+    "contact": "heel"
+   },
+   {
+    "foot": "left",
+    "at": {
+     "forward": 27.7,
+     "left": 3.8
+    },
+    "contact": "heel"
+   },
+   {
+    "foot": "right",
+    "at": {
+     "forward": 28.9,
+     "left": -3.8
+    },
+    "contact": "heel"
+   }
+  ],
+  "ground": "surface",
+  "ground_objects": [
+   "MB_bench_floor",
+   "MB_bench_step_0",
+   "MB_bench_step_1"
+  ]
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": [],
+    "already_there": 1
+   }
+  },
+  "solver_foot_error_small": {
+   "ok": true,
+   "detail": {
+    "max_foot_error": 4e-06,
+    "leg_length": 23.13112
+   }
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": []
+   }
+  },
+  "footfalls_where_asked": {
+   "ok": true,
+   "detail": {
+    "max_error": 0.0,
+    "footfall": null,
+    "leg_length": 23.13112
+   }
+  },
+  "planted_feet_do_not_slide": {
+   "ok": true,
+   "detail": {
+    "max_slide": 8e-06,
+    "at": {
+     "foot": "left",
+     "frame": 69
+    },
+    "leg_length": 23.13112
+   }
+  },
+  "legs_reach_the_feet": {
+   "ok": true,
+   "detail": {
+    "max_gap": 1e-06
+   }
+  },
+  "knees_never_reversed": {
+   "ok": true,
+   "detail": {
+    "frames": 0,
+    "first": [],
+    "knee_sign": {
+     "left": 1.0,
+     "right": 1.0
+    }
+   }
+  },
+  "feet_rest_on_the_ground": {
+   "ok": true,
+   "detail": {
+    "max_error": 0.012204,
+    "footfall": 1,
+    "start_gap": {
+     "left": 1.4e-05,
+     "right": 0.0
+    },
+    "leg_length": 23.13112,
+    "feet_vertices": 1724
+   }
+  },
+  "no_foot_in_the_ground": {
+   "ok": true,
+   "detail": {
+    "max_sink": 1e-06,
+    "at": {
+     "frame": 112,
+     "foot": "right"
+    }
+   }
+  },
+  "arrived": {
+   "ok": true,
+   "detail": {
+    "moved": 29.19533,
+    "asked": 29.19533
+   }
+  },
+  "turned": {
+   "ok": true,
+   "detail": {
+    "turned_deg": -0.0,
+    "asked_deg": 0.0
+   }
+  },
+  "stays_after_the_walk": {
+   "ok": true,
+   "detail": {
+    "after": 29.19533,
+    "turn_after_deg": -0.0
+   }
+  },
+  "unchanged_before_the_walk": {
+   "ok": true,
+   "detail": {
+    "max_moved": 3.5762786865234375e-07
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 0
+   }
+  }
+ },
+ "built_ground": [
+  "MB_bench_floor",
+  "MB_bench_step_0",
+  "MB_bench_step_1"
+ ],
+ "baseline_violations": 1,
+ "result": {
+  "operation_id": "bench_walk",
+  "window_seconds": [
+   1.0,
+   5.0
+  ],
+  "end_seconds": 5.0,
+  "plan": {
+   "pattern": "custom",
+   "lead": "left",
+   "steps": 4,
+   "distance": 29.19533,
+   "direction_deg": 0.0,
+   "turn_deg": 0.0,
+   "step_seconds": 0.8333,
+   "step_length": 7.45014,
+   "target": null,
+   "direction_world": [
+    0.0,
+    -1.0,
+    -0.0
+   ],
+   "footfalls": [
+    {
+     "foot": "left",
+     "at": {
+      "forward": 15.0,
+      "left": 3.8
+     },
+     "contact": "heel",
+     "turn_deg": 0.0,
+     "lift_seconds": 1.416667,
+     "land_seconds": 2.083333,
+     "swing_lift": 3.73265,
+     "swing_raised_by": {
+      "point": "heel",
+      "u": 0.8
+     },
+     "position_world": [
+      3.80056,
+      -17.45016,
+      -0.51576
+     ],
+     "ground": {
+      "height": -2.89139,
+      "slope_deg": 0.0,
+      "edge": false
+     }
+    },
+    {
+     "foot": "right",
+     "at": {
+      "forward": 16.2,
+      "left": -3.8
+     },
+     "contact": "heel",
+     "turn_deg": 0.0,
+     "lift_seconds": 2.25,
+     "land_seconds": 2.916667,
+     "swing_lift": 2.77573,
+     "position_world": [
+      -3.8,
+      -18.65016,
+      -0.51577
+     ],
+     "ground": {
+      "height": -2.89139,
+      "slope_deg": 0.0,
+      "edge": false
+     }
+    },
+    {
+     "foot": "left",
+     "at": {
+      "forward": 27.7,
+      "left": 3.8
+     },
+     "contact": "heel",
+     "turn_deg": 0.0,
+     "lift_seconds": 3.083333,
+     "land_seconds": 3.75,
+     "swing_lift": 2.77573,
+     "position_world": [
+      3.80055,
+      -30.15016,
+      -3.40716
+     ],
+     "ground": {
+      "height": -5.78278,
+      "slope_deg": 0.0,
+      "edge": false
+     }
+    },
+    {
+     "foot": "right",
+     "at": {
+      "forward": 28.9,
+      "left": -3.8
+     },
+     "contact": "heel",
+     "turn_deg": 0.0,
+     "lift_seconds": 3.916667,
+     "land_seconds": 4.583333,
+     "swing_lift": 2.77573,
+     "position_world": [
+      -3.80001,
+      -31.35016,
+      -3.40715
+     ],
+     "ground": {
+      "height": -5.78278,
+      "slope_deg": 0.0,
+      "edge": false
+     }
+    }
+   ]
+  },
+  "arms": {
+   "left": {
+    "swing": true,
+    "bone": "upperarm_l",
+    "amplitude_deg": 14.0
+   },
+   "right": {
+    "swing": true,
+    "bone": "upperarm_r",
+    "amplitude_deg": 14.0
+   }
+  },
+  "chain": [
+   "root",
+   "pelvis",
+   "foot_l.001",
+   "foot_r.001",
+   "calf_l.001",
+   "calf_r.001",
+   "ball_l",
+   "ball_r",
+   "upperarm_l",
+   "upperarm_r"
+  ],
+  "report": {
+   "legs_mode": {
+    "left": "rig_ik",
+    "right": "rig_ik"
+   },
+   "travel_bone": "root",
+   "ground": "surface",
+   "foot_points": {
+    "left": "mesh",
+    "right": "mesh"
+   },
+   "start_soles_world": {
+    "left": {
+     "heel": [
+      3.838219,
+      0.895313,
+      -0.394319
+     ],
+     "ball": [
+      3.838015,
+      -5.069964,
+      -0.394319
+     ],
+     "toe": [
+      3.837895,
+      -8.58546,
+      -0.394319
+     ],
+     "mid": [
+      3.838117,
+      -2.087326,
+      -0.394319
+     ],
+     "ankle": [
+      3.838783,
+      -1.554841,
+      2.375625
+     ]
+    },
+    "right": {
+     "heel": [
+      -3.838472,
+      0.895342,
+      -0.394334
+     ],
+     "ball": [
+      -3.838027,
+      -5.069937,
+      -0.394334
+     ],
+     "toe": [
+      -3.837765,
+      -8.585236,
+      -0.394335
+     ],
+     "mid": [
+      -3.838249,
+      -2.087297,
+      -0.394334
+     ],
+     "ankle": [
+      -3.838466,
+      -1.554819,
+      2.375626
+     ]
+    }
+   },
+   "max_ground_height": 5.78278,
+   "max_slope_deg": 0.0,
+   "max_swing_lift": 3.73265,
+   "forward_world": [
+    -1e-06,
+    -1.0,
+    -0.0
+   ],
+   "effectors": {
+    "left": "foot_l.001",
+    "right": "foot_r.001"
+   },
+   "poles": [
+    "calf_l.001",
+    "calf_r.001"
+   ],
+   "toe_points": {
+    "left": [
+     "ball_l",
+     "head"
+    ],
+    "right": [
+     "ball_r",
+     "head"
+    ]
+   },
+   "foot_roll_deg": 18.48,
+   "leg_length": 23.13112,
+   "max_foot_error": 4e-06,
+   "max_pelvis_error": 4e-06,
+   "unreachable_keys": 0,
+   "max_hips_drop": 3.52621,
+   "knee_reversed_keys": 0,
+   "knee_reversed_at": [],
+   "knee_sign": {
+    "left": 1.0,
+    "right": 1.0
+   },
+   "ik_legs_seeded": [],
+   "toes_kept_flat": {
+    "left": "ball_l",
+    "right": "ball_r"
+   },
+   "solve_seconds": 1.26,
+   "measured_on": "evaluated_pose",
+   "pelvis": "pelvis",
+   "legs": {
+    "left": [
+     "thigh_l",
+     "calf_l",
+     "foot_l"
+    ],
+    "right": [
+     "thigh_r",
+     "calf_r",
+     "foot_r"
+    ]
+   },
+   "root": "root",
+   "detection_notes": [
+    "the left foot 'foot_l' is not a child of the shin (an IK rig?)",
+    "the right foot 'foot_r' is not a child of the shin (an IK rig?)"
+   ],
+   "arm_swing_max_error_deg": 0.0
+  }
+ },
+ "warnings": [],
+ "solve_seconds": 1.92,
+ "leg_images": [
+  "legs_00.png",
+  "legs_01.png",
+  "legs_02.png",
+  "legs_03.png",
+  "legs_04.png",
+  "legs_05.png",
+  "legs_06.png",
+  "legs_07.png"
+ ],
+ "images": [
+  "walk_00.png",
+  "walk_01.png",
+  "walk_02.png",
+  "walk_03.png",
+  "walk_04.png",
+  "walk_05.png",
+  "walk_06.png",
+  "walk_07.png"
+ ],
+ "passed": true
+}

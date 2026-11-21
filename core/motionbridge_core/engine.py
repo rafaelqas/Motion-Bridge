@@ -681,7 +681,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1358,7 +1358,7 @@ class Engine:
 
     def _op_walk(self, ctx: Ctx) -> dict[str, Any]:
         """Walk with planted feet: a distance in a direction, or to a target; side-steps and turns (schema 1.7); or
-        exactly the footfalls the agent gives (schema 1.8).
+        exactly the footfalls the agent gives (schema 1.8); on flat ground, given heights or scene surfaces (1.9).
 
         The host plans the steps (core ``gait``) or takes the given ones, refuses footfalls no body can do, solves the
         legs and verifies the feet and knees on the evaluated pose. The travel stays after the walk (the character
@@ -1386,9 +1386,26 @@ class Engine:
         elif not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
             raise MBError("INVALID_PARAMETER", "Say where to walk: footfalls, distance (with direction_deg), target, "
                           "or turn_deg.", {"field": "payload"})
+        ground = payload.get("ground", "flat")
+        if ground == "given" and not payload.get("footfalls"):
+            raise MBError("INVALID_PARAMETER", "ground 'given' takes the height from each footfall; pass footfalls.",
+                          {"field": "payload.ground", "action": "use ground 'surface' to walk on objects by intent"})
+        if ground == "surface" and not payload.get("ground_objects"):
+            raise MBError("INVALID_PARAMETER", "ground 'surface' needs ground_objects (the meshes the feet walk on).",
+                          {"field": "payload.ground_objects"})
+        if payload.get("ground_objects") and ground != "surface":
+            raise MBError("INVALID_PARAMETER", "ground_objects is used only with ground 'surface'.",
+                          {"field": "payload.ground"})
+        if ground != "given":
+            for i, f in enumerate(payload.get("footfalls") or []):
+                if (f.get("at") or {}).get("up"):
+                    raise MBError("INVALID_PARAMETER", "at.up is a ground height: it needs ground 'given'.",
+                                  {"field": f"payload.footfalls[{i}].at.up", "ground": ground,
+                                   "action": "set ground to 'given', or leave up out"})
         self._cancel_character_preview(ctx, cid)
         request = {k: payload[k] for k in ("start_seconds", "distance", "direction_deg", "target", "stop_distance", "face",
-                                           "turn_deg", "duration_seconds", "lead", "footfalls") if k in payload}
+                                           "turn_deg", "duration_seconds", "lead", "footfalls", "ground_objects") if k in payload}
+        request["ground"] = ground
         request.update({k: float(payload.get(k, WALK_DEFAULTS[k])) for k in
                         ("step_length", "steps_per_second", "swing_fraction", "lift", "sway", "crouch",
                          "max_turn_per_step_deg", "foot_roll_deg")})

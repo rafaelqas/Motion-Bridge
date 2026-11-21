@@ -145,5 +145,25 @@ class GaitTests(unittest.TestCase):
                       {"foot": "left", "land_seconds": 1.2, "swing_seconds": 0.4}], "lift_before_landing")
 
 
+    # ground heights (schema 1.9)
+    def test_the_body_rises_with_the_feet(self):
+        plan = gait.plan_footfalls([{"foot": "left", "x": 0.4, "y": 0.1, "yaw": 0.0, "z": 0.2},
+                                    {"foot": "right", "x": 0.5, "y": -0.1, "yaw": 0.0, "z": 0.2}])
+        sched = gait.schedule(plan, 1.0, 0.5)
+        self.assertEqual([p["z"] for p in sched["plants"]["left"]], [0.0, 0.2])
+        self.assertAlmostEqual(gait.body_at(sched, 1.0)["z"], 0.0)
+        self.assertAlmostEqual(gait.body_at(sched, sched["end_seconds"])["z"], 0.2, places=6)
+        zs = [gait.body_at(sched, 1.0 + 0.05 * i)["z"] for i in range(int((sched["end_seconds"] - 1.0) / 0.05) + 1)]
+        self.assertTrue(all(b >= a - 1e-9 for a, b in zip(zs, zs[1:])))  # it only goes up
+
+    def test_a_swing_steps_up_early_and_down_late(self):
+        self.assertGreater(gait.swing_rise(0.3, 1.0), gait.swing_rise(0.3, 0.0))
+        self.assertLess(gait.swing_rise(0.3, -1.0), 1e-9)  # stepping down: still over the old ground
+        self.assertAlmostEqual(gait.swing_rise(0.6, 1.0), 1.0)  # stepping up: at the new height by 60%
+        for r in (-1.0, 0.0, 1.0):
+            self.assertEqual((gait.swing_rise(0.0, r), gait.swing_rise(1.0, r)), (0.0, 1.0))
+        self.assertIn("u", gait.foot_at(gait.schedule(gait.plan_steps(1.0, 0.0, step_length=0.4), 0.0, 0.5),
+                                        "left", 0.6))
+
 if __name__ == "__main__":
     unittest.main()

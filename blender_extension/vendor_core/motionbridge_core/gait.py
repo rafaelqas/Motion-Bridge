@@ -1,10 +1,11 @@
-"""walk (schema 1.7, explicit footfalls 1.8): the step plan, pure Python (no Blender).
+"""walk (schema 1.7, explicit footfalls 1.8, ground heights 1.9): the step plan, pure Python (no Blender).
 
 The host measures the character (leg length, where the feet are) and turns this plan into poses; everything here
 is in "path space", relative to the walk's start: ``x`` forward and ``y`` toward the character's left (scene units)
 are how far the character's transform has moved, ``yaw`` how far it has turned about the world's up axis (degrees,
 + toward the left). A footfall carries the transform of the foot it lands: the foot's own animated pose, moved by
-(x, y, yaw). ``s`` is the same travel measured along the walk direction.
+(x, y, yaw). ``s`` is the same travel measured along the walk direction. ``z`` (1.9) is how far up the ground
+under a footfall is from the ground under that foot at the start (0 on flat ground); the host measures it.
 
 There are two ways to get footfalls, and everything after them is shared:
 
@@ -19,7 +20,8 @@ There are two ways to get footfalls, and everything after them is shared:
   over the first footfalls, at most ``max_turn_per_step_deg`` each; turning on the spot is a walk of distance 0.
 * **Timing.** Half a step to shift the weight, then one footfall every ``step_seconds``; the foot is in the air for ``swing_fraction`` of it (the rest is
   double support) and the walk ends half a step after the last landing, when the body has settled.
-* **Body.** The pelvis travels with the average of the feet, smoothed over one step (it starts and stops gently);
+* **Body.** The pelvis travels with the average of the feet (height included), smoothed over one step (it starts
+  and stops gently);
   it sways toward the foot that carries the weight. Its height is not decided here: the host lowers it as much as
   the legs need to reach the planted feet (that is where the natural bob of a walk comes from).
 * **Arms** swing opposite to the legs: an arm goes forward while the other side's foot is ahead of the body.
@@ -206,7 +208,7 @@ def schedule(plan: dict[str, Any], start: float, step_seconds: float,
              swing_fraction: float = WALK_DEFAULTS["swing_fraction"]) -> dict[str, Any]:
     """Times of each footfall (lift and landing) and of the end of the walk; per foot, its plants in order."""
     times = footfall_times(plan["footfalls"], start, step_seconds, swing_fraction)
-    plants: dict[str, list[dict[str, float]]] = {side: [{"t": start, "s": 0.0, "x": 0.0, "y": 0.0, "yaw": 0.0}]
+    plants: dict[str, list[dict[str, float]]] = {side: [{"t": start, "s": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}]
                                                  for side in SIDES}
     swings: dict[str, list[dict[str, float]]] = {side: [] for side in SIDES}
     falls = []
@@ -214,7 +216,8 @@ def schedule(plan: dict[str, Any], start: float, step_seconds: float,
         falls.append(dict(f, lift_seconds=round(lift, 6), land_seconds=round(land, 6)))
         swings[f["foot"]].append({"lift": lift, "land": land, "from": len(plants[f["foot"]]) - 1,
                                   "to": len(plants[f["foot"]])})
-        plants[f["foot"]].append({"t": land, "s": f.get("s", 0.0), "x": f["x"], "y": f["y"], "yaw": f["yaw"]})
+        plants[f["foot"]].append({"t": land, "s": f.get("s", 0.0), "x": f["x"], "y": f["y"], "z": f.get("z", 0.0),
+                                  "yaw": f["yaw"]})
     last_land = max(f["land_seconds"] for f in falls)
     return dict(plan, start_seconds=start, step_seconds=step_seconds, swing_fraction=swing_fraction,
                 footfalls=falls, plants=plants, swings=swings, end_seconds=round(last_land + 0.5 * step_seconds, 6))
@@ -222,43 +225,58 @@ def schedule(plan: dict[str, Any], start: float, step_seconds: float,
 
 def foot_at(sched: dict[str, Any], side: str, t: float) -> dict[str, Any]:
     """Where a foot is at a time: between plant ``from`` and plant ``to`` (equal when planted) with ``blend``
-    (smoothstep, 0..1) and ``lift`` (0..1 of the clearance)."""
+    (smoothstep, 0..1), ``lift`` (0..1 of the clearance) and ``u`` (0..1 of the swing time)."""
     plants = sched["plants"][side]
     for sw in sched["swings"][side]:
         if t < sw["lift"]:
-            return {"from": sw["from"], "to": sw["from"], "blend": 0.0, "lift": 0.0, "planted": True}
+            return {"from": sw["from"], "to": sw["from"], "blend": 0.0, "lift": 0.0, "u": 0.0, "planted": True}
         if t < sw["land"]:
             u = (t - sw["lift"]) / (sw["land"] - sw["lift"])
             return {"from": sw["from"], "to": sw["to"], "blend": _smooth(u), "lift": math.sin(math.pi * u),
-                    "planted": False}
+                    "u": u, "planted": False}
     k = len(plants) - 1
-    return {"from": k, "to": k, "blend": 0.0, "lift": 0.0, "planted": True}
+    return {"from": k, "to": k, "blend": 0.0, "lift": 0.0, "u": 0.0, "planted": True}
 
 
-def _foot_xy(sched: dict[str, Any], side: str, t: float) -> tuple[float, float, float]:
+def swing_rise(u: float, rise: float) -> float:
+    """0..1: how much of the height change a swing has made at ``u``. Stepping up the foot rises first and then
+    moves over (it clears the step's edge); stepping down it moves over first and then goes down."""
+    if rise > 0:
+        return _smooth(u / 0.6)
+    if rise < 0:
+        return _smooth((u - 0.4) / 0.6)
+    return _smooth(u)
+
+
+def _foot_xy(sched: dict[str, Any], side: str, t: float) -> tuple[float, float, float, float]:
+    """x, y, yaw, z of a foot at a time."""
     f = foot_at(sched, side, t)
     a, b = sched["plants"][side][f["from"]], sched["plants"][side][f["to"]]
     u = f["blend"]
-    return a["x"] + (b["x"] - a["x"]) * u, a["y"] + (b["y"] - a["y"]) * u, a["yaw"] + (b["yaw"] - a["yaw"]) * u
+    za, zb = a.get("z", 0.0), b.get("z", 0.0)
+    return (a["x"] + (b["x"] - a["x"]) * u, a["y"] + (b["y"] - a["y"]) * u, a["yaw"] + (b["yaw"] - a["yaw"]) * u,
+            za + (zb - za) * swing_rise(f["u"], zb - za))
 
 
 def body_at(sched: dict[str, Any], t: float) -> dict[str, float]:
-    """Pelvis travel (x, y; ``s`` along the walk direction) and turn (the feet's average, smoothed over one step)
+    """Pelvis travel (x, y, z; ``s`` along the walk direction) and turn (the feet's average, smoothed over one step)
     and sway (+ toward the left foot)."""
     T = sched["step_seconds"]
     n = 12
-    x = y = yaw = 0.0
+    x = y = yaw = z = 0.0
     for i in range(n + 1):
         ti = t - T / 2 + T * i / n
         w = 0.5 if i in (0, n) else 1.0  # trapezoid
         for side in SIDES:
-            fx, fy, fyaw = _foot_xy(sched, side, ti)
+            fx, fy, fyaw, fz = _foot_xy(sched, side, ti)
             x += w * fx
             y += w * fy
             yaw += w * fyaw
+            z += w * fz
     x /= 2 * n
     y /= 2 * n
     yaw /= 2 * n
+    z /= 2 * n
     d = math.radians(sched["direction_deg"])
     sway = 0.0
     for side in SIDES:  # while a foot swings the weight is on the other one
@@ -268,7 +286,7 @@ def body_at(sched: dict[str, Any], t: float) -> dict[str, float]:
                 sway += (1.0 if other(side) == "left" else -1.0) * math.sin(math.pi * u)
     if sched["pattern"] == "side":
         sway *= 0.5
-    return {"x": x, "y": y, "s": x * math.cos(d) + y * math.sin(d), "yaw": yaw, "sway": sway}
+    return {"x": x, "y": y, "z": z, "s": x * math.cos(d) + y * math.sin(d), "yaw": yaw, "sway": sway}
 
 
 def arms_at(sched: dict[str, Any], t: float, body: dict[str, float] | None = None) -> dict[str, float]:
@@ -281,7 +299,7 @@ def arms_at(sched: dict[str, Any], t: float, body: dict[str, float] | None = Non
     yaw = math.radians(body["yaw"])
     out = {}
     for side in SIDES:
-        fx, fy, _fyaw = _foot_xy(sched, other(side), t)
+        fx, fy, _fyaw, _fz = _foot_xy(sched, other(side), t)
         ahead = (fx - body["x"]) * math.cos(yaw) + (fy - body["y"]) * math.sin(yaw)
         out[side] = max(-1.0, min(1.0, ahead / half))
     return out
@@ -296,4 +314,4 @@ def sample(sched: dict[str, Any], times: Sequence[float]) -> list[dict[str, Any]
     return out
 
 
-__all__ = ["WALK_DEFAULTS", "SIDES", "MIN_SWING_SECONDS", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "body_at", "arms_at", "sample", "other"]
+__all__ = ["WALK_DEFAULTS", "SIDES", "MIN_SWING_SECONDS", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "swing_rise", "body_at", "arms_at", "sample", "other"]

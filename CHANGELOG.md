@@ -3,6 +3,35 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.12.0] — 2026-11-21 (ciclo 12: chão irregular e ponto do pé)
+
+### Adicionado
+- `walk.ground` (contrato 1.9). Veja o [ADR-017](docs/ADR/ADR-017-chao-e-ponto-do-pe.md).
+  - `surface` + `ground_objects`: os pés pisam no topo das malhas da cena (degraus, rampas, terreno), com
+    `footfalls` ou por intenção.
+  - `given`: cada pegada diz a altura do chão (`at.up` ou a altura de `point`).
+  - O pé sobe e desce com o chão, inclina numa rampa e fica reto sobre uma borda; o corpo sobe junto.
+  - Ao subir, o pé sobe antes de avançar; ao descer, avança antes de descer. Sobre uma superfície, o balanço sobe
+    só o necessário para a sola não raspar (`swing_lift`).
+- `footfalls[].contact` (`ankle`, `heel`, `ball`, `toe`): qual ponto do pé fica exatamente sobre o lugar pedido,
+  medido na malha do próprio pé.
+- Novas recusas: `no_ground_under_foot`, `foot_off_edge`, `slope_too_steep`, `step_too_high`, `swing_hits_ground`.
+- Benchmark:
+  - `--build-ground` monta chão, degraus e rampas em pernas;
+  - novas verificações `feet_rest_on_the_ground` e `no_foot_in_the_ground`, medidas nos vértices do pé;
+  - câmera de perfil que acompanha o corpo, com setas do joelho e da ponta do pé.
+
+  São 15 casos aprovados ([relatório](docs/reports/cycle-012.md)).
+
+### Corrigido
+- O rolamento do calcanhar empurrava os dedos para dentro do chão (até 2,4% da perna na Miku). Isso já acontecia
+  desde a 0.10.0 e nunca tinha sido medido. Agora o osso dos dedos fica plano enquanto o pé gira na articulação. Sem
+  osso de dedo, o pé gira na ponta da sola (medida na malha; sem malha, na ponta do osso do pé).
+
+### Alterado
+- Versões: plugin 0.12.0, motor 0.7.0 e contrato 1.9. Comandos 1.0 a 1.8 continuam válidos. No chão plano, pegadas,
+  queda do quadril e escorregamento continuam os mesmos; a única diferença é que agora os dedos ficam planos.
+
 ## [0.11.0] — 2026-11-21 (ciclo 11: pegadas controladas pelo agente)
 
 ### Adicionado

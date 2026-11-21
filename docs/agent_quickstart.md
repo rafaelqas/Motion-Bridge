@@ -202,7 +202,52 @@ Em vez de dizer para onde ir, diga onde cada pé pousa. O plugin não escolhe na
 
   Corrija aquela pegada e reenvie.
 - **Planejar, editar, reenviar:** a resposta de qualquer `walk`, inclusive por `distance` ou `target`, traz
-  `walk.plan.footfalls` neste mesmo formato (`at`, `turn_deg`, `lift_seconds`, `land_seconds`).
+  `walk.plan.footfalls` neste mesmo formato (`at`, `contact`, `turn_deg`, `lift_seconds`, `land_seconds`).
+
+## Chão irregular e ponto do pé (`walk.ground`, `contact`, contrato 1.9)
+
+Por padrão o chão é plano, na altura em que o personagem está em `start_seconds`. Há outras duas formas:
+
+- **`ground: "surface"` e `ground_objects`:** os pés pisam no topo das malhas listadas, como degraus, rampas ou
+  terreno. Inclua também o chão. Este modo funciona com `footfalls` e também por intenção (`distance`, `target`).
+- **`ground: "given"`:** cada pegada diz a altura do chão onde pousa, sem nenhuma malha. A altura vem de `at.up`
+  (relativa ao chão onde aquele pé estava no início) ou da altura de `point`. Exige `footfalls`.
+
+`contact` diz qual ponto do pé fica exatamente sobre `at`/`point`: `ankle` (padrão), `heel` (o fundo do calcanhar),
+`ball` (onde o calcanhar gira) ou `toe` (a ponta). Esses pontos são medidos na malha do próprio pé. Para subir uma
+escada, ponha `heel` um pouco depois da borda de cada degrau:
+
+```json
+{"schema_version": "1.9", "command_id": "w4", "operation": "walk", "character_id": "Armature", "operation_id": "escada",
+ "payload": {"start_seconds": 1.0, "steps_per_second": 1.2, "ground": "surface", "ground_objects": ["Floor", "Stairs"],
+   "footfalls": [
+   {"foot": "left",  "at": {"forward": 0.27, "left": 0.06}, "contact": "heel"},
+   {"foot": "right", "at": {"forward": 0.59, "left": -0.06}, "contact": "heel"},
+   {"foot": "left",  "at": {"forward": 0.91, "left": 0.06}, "contact": "heel"},
+   {"foot": "right", "at": {"forward": 0.93, "left": -0.06}, "contact": "heel"}]}}
+```
+
+O que o plugin garante:
+- O pé sobe ou desce com o chão.
+- Numa rampa, o pé inclina junto, sem que o ponto de contato saia do lugar pedido.
+- Sobre uma borda, o pé fica apoiado reto no ponto mais alto.
+- O corpo sobe junto com os pés.
+- Ao subir um degrau, o pé primeiro sobe e depois avança; ao descer, primeiro avança e depois desce.
+- Se a sola fosse raspar no chão no caminho, o balanço sobe só o necessário. A altura usada aparece em
+  `footfalls[i].swing_lift`.
+- Enquanto o calcanhar gira, os dedos ficam planos no chão.
+
+Cada pegada da resposta traz `ground: {height, slope_deg, edge}`.
+
+**Recusas** (`INVALID_PARAMETER`, com `footfall` e `reason`):
+- `no_ground_under_foot`: o pé pousaria onde não há nenhum dos `ground_objects`;
+- `foot_off_edge`: menos de dois entre calcanhar, meio e planta ficariam apoiados;
+- `slope_too_steep`: inclinação acima de 30°;
+- `step_too_high`: mais de meia perna de altura entre os pés;
+- `swing_hits_ground`: para passar por cima do obstáculo, o pé teria de subir mais que 0,6 perna.
+
+O motor também recusa combinações sem sentido: `given` sem `footfalls`, `surface` sem `ground_objects`, e `at.up` fora
+de `given`.
 
 ## Via MCP, no Blender aberto (recomendado)
 

@@ -7,8 +7,17 @@ Checks, on the committed animation (evaluated scene, frame by frame):
 * the plan and the committed animation validate; the solver's own foot error is small;
 * every planted foot stays put while it carries weight (no sliding), and the shin reaches it;
 * the character ends where it was asked to go and stays there after the walk;
-* before the walk nothing changed, and every key the animator made is unchanged.
-Writes report.json and side views along the walk (never overwrites the input).
+* before the walk nothing changed, and every key the animator made is unchanged;
+* on uneven ground (schema 1.9): each foot rests on the ground where it lands, as it stood at the start, and no
+  vertex of a foot goes into the ground on any frame.
+
+``--build-ground`` builds a floor plus steps and ramps in front of the character, measured in leg lengths from where it
+stands at start_seconds, and walks on them (ground 'surface'):
+    --build-ground '{"steps": [{"from": 0.3, "to": 0.9, "height": 0.12}], "ramps": [{"from": 1.0, "to": 3.0, "deg": 12}]}'
+Heights are from the soles at the start; "floor" (default 0) puts the floor lower, to walk down from a step.
+
+Writes report.json, side views along the walk and, per frame, the legs zoomed from the side the body faces, with the
+knee's bend (red) and the foot's front (blue) drawn as arrows (never overwrites the input).
 """
 
 from __future__ import annotations
@@ -30,6 +39,7 @@ ap.add_argument("--character", required=True)
 ap.add_argument("--payload", required=True)
 ap.add_argument("--frames", type=int, default=8, help="images in the strip")
 ap.add_argument("--out", default="dist/bench/walk")
+ap.add_argument("--build-ground", default=None, help="JSON: steps and ramps in leg lengths (see the docstring)")
 args = ap.parse_args(argv)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +99,58 @@ def violations(resp):
         return [json.dumps({"error": (resp.get("error") or {}).get("code")})]
     return [json.dumps(v, sort_keys=True) for v in resp["data"].get("violations", [])]
 
+
+def build_ground(spec):
+    """A floor, steps and ramps in front of the character (leg lengths, from where it stands at start_seconds)."""
+    probe = run("walk", {"start_seconds": payload["start_seconds"], "turn_deg": 10, "output": "plan",
+                         **({"bones": payload["bones"]} if payload.get("bones") else {})}, operation_id="bench_probe")
+    r = probe["data"]["walk"]["report"]
+    L = r["leg_length"]
+    set_frame(frame_of(payload["start_seconds"]))
+    o = (arm.matrix_world @ arm.pose.bones[r["pelvis"]].head).copy()
+    sole = min(p_[2] for side in r["start_soles_world"].values() for p_ in side.values())
+    fw = Vector(r["forward_world"])
+    fw.z = 0.0
+    fw.normalize()
+    lw = Vector((0.0, 0.0, 1.0)).cross(fw)
+    half = spec.get("width", 1.0) * L
+    names = []
+
+    def solid(name, f0, f1, z_back0, z_back1, depth):
+        """A block from forward f0 to f1 whose top goes from z_back0 to z_back1 (a step when equal, a ramp)."""
+        corners = []
+        for f, zt in ((f0, z_back0), (f1, z_back1)):
+            for l in (-half, half):
+                base = o + fw * f + lw * l
+                corners.append((Vector((base.x, base.y, min(z_back0, z_back1) - depth)), Vector((base.x, base.y, zt))))
+        v = [c[0] for c in corners] + [c[1] for c in corners]
+        faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        me = bpy.data.meshes.new(name)
+        me.from_pydata([tuple(x) for x in v], [], faces)
+        me.update()
+        ob = bpy.data.objects.new(name, me)
+        scene.collection.objects.link(ob)
+        names.append(name)
+        return ob
+
+    zf = sole + spec.get("floor", 0.0) * L  # a floor below the feet (they stand on a step) walks down
+    solid("MB_bench_floor", -3 * L, 6 * L, zf, zf, 0.1 * L)
+    for i, st in enumerate(spec.get("steps", [])):
+        z = sole + st["height"] * L
+        solid(f"MB_bench_step_{i}", st["from"] * L, st["to"] * L, z, z, 0.1 * L)
+    for i, rp in enumerate(spec.get("ramps", [])):
+        z1 = sole + math.tan(math.radians(rp["deg"])) * (rp["to"] - rp["from"]) * L
+        solid(f"MB_bench_ramp_{i}", rp["from"] * L, rp["to"] * L, sole, z1, 0.1 * L)
+    bpy.context.view_layer.update()
+    return names
+
+
+if args.build_ground:
+    built = build_ground(json.loads(args.build_ground))
+    payload.setdefault("ground", "surface")
+    payload.setdefault("ground_objects", built)
+    report["built_ground"] = built
+    report["payload"] = payload
 
 # what already fails in the scene before the walk (e.g. a show's own fast hand changes) is not the walk's
 baseline = set(violations(run("validate_animation", {"committed": True})))
@@ -203,6 +265,8 @@ if payload.get("footfalls"):
     lw = Vector((0.0, 0.0, 1.0)).cross(fw)
     worst_place, worst_fall = 0.0, None
     for i, (asked, got) in enumerate(zip(payload["footfalls"], falls)):
+        if asked.get("contact", "ankle") != "ankle":
+            continue
         set_frame(math.ceil(frame_of(got["land_seconds"]) - 1e-6))
         ankle = feet_world()[asked["foot"]]
         if asked.get("point"):
@@ -249,6 +313,85 @@ for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1):
         if dot * signs[s] < -0.02 * thigh:
             bad.append({"frame": fr, "leg": s, "by": round(-dot * signs[s] / thigh, 3)})
 check("knees_never_reversed", not bad, {"frames": len(bad), "first": bad[:5], "knee_sign": signs})
+
+# uneven ground: the feet rest on it as they stood at the start, and never go into it (the foot's own mesh)
+if payload.get("ground") == "surface":
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    gv, gp = [], []
+    for name in payload["ground_objects"]:
+        ob = bpy.data.objects[name].evaluated_get(dg)
+        me = ob.to_mesh()
+        base = len(gv)
+        gv.extend(ob.matrix_world @ v.co for v in me.vertices)
+        gp.extend(tuple(base + i for i in poly.vertices) for poly in me.polygons)
+        ob.to_mesh_clear()
+    gbvh = BVHTree.FromPolygons(gv, gp)
+    top_z = max(v.z for v in gv) + leg_len
+
+    def ground_z(v):
+        hit = gbvh.ray_cast(Vector((v.x, v.y, top_z)), Vector((0, 0, -1)))[0]
+        return hit.z if hit is not None else None
+
+    meshes = [o for o in scene.objects if o.type == "MESH" and any(m.type == "ARMATURE" and m.object == arm
+                                                                       for m in o.modifiers)]
+    owner = {}
+    for s_, leg in legs.items():
+        for n_ in [leg[2]] + [b.name for b in arm.data.bones[leg[2]].children_recursive]:
+            owner[n_] = s_
+    picks = []  # (mesh, vertex index, side)
+    for mo in meshes:
+        groups = {g.index: g.name for g in mo.vertex_groups}
+        for v in mo.data.vertices:
+            best = max(((groups.get(g.group), g.weight) for g in v.groups), key=lambda x: x[1], default=(None, 0))
+            if best[1] > 0.5 and best[0] in owner:
+                picks.append((mo, v.index, owner[best[0]]))
+    picks = picks[::max(1, len(picks) // 1500)]
+
+    def foot_gaps():
+        """Per side, the smallest height of a foot vertex above the ground under it (None: no ground)."""
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        cache, out = {}, {s_: None for s_ in legs}
+        for mo, i, s_ in picks:
+            if mo.name not in cache:
+                ev = mo.evaluated_get(dg_)
+                cache[mo.name] = (ev, ev.to_mesh())
+            ev, me = cache[mo.name]
+            if i >= len(me.vertices):
+                continue
+            w = ev.matrix_world @ me.vertices[i].co
+            g = ground_z(w)
+            if g is not None:
+                out[s_] = (w.z - g) if out[s_] is None else min(out[s_], w.z - g)
+        for ev, _me in cache.values():
+            ev.to_mesh_clear()
+        if not picks:  # no skinned feet: the ankle and the ball
+            for s_ in legs:
+                for pt in (feet_world()[s_], toes_world()[s_]):
+                    g = ground_z(pt)
+                    if g is not None:
+                        out[s_] = (pt.z - g) if out[s_] is None else min(out[s_], pt.z - g)
+        return out
+
+    set_frame(frame_of(w0))
+    gap0 = foot_gaps()
+    rest_err, rest_at = 0.0, None
+    for i, f in enumerate(falls):
+        set_frame(math.ceil(frame_of(f["land_seconds"]) - 1e-6))
+        g = foot_gaps()[f["foot"]]
+        e = abs((g if g is not None else 1e9) - gap0[f["foot"]])
+        if e > rest_err:
+            rest_err, rest_at = e, i
+    check("feet_rest_on_the_ground", rest_err <= 0.015 * leg_len,
+          {"max_error": round(rest_err, 6), "footfall": rest_at, "start_gap": {k: round(v, 6) for k, v in gap0.items()},
+           "leg_length": leg_len, "feet_vertices": len(picks)})
+    sink, sink_at = 0.0, None
+    for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1):
+        set_frame(fr)
+        for s_, g in foot_gaps().items():
+            if g is not None and gap0[s_] - g > sink:
+                sink, sink_at = gap0[s_] - g, {"frame": fr, "foot": s_}
+    check("no_foot_in_the_ground", sink <= 0.01 * leg_len, {"max_sink": round(sink, 6), "at": sink_at})
 
 # arrived and stays: the layer against the character's own animation at the same frame
 def layer_effect():
@@ -303,9 +446,10 @@ check("original_animation_untouched", fingerprint() == print_before, {"rows": le
 for m in scene.timeline_markers:
     m.camera = None
 hidden = []
+ground_names = set(payload.get("ground_objects") or [])
 for o in scene.objects:
     if o.type in {"MESH", "CURVE", "FONT"} and not any(md.type == "ARMATURE" and md.object == arm for md in o.modifiers) \
-            and not o.hide_render:
+            and not o.hide_render and o.name not in ground_names:
         o.hide_render = True
         hidden.append(o)
 scene.render.engine = "BLENDER_WORKBENCH"
@@ -343,6 +487,61 @@ for i in range(n):
     t = w0 + (w1 - w0) * i / (n - 1)
     set_frame(frame_of(t))
     shoot(f"walk_{i:02d}.png", center + side_dir * span * 6, center, span * 1.15, 480, 360)
+
+# the legs, zoomed, from the side the body faces at each frame: the knee's bend (red) must point the same way as the
+# front of the foot (blue)
+def arrow(name, color):
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 0.012 * leg_len
+    sp = cu.splines.new("POLY")
+    sp.points.add(1)
+    ob = bpy.data.objects.new(name, cu)
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = color
+    cu.materials.append(mat)
+    scene.collection.objects.link(ob)
+    return ob
+
+
+def set_arrow(ob, a, b):
+    pts = ob.data.splines[0].points
+    pts[0].co = (a.x, a.y, a.z, 1.0)
+    pts[1].co = (b.x, b.y, b.z, 1.0)
+
+
+scene.display.shading.color_type = "MATERIAL"
+arrows = {s_: (arrow(f"bench_knee_{s_}", (0.9, 0.1, 0.1, 1)), arrow(f"bench_foot_{s_}", (0.1, 0.3, 0.95, 1)))
+          for s_ in legs}
+leg_images = []
+for i in range(n):
+    t = w0 + (w1 - w0) * i / (n - 1)
+    set_frame(frame_of(t))
+    pbs_ = arm.pose.bones
+    front = Vector()
+    for s_, leg in legs.items():
+        hip, knee, ankle = (mw @ pbs_[b].head for b in leg)
+        toe = toes_world()[s_]
+        axis = (ankle - hip).normalized()
+        bend = (knee - hip) - axis * (knee - hip).dot(axis)
+        ff = toe - ankle
+        ff.z = 0
+        ff = ff.normalized() if ff.length > 1e-9 else Vector()
+        front += ff
+        set_arrow(arrows[s_][0], knee, knee + (bend.normalized() * 0.25 * leg_len if bend.length > 1e-9 else Vector()))
+        set_arrow(arrows[s_][1], ankle, ankle + ff * 0.25 * leg_len)
+    front = front.normalized() if front.length > 1e-9 else Vector((0, -1, 0))
+    right = front.cross(Vector((0, 0, 1)))
+    feet_c = sum(feet_world().values(), Vector()) / 2
+    look = (pelvis_world() + feet_c) / 2
+    bpy.context.view_layer.update()
+    shoot(f"legs_{i:02d}.png", look + right * span * 6, look, 1.5 * leg_len, 360, 360)
+    leg_images.append(f"legs_{i:02d}.png")
+images[:] = [x for x in images if x not in leg_images]
+report["leg_images"] = leg_images
+for a_, b_ in arrows.values():
+    for ob in (a_, b_):
+        bpy.data.objects.remove(ob)
 bpy.data.objects.remove(cam)
 for o in hidden:
     o.hide_render = False

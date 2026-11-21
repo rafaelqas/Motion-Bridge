@@ -2390,7 +2390,7 @@
     },
     "payload_walk": {
       "type": "object",
-      "description": "Schema 1.7 (footfalls 1.8). Walk with the feet planted, layered over the body's animation. Either say where to go and let the steps be planned (a distance in a direction relative to the facing, or a target, stopping stop_distance before it; side-steps and steps back with face 'keep'; turning on the spot with turn_deg alone), or place each foot yourself with footfalls. The pelvis bobs as the legs need, sways over the supporting foot, and the arms swing opposite to the legs. The character stays where it walked to (the travel goes on the root bone when there is one). Impossible steps are refused, never written: too long, feet colliding or crossed, a swing through the other foot, both feet in the air, a knee bending backwards.",
+      "description": "Schema 1.7 (footfalls 1.8, ground and contact 1.9). Walk with the feet planted, layered over the body's animation. Either say where to go and let the steps be planned (a distance in a direction relative to the facing, or a target, stopping stop_distance before it; side-steps and steps back with face 'keep'; turning on the spot with turn_deg alone), or place each foot yourself with footfalls. The pelvis bobs as the legs need, sways over the supporting foot, and the arms swing opposite to the legs. The character stays where it walked to (the travel goes on the root bone when there is one). The ground is flat at the start height unless ground says otherwise: heights per footfall ('given') or the surface of scene objects ('surface': steps, ramps). Impossible steps are refused, never written: too long or too high, feet colliding or crossed, a swing through the other foot or the ground, a foot off an edge or on too steep a slope, both feet in the air, a knee bending backwards.",
       "required": [
         "start_seconds"
       ],
@@ -2430,7 +2430,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "minProperties": 1,
-                "description": "Where the ankle lands (world units) relative to where the character stood at start_seconds (the pelvis on the ground) and its facing then: forward and left (negative = back / right). Standing still, each foot is at about {forward: 0, left: +-half the hip width}.",
+                "description": "Where the contact point lands (world units) relative to where the character stood at start_seconds (the pelvis on the ground) and its facing then: forward and left (negative = back / right); with ground 'given', up is the ground height there relative to where that foot stood (a stair up is positive). Standing still, each foot is at about {forward: 0, left: +-half the hip width}.",
                 "properties": {
                   "forward": {
                     "type": "number",
@@ -2443,12 +2443,19 @@
                     "minimum": -1000,
                     "maximum": 1000,
                     "default": 0
+                  },
+                  "up": {
+                    "type": "number",
+                    "minimum": -1000,
+                    "maximum": 1000,
+                    "default": 0,
+                    "description": "Schema 1.9, only with ground 'given': the ground height under this footfall relative to the ground under this foot at start_seconds (world units)."
                   }
                 }
               },
               "point": {
                 "$ref": "#/$defs/vec3",
-                "description": "Instead of at: where the ankle lands, world (the height is ignored: flat ground)."
+                "description": "Instead of at: where the contact point lands, world. The height is the ground height there with ground 'given'; otherwise it is ignored (flat ground, or the surface decides)."
               },
               "turn_deg": {
                 "type": "number",
@@ -2467,9 +2474,40 @@
                 "exclusiveMinimum": 0,
                 "maximum": 10,
                 "description": "How long the foot is in the air before landing (>= 0.12). Default: swing_fraction of a step."
+              },
+              "contact": {
+                "enum": [
+                  "ankle",
+                  "heel",
+                  "ball",
+                  "toe"
+                ],
+                "default": "ankle",
+                "description": "Schema 1.9. Which point of the foot goes exactly over at/point: the ankle, or on the sole the back of the heel, the ball (where the heel rolls up) or the tip of the toes. Measured on the foot's own mesh."
               }
             }
           }
+        },
+        "ground": {
+          "enum": [
+            "flat",
+            "given",
+            "surface"
+          ],
+          "default": "flat",
+          "description": "Schema 1.9. flat: every footfall on the ground the character stands on at start_seconds. given: each footfall says its ground height (at.up, or point's height); needs footfalls. surface: the ground is the top of ground_objects (steps, ramps, terrain), found under each foot; the foot rests on it, tilted with a slope, and the swing clears it."
+        },
+        "ground_objects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": "With ground 'surface': the scene objects (meshes) the feet walk on, including the floor; a foot with none of them under it is refused."
         },
         "distance": {
           "type": "number",

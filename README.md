@@ -6,7 +6,7 @@ Um agente envia `{"operation": "animate_gesture", "payload": {"gesture": "fist",
 e o MotionBridge resolve o resto: encontra os dedos do rig, calibra o eixo de flexão de cada articulação, mostra uma
 prévia reversível e grava keyframes editáveis numa Action própria, sem tocar na animação que já existe.
 
-> Estado: **0.11.0** (M0, M1, M2 e M4 concluídos; do M5, a pegada de objetos, inclusive sobre um corpo já animado, `look_at`, `point_at`, `touch`, `move_hips`, `move_torso`, `body_gesture` e `walk` com pegadas controladas pelo agente; M3 rosto pendente), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada
+> Estado: **0.12.0** (M0, M1, M2 e M4 concluídos; do M5, a pegada de objetos, inclusive sobre um corpo já animado, `look_at`, `point_at`, `touch`, `move_hips`, `move_torso`, `body_gesture` e `walk` com pegadas controladas pelo agente, inclusive em escadas e rampas; M3 rosto pendente), testado no **Blender 5.3.0 (Windows 10)**, a única versão suportada
 > por enquanto (decisão do mantenedor). Relatórios: [ciclo 1](docs/reports/cycle-001.md) e
 > [ciclo 2](docs/reports/cycle-002.md), [ciclo 3](docs/reports/cycle-003.md), [ciclo 4](docs/reports/cycle-004.md).
 > Especificação de origem: [docs/plan/MotionBridge_Plano_Mestre.md](docs/plan/MotionBridge_Plano_Mestre.md).

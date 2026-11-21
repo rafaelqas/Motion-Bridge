@@ -1,4 +1,4 @@
-"""walk solver (schema 1.7; explicit footfalls 1.8): steps with planted feet, on the evaluated scene.
+"""walk solver (schema 1.7; explicit footfalls 1.8; ground and contact 1.9): steps with planted feet, on the evaluated scene.
 
 The step plan (footfalls, timing, body travel, sway, arm swing) comes from ``motionbridge_core.gait``; here it
 becomes poses, as a layer over the body's own animation (ADR-010):
@@ -15,6 +15,14 @@ becomes poses, as a layer over the body's own animation (ADR-010):
   grasp_object; legs the rig plants with IK (the Mimic) get their IK target moved, and the pole follows the body.
 * **Hips height.** Per key, the pelvis goes down exactly as much as the legs need to reach the feet (plus a small
   crouch), smoothed so it never goes back up into a stretched leg: the walk's natural bob comes out of the geometry.
+* **Ground (1.9).** Flat at the start height, heights given per footfall, or the top of scene objects
+  (``ground.Ground``): the foot rises or drops by the ground's height under it, tilts with a slope (relative to the
+  ground it stood on) and rests flat across an edge; a foot with no ground under it, off an edge, on too steep a slope
+  or stepping higher than the legs allow is refused. The body rises with the feet. A swing steps up before it moves
+  over (down after it), and over a surface it is raised exactly as much as its sole needs to clear the ground; more
+  than MAX_LIFT is refused.
+* **Contact (1.9).** The point of the foot that goes exactly over the footfall's place: the ankle, or the heel, ball
+  or toe tip of the sole, measured on the foot's own mesh (``ground.foot_points``).
 * Every key is verified by applying the pose for a moment and measuring the feet on the evaluated pose.
 """
 
@@ -32,6 +40,7 @@ from ..vendor_core.motionbridge_core import gait
 from ..vendor_core.motionbridge_core.errors import MBError
 from ..vendor_core.motionbridge_core.look import key_times
 from .grasp_solver import _two_bone
+from . import ground as gnd_mod
 from . import limb
 from .hips_solver import _leg_mode
 from .look_solver import _basis_q, _target_world
@@ -42,6 +51,12 @@ REACH_MARGIN = 0.985
 MAX_STRIDE = 1.6  # leg lengths between the ankles when a foot lands
 MIN_GAP = 0.5  # of the ankles' distance at the start: closer than this, the feet collide
 MAX_FEET_ANGLE = 90.0  # degrees between the two feet
+MAX_RISE = 0.5  # leg lengths of height between the two feet's ground
+MAX_SLOPE = 30.0  # degrees
+MAX_LIFT = 0.6  # leg lengths: the highest a swing may go to clear the ground
+GROUND_TOL = 0.03  # leg lengths: a sole point this close to the ground rests on it
+CLEARANCE = 0.01  # leg lengths: the least gap between a swinging sole and the ground
+PROBE_ABOVE = 0.75  # leg lengths above the highest foot from where the ground is looked for
 
 
 def _frame(scene, t: float) -> None:
@@ -101,13 +116,14 @@ def _flat(v: Vector, up: Vector) -> Vector:
 
 
 def _check_footfalls(sched: dict[str, Any], ankles: dict[str, list[Vector]], up: Vector, fwd: Vector,
-                     leg_len: float, scale: float, custom: bool) -> None:
+                     leg_len: float, scale: float, custom: bool, base: dict[str, float] | None = None) -> None:
     """Refuse footfalls no body can do, before solving anything (INVALID_PARAMETER with the footfall and reason).
 
     ``ankles``: per foot, where its ankle is at each plant (armature space). Checked when each foot lands, against
     where the other foot stands then, and along each swing: the step is not longer than MAX_STRIDE leg lengths, the
     feet are not closer than MIN_GAP of their distance at the start, the left foot stays on the left of the right
-    one (legs never cross), and the feet are not turned more than MAX_FEET_ANGLE apart."""
+    one (legs never cross), the feet are not turned more than MAX_FEET_ANGLE apart and (``base``: the ground height
+    under each foot at the start, when the ground is not flat) their ground is not more than MAX_RISE apart."""
     left = up.cross(fwd)
     gap0 = _flat(ankles["left"][0] - ankles["right"][0], up).length
     min_gap = MIN_GAP * gap0
@@ -130,6 +146,12 @@ def _check_footfalls(sched: dict[str, Any], ankles: dict[str, list[Vector]], up:
             raise MBError("INVALID_PARAMETER", message, dict({"field": field, "reason": reason, "footfall": i,
                                                               "foot": foot, "action": action}, **extra))
 
+        if base is not None:
+            rise = (base[foot] + plants[foot][k_to].get("z", 0.0)) - (base[o] + plants[o][k_o].get("z", 0.0))
+            if abs(rise) > MAX_RISE * leg_len:
+                refuse("step_too_high", "This step goes higher or lower than the legs allow.",
+                       "use smaller steps in height (one stair at a time)", rise=round(rise * scale, 4),
+                       max_rise=round(MAX_RISE * leg_len * scale, 4))
         dist = _flat(new - stand, up).length
         if dist > MAX_STRIDE * leg_len:
             refuse("step_too_long", "This step is longer than the legs allow.",
@@ -205,7 +227,14 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     movers = ([root] if root else []) + [pelvis]
     movers += [e for side, e in effector.items() if side not in solved and e not in movers]
     movers += [p for p in poles if p not in movers]
+    # the toes stay flat on the ground while the heel rolls up over the toe joint (the foot hinges there)
+    toe_bones = {}
+    for side, (_t, _s, foot) in legs.items():
+        tb, end_ = limb.toe_point(arm, foot)
+        if end_ == "head" and bones[tb].parent is not None and bones[tb].parent.name == foot:
+            toe_bones[side] = tb
     chain = movers + [b for leg in solved.values() for b in leg] + [b for leg in seeded.values() for b in leg[:2]]
+    chain += [b for b in toe_bones.values() if b not in chain]
     reach = {side: (bones[s].head_local - bones[t].head_local).length + (bones[f].head_local - bones[s].head_local).length
              for side, (t, s, f) in legs.items()}
     leg_len = sum(reach.values()) / 2
@@ -228,6 +257,24 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         rate = scene.render.fps / scene.render.fps_base
         swing_fraction = float(request["swing_fraction"])
         given = request.get("footfalls")
+        ground = request.get("ground", "flat")
+        fpts, fpts_source = gnd_mod.foot_points(arm, legs, up, fwd)
+        tol = GROUND_TOL * leg_len
+        surface = gnd_mod.Ground(arm, list(request.get("ground_objects") or [])) if ground == "surface" else None
+        base_h, base_n = {}, {}  # the ground under each foot at the start (height along up, normal)
+        for side in ("left", "right"):
+            fm = pbs[legs[side][2]].matrix
+            base_h[side], base_n[side] = (fm @ fpts[side]["mid"]).dot(up), up.copy()
+            if surface is not None:
+                sole = {k: fm @ v for k, v in fpts[side].items()}
+                placed = surface.place(sole, base_h[side] + PROBE_ABOVE * leg_len, up, tol)
+                if placed is None:
+                    raise MBError("INVALID_PARAMETER", f"There is no ground under the {side} foot at start_seconds.",
+                                  {"field": "payload.ground_objects", "reason": "no_ground_under_foot", "foot": side,
+                                   "footfall": None, "action": "list the object the character stands on"})
+                base_h[side], base_n[side] = placed["height"], placed["normal"]
+        start_soles = {side: {k: [round(c, 6) for c in mw @ (pbs[legs[side][2]].matrix @ v)]
+                              for k, v in fpts[side].items()} for side in ("left", "right")}
         target_label, dist_world = None, 0.0
         if given:
             # explicit footfalls: "this ankle lands here (from where the character stood), facing this way, then"
@@ -240,17 +287,25 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 foot = f["foot"]
                 yaw = float(f["turn_deg"]) if f.get("turn_deg") is not None else yaw_now[foot]
                 yaw_now[foot] = yaw
+                contact = f.get("contact") or "ankle"
+                z = 0.0
                 if f.get("point") is not None:
-                    goal = _flat(mw.inverted() @ Vector(f["point"]), up)
+                    pt = mw.inverted() @ Vector(f["point"])
+                    goal = _flat(pt, up)
+                    if ground == "given":
+                        z = pt.dot(up) - base_h[foot]
                 else:
                     at_ = f.get("at") or {}
                     goal = origin + (fwd * float(at_.get("forward", 0.0)) + left * float(at_.get("left", 0.0))) / scale
+                    if ground == "given":
+                        z = float(at_.get("up", 0.0)) / scale
                 _frame(scene, land)
-                ankle = pbs[legs[foot][2]].head.copy()  # the animation's ankle when it lands, before moving
-                turned = Quaternion(up, math.radians(yaw)) @ (ankle - pivot)
+                # the animation's contact point when it lands, before moving
+                cpt = pbs[legs[foot][2]].matrix @ fpts[foot][contact]
+                turned = Quaternion(up, math.radians(yaw)) @ (cpt - pivot)
                 rhs = _flat(goal - pivot - turned, up)
-                falls_xy.append({"foot": foot, "x": rhs.dot(fwd), "y": rhs.dot(left), "yaw": yaw,
-                                 "land_seconds": land, "swing_seconds": land - lift})
+                falls_xy.append({"foot": foot, "x": rhs.dot(fwd), "y": rhs.dot(left), "yaw": yaw, "z": z,
+                                 "contact": contact, "land_seconds": land, "swing_seconds": land - lift})
             plan = gait.plan_footfalls(falls_xy, min_advance=0.05 * leg_len)
             dist_world = plan["distance"] * scale
         else:
@@ -284,12 +339,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         sched = gait.schedule(plan, start, step_seconds, swing_fraction)
         end = sched["end_seconds"]
         times = key_times(start, end, rate, int(request["sample_step_frames"]))
-        samples = gait.sample(sched, times)
         travel = Quaternion(up, math.radians(plan["direction_deg"])) @ fwd
 
-        def C(x: float, y: float, yaw: float) -> Matrix:
-            return (Matrix.Translation(pivot + fwd * x + left * y) @ Quaternion(up, math.radians(yaw)).to_matrix().to_4x4()
-                    @ Matrix.Translation(-pivot))
+        def C(x: float, y: float, yaw: float, z: float = 0.0) -> Matrix:
+            return (Matrix.Translation(pivot + fwd * x + left * y + up * z)
+                    @ Quaternion(up, math.radians(yaw)).to_matrix().to_4x4() @ Matrix.Translation(-pivot))
 
         # each plant: the effector's own pose when the foot lands, carried by C of that footfall
         toes = {side: limb.toe_point(arm, legs[side][2]) for side in legs}
@@ -305,16 +359,71 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         plant_m: dict[str, list[Matrix]] = {}
         pivots: dict[str, list[Vector]] = {}  # the ball of the foot at each plant: the heel rolls up over it
         ankles: dict[str, list[Vector]] = {}  # the ankle at each plant
-        for side in ("left", "right"):
-            plant_m[side], pivots[side], ankles[side] = [], [], []
-            for pl in sched["plants"][side]:
-                _frame(scene, pl["t"])
-                c = C(pl["x"], pl["y"], pl["yaw"])
-                plant_m[side].append(c @ pbs[effector[side]].matrix)
-                tb, end_ = toes[side]
+        soles: dict[str, list[dict[str, Vector]]] = {}  # the sole points (and the ankle) at each plant
+        info: dict[tuple[str, int], dict[str, Any]] = {}  # per plant: footfall index, contact, slope, edge
+
+        def add_plant(side: str, c: Matrix) -> None:
+            plant_m[side].append(c @ pbs[effector[side]].matrix)
+            tb, end_ = toes[side]
+            # the heel rolls up over the toe joint; a foot without a toe bone over the tip of its sole (measured on
+            # the mesh), or over the end of its bone when there is no mesh to measure
+            if side in toe_bones or fpts_source[side] == "bones":
                 pivots[side].append(c @ (pbs[tb].head if end_ == "head" else pbs[tb].tail))
-                ankles[side].append(c @ pbs[legs[side][2]].head)
-        _check_footfalls(sched, ankles, up, fwd, leg_len, scale, bool(given))
+            else:
+                pivots[side].append(c @ (pbs[legs[side][2]].matrix @ fpts[side]["toe"]))
+            ankles[side].append(c @ pbs[legs[side][2]].head)
+            fm = c @ pbs[legs[side][2]].matrix
+            soles[side].append({k: fm @ v for k, v in fpts[side].items()})
+
+        _frame(scene, start)
+        for side in ("left", "right"):
+            plant_m[side], pivots[side], ankles[side], soles[side] = [], [], [], []
+            add_plant(side, Matrix.Identity(4))
+        height_now = dict(base_h)
+        count = {"left": 0, "right": 0}
+        for i, f in enumerate(sched["footfalls"]):
+            side = f["foot"]
+            count[side] += 1
+            k = count[side]
+            pl = sched["plants"][side][k]
+            field = f"payload.footfalls[{i}]" if given else "payload"
+            _frame(scene, pl["t"])
+            fm0 = C(pl["x"], pl["y"], pl["yaw"]) @ pbs[legs[side][2]].matrix
+            pts = {n: fm0 @ v for n, v in fpts[side].items()}
+            contact = f.get("contact") or "ankle"
+            target = _flat(pts[contact], up)
+            z, G, slope, edge = float(f.get("z", 0.0)), Matrix.Identity(4), 0.0, False
+            if surface is not None:
+                placed = surface.place(pts, max(height_now.values()) + PROBE_ABOVE * leg_len, up, tol)
+
+                def refuse(reason: str, message: str, action: str, **extra: Any) -> None:
+                    raise MBError("INVALID_PARAMETER", message, dict({"field": field, "reason": reason, "footfall": i,
+                                                                      "foot": side, "action": action}, **extra))
+
+                if placed is None:
+                    refuse("no_ground_under_foot", "There is no ground under this footfall.",
+                           "land the foot on one of ground_objects")
+                if len(placed["supported"]) < 2:
+                    refuse("foot_off_edge", "The foot would hang off an edge: less than two of heel, middle and ball "
+                           "would rest on the ground.", "move the foot fully onto the step, or fully off it",
+                           supported=placed["supported"])
+                slope = gnd_mod.slope_deg(placed["normal"], up)
+                if slope > MAX_SLOPE:
+                    refuse("slope_too_steep", "The ground under this footfall is too steep to stand on.",
+                           "walk on a gentler part", slope_deg=round(slope, 2), max_slope_deg=MAX_SLOPE)
+                edge = placed["edge"]
+                z = placed["height"] - base_h[side]
+                height_now[side] = placed["height"]
+                n = placed["normal"]
+                g1 = gnd_mod.tilt(base_n[side], n, pts["mid"] + up * z)
+                e = target - _flat(g1 @ (pts[contact] + up * z), up)  # the tilt must not move the contact point
+                G = Matrix.Translation(e - up * (e.dot(n) / n.dot(up))) @ g1  # slide along the ground's plane
+            pl["z"] = z
+            f["z"] = z
+            info[(side, k)] = {"footfall": i, "contact": contact, "slope_deg": slope, "edge": edge}
+            add_plant(side, G @ C(pl["x"], pl["y"], pl["yaw"], z))
+        samples = gait.sample(sched, times)
+        _check_footfalls(sched, ankles, up, fwd, leg_len, scale, bool(given), None if ground == "flat" else base_h)
         # which way each knee bends in this rig, read once at the start of the walk
         _frame(scene, start)
         thigh_len = {s: (bones[legs[s][1]].head_local - bones[legs[s][0]].head_local).length for s in legs}
@@ -350,19 +459,60 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             return (Matrix.Translation(p) @ Quaternion(axis, angle).to_matrix().to_4x4() @ Matrix.Translation(-p)
                     @ plant_m[side][k])
 
-        def effector_target(side: str, g: dict[str, Any]) -> Matrix:
+        def swing_m(side: str, sw: dict[str, Any], u: float, clear: float, roll: bool = True) -> Matrix:
+            """The effector in the air at ``u`` of a swing: glides (smoothstep), changes height early stepping up and
+            late stepping down, and lifts ``clear`` at the middle."""
+            bl = gait._smooth(u)
+            m = _lerp_matrix(rolled(side, sw["from"], sw["roll"] if roll else 0.0), plant_m[side][sw["to"]], bl)
+            za, zb = sched["plants"][side][sw["from"]].get("z", 0.0), sched["plants"][side][sw["to"]].get("z", 0.0)
+            vert = (zb - za) * (gait.swing_rise(u, zb - za) - bl)
+            return Matrix.Translation(up * (clear * math.sin(math.pi * u) + vert)) @ m
+
+        # over a surface, each swing goes exactly as high as its sole needs to clear the ground (at least lift)
+        for side in ("left", "right"):
+            for sw in sched["swings"][side]:
+                sw["clear"] = lift_h
+                if surface is None:
+                    continue
+                inv = plant_m[side][sw["to"]].inverted()
+                rel = [inv @ soles[side][sw["to"]][n] for n in gnd_mod.SOLE_POINTS]
+                top = max(height_now.values()) + PROBE_ABOVE * leg_len
+                extra = 0.0
+                for j in range(1, 20):
+                    u = j / 20
+                    m = swing_m(side, sw, u, lift_h)
+                    m_flat = swing_m(side, sw, u, lift_h, roll=False)  # the toes stay flat while the heel rolls
+                    for name, r in zip(gnd_mod.SOLE_POINTS, rel):
+                        p_ = (m_flat if name == "toe" and side in toe_bones else m) @ r
+                        hit = surface.probe(p_, top, up)
+                        if hit is not None:
+                            gap = p_.dot(up) - hit[0] - CLEARANCE * leg_len
+                            if gap < 0 and -gap / math.sin(math.pi * u) > extra:
+                                extra = -gap / math.sin(math.pi * u)
+                                sw["raised_by"] = {"point": name, "u": u}
+                sw["clear"] = lift_h + extra
+                if sw["clear"] > MAX_LIFT * leg_len + 1e-9:
+                    i = info[(side, sw["to"])]["footfall"]
+                    raise MBError("INVALID_PARAMETER", "On its way, the foot would go through the ground, even lifted "
+                                  "as high as a step allows.",
+                                  {"field": f"payload.footfalls[{i}]" if given else "payload",
+                                   "reason": "swing_hits_ground", "footfall": i, "foot": side,
+                                   "lift_needed": round(sw["clear"] * scale, 4),
+                                   "max_lift": round(MAX_LIFT * leg_len * scale, 4),
+                                   "action": "add a footfall on the obstacle, or go around it"})
+
+        def effector_target(side: str, g: dict[str, Any], roll: bool = True) -> Matrix:
             f = g["feet"][side]
             if f["planted"]:
                 nxt = [sw for sw in sched["swings"][side] if sw["lift"] > g["t"] - 1e-9]
                 angle = nxt[0]["roll"] * gait._smooth((g["t"] - (nxt[0]["lift"] - roll_lead)) / roll_lead) if nxt else 0.0
-                return rolled(side, f["from"], angle)
+                return rolled(side, f["from"], angle if roll else 0.0)
             sw = next(sw for sw in sched["swings"][side] if sw["to"] == f["to"])
-            m = _lerp_matrix(rolled(side, f["from"], sw["roll"]), plant_m[side][f["to"]], f["blend"])
-            return Matrix.Translation(up * (lift_h * f["lift"])) @ m
+            return swing_m(side, sw, f["u"], sw["clear"], roll)
 
         def body_x(g: dict[str, Any], drop: float) -> tuple[Matrix, Matrix]:
             b = g["body"]
-            cb = C(b["x"], b["y"], b["yaw"])
+            cb = C(b["x"], b["y"], b["yaw"], b.get("z", 0.0))
             side_v = Quaternion(up, math.radians(b["yaw"])) @ left
             return cb, Matrix.Translation(side_v * (sway_h * b["sway"]) - up * drop) @ cb
 
@@ -454,6 +604,14 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 q = _two_bone(arm, model, [thigh, shin, foot], carry @ pose[foot], hint)
                 for b in (thigh, shin):
                     d[b] = list(_basis_q(pbs[b]).inverted() @ q[b])
+            for side, tb in toe_bones.items():
+                # the toe keeps the turn the foot would have without the heel roll (it stays flat), about its joint
+                carry = ets[side] @ pose[effector[side]].inverted()
+                flat_carry = effector_target(side, g, roll=False) @ pose[effector[side]].inverted()
+                foot_new = carry @ pose[legs[side][2]]
+                want = (flat_carry @ pose[tb]).to_3x3().normalized().to_quaternion()
+                parent_q = (foot_new @ _rest_rel(bones[tb])).to_3x3().normalized().to_quaternion()
+                d[tb] = list(_basis_q(pbs[tb]).inverted() @ (parent_q.inverted() @ want))
             # verify: apply for a moment, measure the feet and the pelvis
             foot_goal = {side: (ets[side] @ pose[effector[side]].inverted() @ pose[legs[side][2]]).translation
                          for side in legs}
@@ -489,14 +647,28 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     landed = {side: iter(range(1, len(plant_m[side]))) for side in plant_m}
     origin = _flat(pivot, up)
     falls = []
+    swing_of = {(side, sw["to"]): sw for side in sched["swings"] for sw in sched["swings"][side]}
+    slopes, rises = [0.0], [0.0]
     for f in sched["footfalls"]:  # in the same form an agent can send back as payload.footfalls
         k = next(landed[f["foot"]])
-        rel = _flat(ankles[f["foot"]][k], up) - origin
-        falls.append({"foot": f["foot"], "at": {"forward": round(rel.dot(fwd) * scale, 5),
-                                                "left": round(rel.dot(left) * scale, 5)},
-                      "turn_deg": round(f["yaw"], 3), "lift_seconds": f["lift_seconds"],
-                      "land_seconds": f["land_seconds"],
-                      "position_world": [round(c, 5) for c in (mw @ plant_m[f["foot"]][k].translation)]})
+        inf = info[(f["foot"], k)]
+        rel = _flat(soles[f["foot"]][k][inf["contact"]], up) - origin
+        at = {"forward": round(rel.dot(fwd) * scale, 5), "left": round(rel.dot(left) * scale, 5)}
+        z = sched["plants"][f["foot"]][k].get("z", 0.0)
+        if ground == "given":
+            at["up"] = round(z * scale, 5)
+        entry = {"foot": f["foot"], "at": at, "contact": inf["contact"],
+                 "turn_deg": round(f["yaw"], 3), "lift_seconds": f["lift_seconds"],
+                 "land_seconds": f["land_seconds"],
+                 "swing_lift": round(swing_of[(f["foot"], k)]["clear"] * scale, 5),
+                 **({"swing_raised_by": swing_of[(f["foot"], k)]["raised_by"]} if "raised_by" in swing_of[(f["foot"], k)] else {}),
+                 "position_world": [round(c, 5) for c in (mw @ plant_m[f["foot"]][k].translation)]}
+        if ground != "flat":
+            entry["ground"] = {"height": round(z * scale, 5), "slope_deg": round(inf["slope_deg"], 2),
+                               "edge": inf["edge"]}
+        slopes.append(inf["slope_deg"])
+        rises.append(abs(z))
+        falls.append(entry)
     return {
         "times": times, "chain": chain, "rotation_modes": {b: pbs[b].rotation_mode for b in chain},
         "deltas": deltas, "locations": locations, "arms": arms, "end_seconds": end,
@@ -506,13 +678,15 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                  "step_length": round(plan["advance"] * scale, 5), "target": target_label,
                  "direction_world": [round(c, 5) for c in world_dir.normalized()] if world_dir.length > 1e-9 else None,
                  "footfalls": falls},
-        "report": {"legs_mode": modes, "travel_bone": root or pelvis,
+        "report": {"legs_mode": modes, "travel_bone": root or pelvis, "ground": ground, "foot_points": fpts_source, "start_soles_world": start_soles,
+                   "max_ground_height": round(max(rises) * scale, 5), "max_slope_deg": round(max(slopes), 2),
+                   "max_swing_lift": round(max([sw["clear"] for sw in swing_of.values()], default=0.0) * scale, 5),
                    "forward_world": [round(c, 6) for c in (mw.to_3x3() @ fwd).normalized()], "effectors": effector, "poles": poles,
                    "toe_points": {s: list(v) for s, v in toes.items()}, "foot_roll_deg": round(math.degrees(roll_max), 2),
                    "leg_length": round(leg_len * scale, 5), "max_foot_error": round(max(foot_err, default=0.0), 6),
                    "max_pelvis_error": round(max(pelvis_err, default=0.0), 6), "unreachable_keys": impossible,
                    "max_hips_drop": round(max(drop, default=0.0) * scale, 5),
                    "knee_reversed_keys": len(reversed_at), "knee_reversed_at": reversed_at[:10],
-                   "knee_sign": knee_sign, "ik_legs_seeded": sorted(seeded),
+                   "knee_sign": knee_sign, "ik_legs_seeded": sorted(seeded), "toes_kept_flat": toe_bones,
                    "solve_seconds": round(time.time() - started, 2), "measured_on": "evaluated_pose"},
     }

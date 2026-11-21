@@ -77,7 +77,7 @@ class EnvelopeTests(ContractCase):
         v2["schema_version"] = "2.0"
         self.assertCode(self.engine.execute(v2), "UNSUPPORTED_VERSION")
         newer = new_command("get_capabilities")
-        newer["schema_version"] = "1.9"
+        newer["schema_version"] = "1.99"  # always newer than this engine
         resp = self.engine.execute(newer)
         self.assertOk(resp)
         self.assertEqual(resp["warnings"][0]["code"], "SCHEMA_MINOR_NEWER")
