@@ -3,6 +3,26 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.11.0] — 2026-11-21 (ciclo 11: pegadas controladas pelo agente)
+
+### Adicionado
+- `walk.footfalls` (contrato 1.8): o agente diz onde cada pé pousa (`at: {forward, left}` a partir de onde o
+  personagem estava, ou `point`), para onde aponta (`turn_deg`) e quando (`land_seconds`, `swing_seconds`).
+  O plugin mantém os pés plantados, move o corpo entre eles, resolve as pernas e garante o joelho.
+  Veja o [ADR-016](docs/ADR/ADR-016-pegadas.md).
+- Pegadas impossíveis são recusadas antes de resolver, com o índice da pegada e o motivo:
+  - de tempo: `both_feet_in_air`, `lift_before_landing`, `not_in_order`, `swing_too_fast`, `lift_before_start`;
+  - de geometria: `step_too_long`, `feet_too_close`, `feet_crossed`, `swing_hits_foot`, `feet_twisted`.
+- Qualquer `walk` devolve `walk.plan.footfalls` no formato de entrada: dá para planejar por intenção, editar e
+  reenviar.
+- O benchmark mede onde o tornozelo pousou (`footfalls_where_asked`). São 11 casos aprovados
+  ([relatório](docs/reports/cycle-011.md)).
+
+### Alterado
+- Uma perna que não alcança o pé agora é recusada (`SOLVER_FAILED`, `leg_out_of_reach`), não só avisada.
+- O rolamento do pé é calculado por passo, conforme quanto aquele passo avança.
+- Versões: plugin 0.11.0, motor 0.6.0 e contrato 1.8. Comandos 1.0 a 1.7 continuam válidos.
+
 ## [0.10.0] — 2026-11-21 (ciclo 10: andar)
 
 ### Adicionado

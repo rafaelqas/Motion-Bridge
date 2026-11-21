@@ -681,7 +681,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1357,11 +1357,12 @@ class Engine:
         return result
 
     def _op_walk(self, ctx: Ctx) -> dict[str, Any]:
-        """Walk with planted feet: a distance in a direction, or to a target; side-steps and turns (schema 1.7).
+        """Walk with planted feet: a distance in a direction, or to a target; side-steps and turns (schema 1.7); or
+        exactly the footfalls the agent gives (schema 1.8).
 
-        The host plans the steps (core ``gait``), solves the legs and verifies the feet on the evaluated pose. The
-        travel stays after the walk (the character ends where it walked to); the arms swing opposite to the legs
-        unless another operation already uses them."""
+        The host plans the steps (core ``gait``) or takes the given ones, refuses footfalls no body can do, solves the
+        legs and verifies the feet and knees on the evaluated pose. The travel stays after the walk (the character
+        ends where it walked to); the arms swing opposite to the legs unless another operation already uses them."""
         payload = ctx.payload
         rig = self._rig(ctx.character_id)
         cid = rig.character_id
@@ -1373,12 +1374,21 @@ class Engine:
             raise MBError("UNSUPPORTED_RIG", "Walking needs both legs.",
                           {"legs": sorted(body["legs"]), "notes": body["reasons"], "action": "pass payload.bones.legs"})
         root = detect_root(rig, body["pelvis"], bones.get("root"))
-        if not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
-            raise MBError("INVALID_PARAMETER", "Say where to walk: distance (with direction_deg), target, or turn_deg.",
-                          {"field": "payload"})
+        if payload.get("footfalls"):
+            # the schema fills defaults in, so only a value other than the default was actually given
+            planned = {"distance": None, "target": None, "duration_seconds": None, "direction_deg": 0,
+                       "stop_distance": 0, "face": "travel", "turn_deg": 0, "step_length": 0.8, "lead": "auto",
+                       "max_turn_per_step_deg": 45}
+            mixed = sorted(k for k, default in planned.items() if k in payload and payload[k] != default)
+            if mixed:
+                raise MBError("INVALID_PARAMETER", "footfalls says exactly where each foot goes; do not combine it with "
+                              "the planned forms.", {"field": f"payload.{mixed[0]}", "conflicts_with": mixed})
+        elif not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
+            raise MBError("INVALID_PARAMETER", "Say where to walk: footfalls, distance (with direction_deg), target, "
+                          "or turn_deg.", {"field": "payload"})
         self._cancel_character_preview(ctx, cid)
         request = {k: payload[k] for k in ("start_seconds", "distance", "direction_deg", "target", "stop_distance", "face",
-                                           "turn_deg", "duration_seconds", "lead") if k in payload}
+                                           "turn_deg", "duration_seconds", "lead", "footfalls") if k in payload}
         request.update({k: float(payload.get(k, WALK_DEFAULTS[k])) for k in
                         ("step_length", "steps_per_second", "swing_fraction", "lift", "sway", "crouch",
                          "max_turn_per_step_deg", "foot_roll_deg")})
@@ -1386,6 +1396,10 @@ class Engine:
                         "forward": self._forward_of(cid), "sample_step_frames": int(payload["sample_step_frames"])})
         solution = self.backend.solve_walk(request)
         self._refuse_reversed_knees(solution.get("report", {}))
+        if solution.get("report", {}).get("unreachable_keys"):
+            raise MBError("SOLVER_FAILED", "A leg cannot reach its foot even with the hips lowered; nothing was written.",
+                          {"reason": "leg_out_of_reach", "keys": solution["report"]["unreachable_keys"],
+                           "action": "shorter steps (step_length, or footfalls closer together)"})
         times = solution["times"]
         chain, modes = list(solution["chain"]), dict(solution["rotation_modes"])
         deltas = [dict(d) for d in solution["deltas"]]
@@ -1428,9 +1442,6 @@ class Engine:
         record["hold_bones"] = list(solution["chain"])  # the travel stays after the walk; the arms come back
         record["grasp_seconds"] = round(solution["end_seconds"], 6)
         record["hash"] = reach_hash(record)
-        if report.get("unreachable_keys"):
-            ctx.warn("LEG_OUT_OF_REACH", f"At {report['unreachable_keys']} key(s) a foot is too far for the leg; use "
-                     "a shorter step_length.", {"max_foot_error": report.get("max_foot_error")})
         result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
                                       [record])
         result["walk"] = {"operation_id": op, "window_seconds": [round(times[0], 6), round(times[-1], 6)],

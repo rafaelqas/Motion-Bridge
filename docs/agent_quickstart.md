@@ -171,8 +171,38 @@ Para o personagem olhar para um objeto, para outro personagem, para a própria m
   - `walk.plan`: os passos, as pegadas com os tempos e a posição de cada pé, e `end_seconds`;
   - `walk.report.max_foot_error`: o erro do pé;
   - `walk.arms`: se cada braço balançou. Um braço ocupado por outra operação não balança.
+- **Recusas:** um passo impossível nunca é gravado. Um joelho que dobraria ao contrário ou uma perna que não alcança
+  o pé dá `SOLVER_FAILED` (`reason` diz qual).
 - **Depois do andar o personagem fica no destino.** Uma operação no quadril depois do andar é `CHANNEL_CONFLICT`;
   antes dele, é aceita. Gestos, olhar e tronco podem ser feitos durante o andar.
+
+## Pegadas controladas (`walk.footfalls`, contrato 1.8)
+
+Em vez de dizer para onde ir, diga onde cada pé pousa. O plugin não escolhe nada, só garante que o corpo consegue.
+
+```json
+{"schema_version": "1.8", "command_id": "w3", "operation": "walk", "character_id": "Armature", "operation_id": "pausa",
+ "payload": {"start_seconds": 1.0, "footfalls": [
+   {"foot": "left",  "at": {"forward": 0.30, "left": 0.05}},
+   {"foot": "right", "at": {"forward": 0.60, "left": -0.05}},
+   {"foot": "left",  "at": {"forward": 0.85, "left": 0.05}, "land_seconds": 3.2, "swing_seconds": 0.5},
+   {"foot": "right", "at": {"forward": 0.85, "left": -0.05}}]}}
+```
+
+- **`at`:** onde o tornozelo pousa, em unidades do mundo, a partir de onde o personagem estava em `start_seconds` e
+  da frente que tinha então. Parado, cada pé fica perto de `{forward: 0, left: ±meia largura do quadril}`. Também
+  aceita `point` (mundo).
+- **`turn_deg`:** para onde o pé aponta, em relação à frente inicial. Para virar, gire os pés aos poucos, no máximo 90°
+  entre um pé e o outro.
+- **Tempo:** `land_seconds` e `swing_seconds` são opcionais. Sem eles, um passo a cada `1/steps_per_second`. Um pé só
+  sai do chão depois que o outro pousou.
+- **Recusas** (`INVALID_PARAMETER`, com `details.footfall`, `details.field` e `details.reason`):
+  - `step_too_long`, `feet_too_close`, `feet_crossed`, `swing_hits_foot`, `feet_twisted`;
+  - `both_feet_in_air`, `lift_before_landing`, `not_in_order`, `swing_too_fast`, `lift_before_start`.
+
+  Corrija aquela pegada e reenvie.
+- **Planejar, editar, reenviar:** a resposta de qualquer `walk`, inclusive por `distance` ou `target`, traz
+  `walk.plan.footfalls` neste mesmo formato (`at`, `turn_deg`, `lift_seconds`, `land_seconds`).
 
 ## Via MCP, no Blender aberto (recomendado)
 

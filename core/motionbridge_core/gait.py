@@ -1,8 +1,16 @@
-"""walk (schema 1.7): the step plan, pure Python (no Blender).
+"""walk (schema 1.7, explicit footfalls 1.8): the step plan, pure Python (no Blender).
 
 The host measures the character (leg length, where the feet are) and turns this plan into poses; everything here
-is in "path space": ``s`` is the distance travelled along the walk direction (scene units) and ``yaw`` the turn of
-the body about the world's up axis (degrees, + toward the character's left), both relative to the walk's start.
+is in "path space", relative to the walk's start: ``x`` forward and ``y`` toward the character's left (scene units)
+are how far the character's transform has moved, ``yaw`` how far it has turned about the world's up axis (degrees,
++ toward the left). A footfall carries the transform of the foot it lands: the foot's own animated pose, moved by
+(x, y, yaw). ``s`` is the same travel measured along the walk direction.
+
+There are two ways to get footfalls, and everything after them is shared:
+
+* ``plan_steps``: from an intent (a distance in a direction, a turn); the planner chooses the footfalls.
+* ``plan_footfalls``: the footfalls the agent gave (the host converts "the left ankle lands here, facing this way"
+  into x, y, yaw); nothing is chosen for the agent, everything is checked.
 
 * **Footfalls.** Each foot starts planted at (s=0, yaw=0). In the ``walk`` pattern the feet alternate: the lead foot
   lands at ``a``, the other at ``2a`` ... the last advancing footfall lands at the full distance and a closing step
@@ -36,6 +44,7 @@ WALK_DEFAULTS = {
     "foot_roll_deg": 25.0,  # heel-off before the foot lifts
     "max_turn_per_step_deg": 45.0,
 }
+MIN_SWING_SECONDS = 0.12  # a foot cannot leave the ground and land again faster than this
 SIDE_STEP_SCALE = 0.45  # side-steps are shorter than the walking step
 BACK_STEP_SCALE = 0.7
 
@@ -89,35 +98,123 @@ def plan_steps(distance: float, direction_deg: float, *, face: str = "travel", t
     def yaw_at(k: int) -> float:  # the turn is front-loaded: done after turn_steps footfalls
         return yaw_end * min(1.0, k / turn_steps) if turn_steps else 0.0
 
+    dx, dy = math.cos(math.radians(direction)), math.sin(math.radians(direction))
+
+    def fall(foot: str, s_: float, yaw: float) -> dict[str, Any]:
+        return {"foot": foot, "s": s_, "x": s_ * dx, "y": s_ * dy, "yaw": yaw}
+
     if pattern == "side":
         for k in range(1, m + 1):
             for foot in (lead, other(lead)):
-                footfalls.append({"foot": foot, "s": advance * k, "yaw": yaw_at(k)})
+                footfalls.append(fall(foot, advance * k, yaw_at(k)))
     else:
         foot = lead
         for k in range(1, m + 1):
-            footfalls.append({"foot": foot, "s": advance * k, "yaw": yaw_at(k)})
+            footfalls.append(fall(foot, advance * k, yaw_at(k)))
             foot = other(foot)
-        footfalls.append({"foot": foot, "s": distance, "yaw": yaw_end})  # closing step, feet side by side
+        footfalls.append(fall(foot, distance, yaw_end))  # closing step, feet side by side
     return {"pattern": pattern, "lead": lead, "advance": advance, "distance": distance, "direction_deg": direction,
             "yaw_end_deg": yaw_end, "face": face, "ahead": ahead, "footfalls": footfalls, "steps": len(footfalls)}
+
+
+def plan_footfalls(footfalls: Sequence[dict[str, Any]], min_advance: float = 1e-6) -> dict[str, Any]:
+    """A plan from explicit footfalls (``foot``, ``x``, ``y``, ``yaw``; optional ``land_seconds``/``swing_seconds``).
+
+    Nothing is chosen here: the footfalls are kept as given, in order. ``advance`` (the typical distance between
+    successive footfalls, which scales the arm swing) is 0 when the feet hardly travel (stepping in place)."""
+    if not footfalls:
+        raise MBError("INVALID_PARAMETER", "footfalls is empty.", {"field": "payload.footfalls"})
+    falls, last = [], {side: (0.0, 0.0, 0.0) for side in SIDES}
+    strides = []
+    prev = (0.0, 0.0)
+    for i, f in enumerate(footfalls):
+        if f.get("foot") not in SIDES:
+            raise MBError("INVALID_PARAMETER", "Each footfall needs foot 'left' or 'right'.",
+                          {"field": f"payload.footfalls[{i}].foot"})
+        x, y, yaw = float(f["x"]), float(f["y"]), float(f["yaw"])
+        strides.append(math.hypot(x - prev[0], y - prev[1]))
+        prev = (x, y)
+        last[f["foot"]] = (x, y, yaw)
+        falls.append(dict(f, x=x, y=y, yaw=yaw))
+    ex = sum(v[0] for v in last.values()) / 2  # where the body ends: between the feet
+    ey = sum(v[1] for v in last.values()) / 2
+    yaw_end = sum(v[2] for v in last.values()) / 2
+    distance = math.hypot(ex, ey)
+    direction = math.degrees(math.atan2(ey, ex)) if distance > 1e-9 else 0.0
+    dx, dy = math.cos(math.radians(direction)), math.sin(math.radians(direction))
+    for f in falls:
+        f["s"] = f["x"] * dx + f["y"] * dy
+    advance = sum(strides) / len(strides)
+    if advance < min_advance:
+        advance = 0.0
+    return {"pattern": "custom", "lead": falls[0]["foot"], "advance": advance, "distance": distance,
+            "direction_deg": direction, "yaw_end_deg": yaw_end, "face": "custom",
+            "ahead": math.cos(math.radians(direction - yaw_end)), "footfalls": falls, "steps": len(falls)}
+
+
+def footfall_times(footfalls: Sequence[dict[str, Any]], start: float, step_seconds: float,
+                   swing_fraction: float = WALK_DEFAULTS["swing_fraction"]) -> list[tuple[float, float]]:
+    """(lift, land) of each footfall, checked: a walk always has a foot on the ground.
+
+    A footfall without ``land_seconds`` lands one step after the previous one (the first after half a step of weight
+    shift); without ``swing_seconds`` the foot is in the air ``swing_fraction`` of a step. Refused (INVALID_PARAMETER
+    with ``reason``): footfalls out of order, a lift before the walk starts, a foot lifting before it has landed,
+    both feet in the air at once, a swing faster than MIN_SWING_SECONDS."""
+    if step_seconds <= 0:
+        raise MBError("INVALID_PARAMETER", "The step time must be > 0.", {"field": "payload.steps_per_second"})
+    out: list[tuple[float, float]] = []
+    landed = {side: start for side in SIDES}  # when each foot last touched down
+    prev_land = None
+    for i, f in enumerate(footfalls):
+        field = f"payload.footfalls[{i}]"
+        swing = float(f["swing_seconds"]) if f.get("swing_seconds") is not None else swing_fraction * step_seconds
+        if f.get("land_seconds") is not None:
+            land = float(f["land_seconds"])
+        elif prev_land is None:
+            land = start + (0.5 + swing_fraction) * step_seconds  # half a step to shift the weight first
+        else:
+            land = prev_land + step_seconds
+        lift = land - swing
+
+        def refuse(reason: str, message: str, **extra: Any) -> None:
+            raise MBError("INVALID_PARAMETER", message, dict({"field": field, "reason": reason, "footfall": i,
+                                                              "lift_seconds": round(lift, 4),
+                                                              "land_seconds": round(land, 4)}, **extra))
+
+        if swing < MIN_SWING_SECONDS - 1e-9:
+            refuse("swing_too_fast", f"A foot needs at least {MIN_SWING_SECONDS} s in the air.",
+                   action="give a longer swing_seconds or a later land_seconds")
+        if prev_land is not None and land <= prev_land + 1e-9:
+            refuse("not_in_order", "Footfalls must be listed in the order they land.", previous_land_seconds=prev_land)
+        if lift < start - 1e-9:
+            refuse("lift_before_start", "A foot would lift before start_seconds.", start_seconds=start)
+        foot = f["foot"]
+        if lift < landed[foot] - 1e-9:
+            refuse("lift_before_landing", "This foot would lift before its previous step has landed.",
+                   previous_land_seconds=round(landed[foot], 4))
+        if landed[other(foot)] > lift + 1e-9:
+            refuse("both_feet_in_air", "Both feet would be in the air at once (that is a run or a jump, not a walk).",
+                   other_foot_lands_seconds=round(landed[other(foot)], 4),
+                   action="land the other foot first, or lift this one later")
+        landed[foot] = land
+        prev_land = land
+        out.append((lift, land))
+    return out
 
 
 def schedule(plan: dict[str, Any], start: float, step_seconds: float,
              swing_fraction: float = WALK_DEFAULTS["swing_fraction"]) -> dict[str, Any]:
     """Times of each footfall (lift and landing) and of the end of the walk; per foot, its plants in order."""
-    if step_seconds <= 0:
-        raise MBError("INVALID_PARAMETER", "The step time must be > 0.", {"field": "payload.steps_per_second"})
-    plants: dict[str, list[dict[str, float]]] = {side: [{"t": start, "s": 0.0, "yaw": 0.0}] for side in SIDES}
+    times = footfall_times(plan["footfalls"], start, step_seconds, swing_fraction)
+    plants: dict[str, list[dict[str, float]]] = {side: [{"t": start, "s": 0.0, "x": 0.0, "y": 0.0, "yaw": 0.0}]
+                                                 for side in SIDES}
     swings: dict[str, list[dict[str, float]]] = {side: [] for side in SIDES}
     falls = []
-    for i, f in enumerate(plan["footfalls"]):
-        # half a step to shift the weight first: the body is still when the walk starts (no jump at the start)
-        lift, land = start + (i + 0.5) * step_seconds, start + (i + 0.5 + swing_fraction) * step_seconds
+    for f, (lift, land) in zip(plan["footfalls"], times):
         falls.append(dict(f, lift_seconds=round(lift, 6), land_seconds=round(land, 6)))
         swings[f["foot"]].append({"lift": lift, "land": land, "from": len(plants[f["foot"]]) - 1,
                                   "to": len(plants[f["foot"]])})
-        plants[f["foot"]].append({"t": land, "s": f["s"], "yaw": f["yaw"]})
+        plants[f["foot"]].append({"t": land, "s": f.get("s", 0.0), "x": f["x"], "y": f["y"], "yaw": f["yaw"]})
     last_land = max(f["land_seconds"] for f in falls)
     return dict(plan, start_seconds=start, step_seconds=step_seconds, swing_fraction=swing_fraction,
                 footfalls=falls, plants=plants, swings=swings, end_seconds=round(last_land + 0.5 * step_seconds, 6))
@@ -138,27 +235,31 @@ def foot_at(sched: dict[str, Any], side: str, t: float) -> dict[str, Any]:
     return {"from": k, "to": k, "blend": 0.0, "lift": 0.0, "planted": True}
 
 
-def _foot_sy(sched: dict[str, Any], side: str, t: float) -> tuple[float, float]:
+def _foot_xy(sched: dict[str, Any], side: str, t: float) -> tuple[float, float, float]:
     f = foot_at(sched, side, t)
     a, b = sched["plants"][side][f["from"]], sched["plants"][side][f["to"]]
     u = f["blend"]
-    return a["s"] + (b["s"] - a["s"]) * u, a["yaw"] + (b["yaw"] - a["yaw"]) * u
+    return a["x"] + (b["x"] - a["x"]) * u, a["y"] + (b["y"] - a["y"]) * u, a["yaw"] + (b["yaw"] - a["yaw"]) * u
 
 
 def body_at(sched: dict[str, Any], t: float) -> dict[str, float]:
-    """Pelvis travel and turn (the feet's average, smoothed over one step) and sway (+ toward the left foot)."""
+    """Pelvis travel (x, y; ``s`` along the walk direction) and turn (the feet's average, smoothed over one step)
+    and sway (+ toward the left foot)."""
     T = sched["step_seconds"]
     n = 12
-    s = yaw = 0.0
+    x = y = yaw = 0.0
     for i in range(n + 1):
         ti = t - T / 2 + T * i / n
         w = 0.5 if i in (0, n) else 1.0  # trapezoid
         for side in SIDES:
-            fs, fy = _foot_sy(sched, side, ti)
-            s += w * fs
-            yaw += w * fy
-    s /= 2 * n
+            fx, fy, fyaw = _foot_xy(sched, side, ti)
+            x += w * fx
+            y += w * fy
+            yaw += w * fyaw
+    x /= 2 * n
+    y /= 2 * n
     yaw /= 2 * n
+    d = math.radians(sched["direction_deg"])
     sway = 0.0
     for side in SIDES:  # while a foot swings the weight is on the other one
         for sw in sched["swings"][side]:
@@ -167,20 +268,22 @@ def body_at(sched: dict[str, Any], t: float) -> dict[str, float]:
                 sway += (1.0 if other(side) == "left" else -1.0) * math.sin(math.pi * u)
     if sched["pattern"] == "side":
         sway *= 0.5
-    return {"s": s, "yaw": yaw, "sway": sway}
+    return {"x": x, "y": y, "s": x * math.cos(d) + y * math.sin(d), "yaw": yaw, "sway": sway}
 
 
 def arms_at(sched: dict[str, Any], t: float, body: dict[str, float] | None = None) -> dict[str, float]:
-    """Arm swing, -1..1 (+ forward along the travel direction): opposite to the other side's foot."""
-    if sched["pattern"] != "walk" or sched["advance"] <= 1e-9:
+    """Arm swing, -1..1 (+ toward the character's front): an arm goes forward while the other side's foot is ahead
+    of the body (walking backwards, the arms swing the other way)."""
+    if sched["pattern"] == "side" or sched["advance"] <= 1e-9:
         return {side: 0.0 for side in SIDES}
     body = body or body_at(sched, t)
     half = 0.5 * sched["advance"]
+    yaw = math.radians(body["yaw"])
     out = {}
     for side in SIDES:
-        fs, _fy = _foot_sy(sched, other(side), t)
-        # + = toward the character's front: walking backwards the arms swing the other way
-        out[side] = max(-1.0, min(1.0, (fs - body["s"]) / half)) * sched["ahead"]
+        fx, fy, _fyaw = _foot_xy(sched, other(side), t)
+        ahead = (fx - body["x"]) * math.cos(yaw) + (fy - body["y"]) * math.sin(yaw)
+        out[side] = max(-1.0, min(1.0, ahead / half))
     return out
 
 
@@ -193,4 +296,4 @@ def sample(sched: dict[str, Any], times: Sequence[float]) -> list[dict[str, Any]
     return out
 
 
-__all__ = ["WALK_DEFAULTS", "SIDES", "plan_steps", "schedule", "foot_at", "body_at", "arms_at", "sample", "other"]
+__all__ = ["WALK_DEFAULTS", "SIDES", "MIN_SWING_SECONDS", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "body_at", "arms_at", "sample", "other"]

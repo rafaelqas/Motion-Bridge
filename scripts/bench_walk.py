@@ -195,6 +195,26 @@ for s, ivs in stances.items():
                 slide, worst_at = d, {"foot": s, "frame": round(fr, 2)}
             shin, foot = arm.pose.bones[legs[s][1]], arm.pose.bones[legs[s][2]]
             reach_gap = max(reach_gap, (mw @ shin.tail - mw @ foot.head).length - own_gap(s))
+# footfalls the agent placed: each ankle lands where it was asked (measured, flat ground)
+if payload.get("footfalls"):
+    fw = Vector(info["report"]["forward_world"])
+    fw.z = 0.0
+    fw.normalize()
+    lw = Vector((0.0, 0.0, 1.0)).cross(fw)
+    worst_place, worst_fall = 0.0, None
+    for i, (asked, got) in enumerate(zip(payload["footfalls"], falls)):
+        set_frame(math.ceil(frame_of(got["land_seconds"]) - 1e-6))
+        ankle = feet_world()[asked["foot"]]
+        if asked.get("point"):
+            goal = Vector(asked["point"])
+        else:
+            at = asked["at"]
+            goal = p_start + fw * at.get("forward", 0.0) + lw * at.get("left", 0.0)
+        err = Vector((ankle.x - goal.x, ankle.y - goal.y)).length
+        if err > worst_place:
+            worst_place, worst_fall = err, i
+    check("footfalls_where_asked", worst_place <= 0.01 * leg_len,
+          {"max_error": round(worst_place, 6), "footfall": worst_fall, "leg_length": leg_len})
 check("planted_feet_do_not_slide", slide <= 0.01 * leg_len, {"max_slide": round(slide, 6), "at": worst_at,
                                                            "leg_length": leg_len})
 check("legs_reach_the_feet", reach_gap <= 0.01 * leg_len, {"max_gap": round(reach_gap, 6)})

@@ -1,4 +1,4 @@
-"""walk (schema 1.7) contract with a canned host solver: travel that stays, arms swinging, conflicts."""
+"""walk (schema 1.7, footfalls 1.8) contract with a canned host solver: travel that stays, arms swinging, conflicts."""
 
 import unittest
 
@@ -141,6 +141,38 @@ class WalkContractTests(ContractCase):
         req = self.backend.requests[0]
         self.assertEqual((req["target"], req["stop_distance"], req["face"], req["turn_deg"]),
                          ({"point": [1, -3, 0]}, 0.5, "keep", 30))
+
+    def test_footfalls_are_passed_through(self):
+        falls = [{"foot": "left", "at": {"forward": 0.4, "left": 0.1}}, {"foot": "right", "point": [0, -0.4, 0],
+                                                                         "turn_deg": 10, "land_seconds": 2.0}]
+        self.assertOk(self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "footfalls": falls},
+                                   character_id="R", operation_id="f"))
+        self.assertEqual(self.backend.requests[0]["footfalls"], falls)
+
+    def test_footfalls_do_not_mix_with_planned_forms(self):
+        resp = self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "distance": 1.0,
+                                                  "footfalls": [{"foot": "left", "at": {"forward": 0.4}}]},
+                            character_id="R")
+        self.assertCode(resp, "INVALID_PARAMETER")
+        self.assertEqual(resp["error"]["details"]["field"], "payload.distance")
+
+    def test_a_footfall_needs_a_place(self):
+        resp = self.run_cmd(self.engine, "walk", {"start_seconds": 1.0, "footfalls": [{"foot": "left"}]},
+                            character_id="R")
+        self.assertIn(resp["error"]["code"], ("INVALID_SCHEMA", "INVALID_PARAMETER"))
+
+    def test_an_unreachable_foot_is_refused(self):
+        solve = self.backend.solve_walk
+
+        def far(request):
+            out = solve(request)
+            out["report"] = dict(out["report"], unreachable_keys=2)
+            return out
+        self.backend.solve_walk = far
+        resp = self.walk(output="commit")
+        self.assertCode(resp, "SOLVER_FAILED")
+        self.assertEqual(resp["error"]["details"]["reason"], "leg_out_of_reach")
+        self.assertEqual(self.backend.layer_calls, [])
 
 
 if __name__ == "__main__":

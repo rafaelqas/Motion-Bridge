@@ -1,4 +1,4 @@
-"""walk in real Blender (schema 1.7): planted feet, travel that stays, turning, conflicts, measured on the evaluated
+"""walk in real Blender (schema 1.7; footfalls 1.8): planted feet, footfalls placed by the agent, refusals, travel that stays, turning, conflicts, measured on the evaluated
 scene. Fixture A gets a pelvis and legs (and, in some tests, a root bone) added by the test."""
 
 import math
@@ -118,6 +118,66 @@ class WalkInBlenderTests(BlenderTestCase):
         resp = execute("move_hips", {"offset": {"down": 0.1}, "start_seconds": 3.0, "duration_seconds": 0.5,
                                      "output": "commit"}, character_id="RigA", operation_id="h")
         self.assertCode(resp, "CHANNEL_CONFLICT")
+
+    # footfalls placed by the agent (schema 1.8); fixture A faces -Y, so its left is +X
+    def rel(self, frame, bone, origin):
+        p = self.world(frame, bone)
+        return -(p.y - origin.y), p.x - origin.x  # (forward, left)
+
+    def test_footfalls_land_where_told(self):
+        self.add_legs()
+        origin = self.world(frame_of(0.5), "hips")
+        L = self.leg_len
+        _f, side_l = self.rel(frame_of(0.5), "foot.L", origin)
+        _f, side_r = self.rel(frame_of(0.5), "foot.R", origin)
+        falls = [{"foot": "left", "at": {"forward": 0.35 * L, "left": side_l}},
+                 {"foot": "right", "at": {"forward": 0.75 * L, "left": side_r}, "land_seconds": 1.75},
+                 {"foot": "left", "at": {"forward": 0.75 * L, "left": side_l + 0.05 * L}, "turn_deg": 10,
+                  "land_seconds": 2.3, "swing_seconds": 0.4}]
+        data = self.assertOk(self.walk(footfalls=falls))
+        plan, report = data["walk"]["plan"], data["walk"]["report"]
+        self.assertEqual(plan["pattern"], "custom")
+        self.assertEqual([f["land_seconds"] for f in plan["footfalls"]][1:], [1.75, 2.3])
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        for given, got in zip(falls, plan["footfalls"]):
+            fr = frame_of(got["land_seconds"])
+            bone = "foot.L" if given["foot"] == "left" else "foot.R"
+            fwd, lft = self.rel(math.ceil(fr), bone, origin)
+            self.assertAlmostEqual(fwd, given["at"]["forward"], delta=2e-3 * L, msg=given)
+            self.assertAlmostEqual(lft, given["at"]["left"], delta=2e-3 * L, msg=given)
+            self.assertAlmostEqual(got["at"]["forward"], given["at"]["forward"], delta=1e-4 * L)
+
+    def test_a_planned_walk_can_be_sent_back_as_footfalls(self):
+        self.add_legs()
+        planned = self.assertOk(self.walk(op="p", distance=1.2 * self.leg_len, output="plan"))["walk"]
+        falls = [{"foot": f["foot"], "at": f["at"], "turn_deg": f["turn_deg"], "land_seconds": f["land_seconds"],
+                  "swing_seconds": round(f["land_seconds"] - f["lift_seconds"], 6)} for f in planned["plan"]["footfalls"]]
+        again = self.assertOk(self.walk(op="q", footfalls=falls, output="plan"))["walk"]
+        for a, b in zip(planned["plan"]["footfalls"], again["plan"]["footfalls"]):
+            for k in ("forward", "left"):
+                self.assertAlmostEqual(a["at"][k], b["at"][k], delta=1e-4 * self.leg_len)
+            self.assertEqual(a["land_seconds"], b["land_seconds"])
+        self.assertEqual(planned["end_seconds"], again["end_seconds"])
+
+    def refused(self, falls, reason):
+        resp = self.walk(op="bad", footfalls=falls)
+        self.assertCode(resp, "INVALID_PARAMETER")
+        self.assertEqual(resp["error"]["details"]["reason"], reason, resp["error"])
+        self.assertIsNone(self.arm.pose.bones["hips"].constraints.get("MB_reach"))  # nothing written
+        return resp["error"]["details"]
+
+    def test_impossible_footfalls_are_refused(self):
+        self.add_legs()
+        L = self.leg_len
+        d = self.refused([{"foot": "left", "at": {"forward": 2.0 * L, "left": 0.1 * L}}], "step_too_long")
+        self.assertEqual((d["footfall"], d["field"]), (0, "payload.footfalls[0]"))
+        self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": -0.25 * L}}], "feet_crossed")
+        self.refused([{"foot": "right", "at": {"forward": 0.0, "left": 0.1 * L}}], "feet_too_close")
+        self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": 0.1 * L}, "turn_deg": 120}], "feet_twisted")
+        self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": 0.1 * L}, "land_seconds": 1.2},
+                      {"foot": "right", "at": {"forward": 0.6 * L, "left": -0.1 * L}, "land_seconds": 1.3}],
+                     "both_feet_in_air")
 
 
 if __name__ == "__main__":

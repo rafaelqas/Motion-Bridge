@@ -102,6 +102,48 @@ class GaitTests(unittest.TestCase):
         side = gait.schedule(plan(1.0, 90.0, face="keep"), 0.0, 0.5)
         self.assertEqual(gait.arms_at(side, 0.6), {"left": 0.0, "right": 0.0})
 
+    # explicit footfalls (schema 1.8)
+    def falls(self, *items):
+        return [dict({"x": 0.0, "y": 0.0, "yaw": 0.0}, foot=f, **kw) for f, kw in items]
+
+    def test_footfalls_are_kept_as_given(self):
+        p = gait.plan_footfalls(self.falls(("left", {"x": 0.5}), ("right", {"x": 1.0}), ("left", {"x": 1.0})))
+        self.assertEqual(p["pattern"], "custom")
+        self.assertEqual([f["x"] for f in p["footfalls"]], [0.5, 1.0, 1.0])
+        self.assertAlmostEqual(p["distance"], 1.0)  # the body ends between the feet
+        sch = gait.schedule(p, 0.0, 0.5)
+        self.assertAlmostEqual(gait.body_at(sch, sch["end_seconds"])["x"], 1.0)
+        arms = gait.arms_at(sch, sch["footfalls"][1]["land_seconds"])
+        self.assertGreater(arms["left"], 0.3)  # right foot ahead: left arm forward
+
+    def test_stepping_in_place_has_no_arm_swing(self):
+        p = gait.plan_footfalls(self.falls(("left", {}), ("right", {})), min_advance=0.01)
+        self.assertEqual(p["advance"], 0.0)
+        self.assertEqual(gait.arms_at(gait.schedule(p, 0.0, 0.5), 0.5), {"left": 0.0, "right": 0.0})
+
+    def test_footfall_times_default_rhythm_and_explicit(self):
+        t = gait.footfall_times([{"foot": "left"}, {"foot": "right"}, {"foot": "left", "land_seconds": 3.0,
+                                                                          "swing_seconds": 0.5}], 1.0, 0.5, 0.8)
+        self.assertEqual([round(v, 6) for v in t[0]], [1.25, 1.65])
+        self.assertEqual([round(v, 6) for v in t[1]], [1.75, 2.15])
+        self.assertEqual(t[2], (2.5, 3.0))
+
+    def refused(self, falls, reason, start=0.0):
+        with self.assertRaises(MBError) as cm:
+            gait.footfall_times(falls, start, 0.5, 0.8)
+        self.assertEqual(cm.exception.details["reason"], reason)
+        return cm.exception.details
+
+    def test_impossible_timing_is_refused(self):
+        d = self.refused([{"foot": "left", "land_seconds": 1.0}, {"foot": "right", "land_seconds": 1.2,
+                                                                   "swing_seconds": 0.4}], "both_feet_in_air")
+        self.assertEqual((d["footfall"], d["field"]), (1, "payload.footfalls[1]"))
+        self.refused([{"foot": "left", "land_seconds": 1.0}, {"foot": "right", "land_seconds": 0.9}], "not_in_order")
+        self.refused([{"foot": "left", "land_seconds": 1.0, "swing_seconds": 0.05}], "swing_too_fast")
+        self.refused([{"foot": "left", "land_seconds": 0.3, "swing_seconds": 0.4}], "lift_before_start")
+        self.refused([{"foot": "left", "land_seconds": 1.0, "swing_seconds": 0.4},
+                      {"foot": "left", "land_seconds": 1.2, "swing_seconds": 0.4}], "lift_before_landing")
+
 
 if __name__ == "__main__":
     unittest.main()
