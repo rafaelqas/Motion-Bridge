@@ -1,0 +1,135 @@
+{
+ "input": "C:\\Users\\Rafael\\AppData\\Local\\Temp\\claude\\aa6d59ec3cd164b1\\e25e98b8-fbcf-4367-a28e-a06552c8b4fb\\scratchpad\\show_grasped.blend",
+ "args": {
+  "character": "Mimic",
+  "down": 0.12,
+  "forward": 0.05,
+  "side": 0.0,
+  "start": 4.0,
+  "duration": 1.4,
+  "ease": 0.35,
+  "out": "dist/bench/mimic_hips"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_grasp",
+      "bone": "hand_r",
+      "seconds": 1.533333
+     }
+    }
+   }
+  },
+  "feet_planted": {
+   "ok": true,
+   "detail": {
+    "max_foot_slide": 0.0,
+    "leg_length": 23.13112,
+    "legs_mode": {
+     "left": "rig_ik",
+     "right": "rig_ik"
+    }
+   }
+  },
+  "hips_moved": {
+   "ok": true,
+   "detail": {
+    "wanted": [
+     -0.0,
+     -1.1566,
+     -2.7757
+    ],
+    "max_error": 2e-05
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     116.0,
+     120.0,
+     164.0,
+     173.0
+    ],
+    "max_moved": 7.62939453125e-06
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_hips",
+  "offset": {
+   "down": 0.12,
+   "forward": 0.05,
+   "side": 0.0
+  },
+  "window_seconds": [
+   4.0,
+   5.4
+  ],
+  "chain": [
+   "pelvis"
+  ],
+  "report": {
+   "legs_mode": {
+    "left": "rig_ik",
+    "right": "rig_ik"
+   },
+   "max_foot_drift": 0.0,
+   "max_pelvis_error": 8e-06,
+   "stretched_keys": 0,
+   "leg_length": 23.13112,
+   "offset_world": [
+    -0.0,
+    -1.15656,
+    -2.77573
+   ],
+   "measured_on": "evaluated_pose",
+   "pelvis": "pelvis",
+   "legs": {
+    "left": [
+     "thigh_l",
+     "calf_l",
+     "foot_l"
+    ],
+    "right": [
+     "thigh_r",
+     "calf_r",
+     "foot_r"
+    ]
+   },
+   "detection_notes": [
+    "the left foot 'foot_l' is not a child of the shin (an IK rig?)",
+    "the right foot 'foot_r' is not a child of the shin (an IK rig?)"
+   ]
+  }
+ },
+ "solve_seconds": 0.99,
+ "images": [
+  "hips_before.png",
+  "hips_after.png"
+ ],
+ "passed": true
+}

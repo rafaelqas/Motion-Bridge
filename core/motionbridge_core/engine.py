@@ -35,6 +35,7 @@ from .grasp import (
     snapshot_values,
 )
 from .aim import finger_controls_at, window_weights
+from .body import detect_body
 from .look import DEFAULT_LIMITS_DEG, LOOK_SIDE, build_layer_record, build_look_record, detect_head_chain, key_times, look_weights, parse_forward
 from .gestures import GESTURES, Beat, HandPose, count_beats, describe_gestures, gesture_pose, wave_beats
 from .hands import FingerControl, channels_to_quaternion, pose_channel_values, quaternion_to_channels
@@ -72,7 +73,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
-    "point_at", "touch",
+    "point_at", "touch", "move_hips",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -642,13 +643,14 @@ class Engine:
         """Arm values of reach records at a time. Layer records compose their delta over the arm's own animation,
         read at that time (``live``: the pose the scene has just evaluated for the current frame)."""
         base: dict[str, Sequence[float]] | None = None
+        snap: dict[str, Any] = {}
         layered = [r for r in reaches if is_layer(r)]
         if layered:
             bones = sorted({b for r in layered for b in r["chain"]})
             snap = self.backend.read_pose(cid, bones) if live else self.backend.read_pose_at(cid, bones, seconds)
             modes = {b: r["rotation_modes"][b] for r in layered for b in r["chain"]}
             base = {b: snapshot_values(dict(snap[b], rotation_mode=modes[b])) for b in bones if b in snap}
-        return reach_values_at(reaches, seconds, base)
+        return reach_values_at(reaches, seconds, base, snap)
 
     def _values_at(self, clips: Sequence[HandClip], rt: ProfileRuntime, seconds: float,
                    scope: set[tuple[str, str]] | None = None) -> list[BoneChannelValues]:
@@ -667,7 +669,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1161,6 +1163,50 @@ class Engine:
         result[mode] = {"operation_id": op, "side": side, "target": payload["target"], "finger": finger, "chain": chain,
                         "window_seconds": [round(start, 6), round(end, 6)],
                         "full_seconds": [round(full_from, 6), round(full_until, 6)], "report": report}
+        return result
+
+    def _op_move_hips(self, ctx: Ctx) -> dict[str, Any]:
+        """Shift the hips (down / forward / sideways) over a time window with the feet planted (schema 1.5).
+
+        The pelvis moves as a translation layer over its own animation; legs the rig does not already plant (FK legs)
+        are solved so each foot stays exactly where the animation had it. No hand calibration is needed."""
+        payload = ctx.payload
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        _state, committed = self._committed(cid)
+        profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+        start = float(payload["start_seconds"])
+        end = start + float(payload["duration_seconds"])
+        ease_in = min(float(payload["ease_in_seconds"]), (end - start) / 2)
+        ease_out = min(float(payload["ease_out_seconds"]), (end - start) / 2)
+        body = detect_body(rig, payload.get("bones"))
+        offset = {k: float(payload["offset"].get(k, 0.0)) for k in ("down", "forward", "side")}
+        tm = self.backend.time_map()
+        times = key_times(start, end, tm.rate, int(payload["sample_step_frames"]))
+        self._cancel_character_preview(ctx, cid)
+        # The legs are solved for the hips' actual offset at each key (offset x weight): a leg solution for half the
+        # offset is not half the full solution, so easing the deltas afterwards would make the feet slide.
+        weights = window_weights(times, start, start + ease_in, end - ease_out, end)
+        solution = self.backend.solve_hips({
+            "character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "offset": offset,
+            "forward": self._forward_of(cid), "times": times, "weights": weights, "plant_feet": bool(payload["plant_feet"]),
+        })
+        report = dict(solution.get("report", {}))
+        report.update({"pelvis": body["pelvis"], "legs": body["legs"], "detection_notes": body["reasons"]})
+        op = ctx.operation_id or "hips_" + hashlib.sha256(json.dumps(offset, sort_keys=True).encode("utf-8")).hexdigest()[:8]
+        record = build_layer_record(op, "hips", "body", "hips", solution["chain"], solution["rotation_modes"], times,
+                                    solution["deltas"], [1.0] * len(times), report, solution["locations"])  # weighted
+        full = [t for t, w in zip(times, weights) if w >= 1.0 - 1e-9]
+        record["grasp_seconds"] = full[0] if full else round(start + ease_in, 6)  # first key at full strength
+        record["offset"] = offset
+        record["hash"] = reach_hash(record)
+        if report.get("stretched_keys"):
+            ctx.warn("LEG_OUT_OF_REACH", f"A leg cannot reach its planted foot at {report['stretched_keys']} key(s); "
+                     "it stops straight there and the foot lifts a little.", {"max_foot_drift": report.get("max_foot_drift")})
+        result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result["hips"] = {"operation_id": op, "offset": offset, "window_seconds": [round(start, 6), round(end, 6)],
+                          "chain": solution["chain"], "report": report}
         return result
 
     def _forward_of(self, cid: str) -> tuple[float, float, float]:

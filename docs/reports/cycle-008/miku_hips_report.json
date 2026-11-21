@@ -1,0 +1,138 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\cat_miku\\miku_clean.blend",
+ "args": {
+  "character": "Armature",
+  "down": 0.15,
+  "forward": 0.0,
+  "side": 0.05,
+  "start": 1.0,
+  "duration": 2.0,
+  "ease": 0.4,
+  "out": "dist/bench/miku_hips"
+ },
+ "checks": {
+  "plan": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_validates": {
+   "ok": true,
+   "detail": []
+  },
+  "commit": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "arm": {
+     "passed": true,
+     "max_error_deg": 0.0,
+     "worst_location": {
+      "operation_id": "bench_hips",
+      "bone": "foot.L",
+      "seconds": 1.375
+     }
+    }
+   }
+  },
+  "feet_planted": {
+   "ok": true,
+   "detail": {
+    "max_foot_slide": 1e-06,
+    "leg_length": 0.70782,
+    "legs_mode": {
+     "left": "solved",
+     "right": "solved"
+    }
+   }
+  },
+  "hips_moved": {
+   "ok": true,
+   "detail": {
+    "wanted": [
+     0.0354,
+     0.0,
+     -0.1062
+    ],
+    "max_error": 3e-06
+   }
+  },
+  "unchanged_outside_window": {
+   "ok": true,
+   "detail": {
+    "frames": [
+     20.0,
+     24.0,
+     74.0,
+     83.0
+    ],
+    "max_moved": 0.0
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 0
+   }
+  }
+ },
+ "result": {
+  "operation_id": "bench_hips",
+  "offset": {
+   "down": 0.15,
+   "forward": 0.0,
+   "side": 0.05
+  },
+  "window_seconds": [
+   1.0,
+   3.0
+  ],
+  "chain": [
+   "hips",
+   "upper_leg.L",
+   "lower_leg.L",
+   "foot.L",
+   "upper_leg.R",
+   "lower_leg.R",
+   "foot.R"
+  ],
+  "report": {
+   "legs_mode": {
+    "left": "solved",
+    "right": "solved"
+   },
+   "max_foot_drift": 1e-06,
+   "max_pelvis_error": 0.0,
+   "stretched_keys": 0,
+   "leg_length": 0.70782,
+   "offset_world": [
+    0.03539,
+    0.0,
+    -0.10617
+   ],
+   "measured_on": "evaluated_pose",
+   "pelvis": "hips",
+   "legs": {
+    "left": [
+     "upper_leg.L",
+     "lower_leg.L",
+     "foot.L"
+    ],
+    "right": [
+     "upper_leg.R",
+     "lower_leg.R",
+     "foot.R"
+    ]
+   },
+   "detection_notes": []
+  }
+ },
+ "solve_seconds": 0.38,
+ "images": [
+  "hips_before.png",
+  "hips_after.png"
+ ],
+ "passed": true
+}

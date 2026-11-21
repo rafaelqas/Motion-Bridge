@@ -204,8 +204,12 @@ def key_times(start: float, end: float, fps: float, step_frames: int) -> list[fl
 
 def build_layer_record(op: str, kind: str, side: str, target_label: str, chain: Sequence[str], modes: dict[str, str],
                        times: Sequence[float], deltas: Sequence[dict[str, Sequence[float]]],
-                       weights: Sequence[float], report: dict[str, Any]) -> dict[str, Any]:
-    """Layer reach record (look, point, touch): delta(t) = slerp(identity, full_delta(t), weight(t)) per bone."""
+                       weights: Sequence[float], report: dict[str, Any],
+                       locations: Sequence[dict[str, Sequence[float]]] | None = None) -> dict[str, Any]:
+    """Layer reach record (look, point, touch, hips): delta(t) = slerp(identity, full_delta(t), weight(t)) per bone.
+
+    ``locations`` (optional, per time): {bone: [dx, dy, dz]} translations in the bone's own frame, applied after its
+    animation like the rotation deltas (scaled linearly by the weight)."""
     identity = (1.0, 0.0, 0.0, 0.0)
     keys = []
     previous: dict[str, Sequence[float]] = {}
@@ -218,7 +222,11 @@ def build_layer_record(op: str, kind: str, side: str, target_label: str, chain: 
             values = list(quaternion_to_channels(scaled, modes[bone], previous.get(bone)))
             bones[bone] = [round(v, 7) for v in values]
             previous[bone] = values
-        keys.append({"seconds": round(t, 6), "bones": bones})
+        key = {"seconds": round(t, 6), "bones": bones}
+        if locations is not None:
+            loc = locations[len(keys)]
+            key["locations"] = {b: [round(float(c) * w, 7) for c in d] for b, d in loc.items()}
+        keys.append(key)
     return {"operation_id": op, "kind": kind, "side": side, "object": target_label, "chain": list(chain),
             "rotation_modes": dict(modes), "arm_mode": "layer", "keys": keys,
             "grasp_seconds": keys[0]["seconds"] if keys else 0.0, "attach": None, "report": report}

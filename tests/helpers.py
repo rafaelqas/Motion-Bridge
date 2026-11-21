@@ -296,3 +296,18 @@ def calibrated_engine(which: str = "a"):
     resp = engine.execute(new_command("calibrate_rig", {}, character_id=rig.character_id))
     assert resp["status"] == "ok", json.dumps(resp, indent=1)[:2000]
     return engine, backend, rig
+
+
+def rig_from_names(spec):
+    from motionbridge_core.models import BoneInfo, RigData
+
+    """spec: [(name, parent, head_xyz)] -> RigData with simple rest bones."""
+    children = {}
+    for name, parent, _h in spec:
+        children.setdefault(parent, []).append(name)
+    bones = []
+    for name, parent, head in spec:
+        tail = (head[0], head[1], head[2] + 0.1)
+        bones.append(BoneInfo(name, parent, tuple(children.get(name, [])), head, tail, 0.1,
+                              ((1, 0, 0, head[0]), (0, 1, 0, head[1]), (0, 0, 1, head[2]), (0, 0, 0, 1))))
+    return RigData("R", tuple(bones))

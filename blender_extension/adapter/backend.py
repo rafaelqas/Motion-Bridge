@@ -112,6 +112,11 @@ class BlenderBackend(SceneBackend):
 
         return aim_solver.solve(request)
 
+    def solve_hips(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import hips_solver
+
+        return hips_solver.solve(request)
+
     def sample_layered(self, character_id: str, bones: Sequence[str], frames: Sequence[float]):
         from . import reach_layer
 

@@ -19,6 +19,8 @@ def escape_identifier(name: str) -> str:
 
 
 def rotation_property(rotation_mode: str) -> str:
+    if rotation_mode == "LOCATION":  # a translation value of a layer (move_hips' pelvis), see grasp.reach_values_at
+        return "location"
     if rotation_mode == "QUATERNION":
         return "rotation_quaternion"
     if rotation_mode == "AXIS_ANGLE":

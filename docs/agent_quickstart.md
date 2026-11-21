@@ -117,6 +117,22 @@ Para o personagem olhar para um objeto, para outro personagem, para a própria m
 - **Conflitos:** clipes de dedo já gravados na janela dão `CHANNEL_CONFLICT`. Escolha uma janela livre ou use
   `on_conflict: "replace_owned"`.
 
+## Mover o quadril com os pés plantados (`move_hips`, contrato 1.5)
+
+```json
+{"schema_version": "1.5", "command_id": "h1", "operation": "move_hips", "character_id": "Armature", "operation_id": "agacha",
+ "payload": {"offset": {"down": 0.15, "side": 0.05}, "start_seconds": 1.0, "duration_seconds": 2.0}}
+```
+
+- **Deslocamento:** `offset` em frações do comprimento da perna. `down` agacha, `forward` vai para a frente e
+  `side` vai para a esquerda do personagem.
+- **Sem calibração:** não precisa calibrar a mão. O quadril e as pernas vêm dos nomes; confira
+  `hips.report.pelvis`, `legs` e `legs_mode` (`solved` para uma perna FK resolvida, `rig_ik` quando o rig já
+  planta o pé).
+- **Leia `hips.report`:** `max_foot_drift` (quanto o pé saiu do lugar) e `max_pelvis_error`. O aviso
+  `LEG_OUT_OF_REACH` indica uma perna esticada além do alcance.
+- **Pés livres:** `plant_feet: false` deixa as pernas acompanharem o quadril.
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.

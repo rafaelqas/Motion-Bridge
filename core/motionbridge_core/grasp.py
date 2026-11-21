@@ -18,7 +18,7 @@ from typing import Any, Iterable, Sequence
 from . import mathutil as mu
 from .curves import TimeMap
 from .hands import channels_to_quaternion, quaternion_to_channels
-from .models import BoneChannelValues, FCurveSpec, KeySpec, bone_rotation_data_path, rotation_channel_count
+from .models import BoneChannelValues, FCurveSpec, KeySpec, bone_rotation_data_path, escape_identifier, rotation_channel_count
 
 GRIPS = ("pinch",)
 
@@ -75,8 +75,26 @@ def _key_quaternion(rec: dict[str, Any], bone: str, seconds: float) -> tuple[flo
     return mu.q_slerp(qa, qb, u)
 
 
+def _key_location(rec: dict[str, Any], bone: str, seconds: float) -> tuple[float, float, float] | None:
+    keys = sorted(rec["keys"], key=lambda k: k["seconds"])
+    if not keys or "locations" not in keys[0] or bone not in keys[0]["locations"] or seconds <= keys[0]["seconds"] - 1e-9:
+        return None
+    if seconds >= keys[-1]["seconds"]:
+        return tuple(keys[-1]["locations"][bone])
+    k1 = next(i for i, k in enumerate(keys) if k["seconds"] > seconds)
+    a, b = keys[k1 - 1], keys[k1]
+    u = _smooth((seconds - a["seconds"]) / max(b["seconds"] - a["seconds"], 1e-9))
+    return tuple(x + (y - x) * u for x, y in zip(a["locations"][bone], b["locations"][bone]))
+
+
+def location_bones(rec: dict[str, Any]) -> list[str]:
+    keys = rec.get("keys") or []
+    return sorted(keys[0].get("locations", {})) if keys else []
+
+
 def reach_values_at(records: Iterable[dict[str, Any]], seconds: float,
-                    base: dict[str, Sequence[float]] | None = None) -> list[BoneChannelValues]:
+                    base: dict[str, Sequence[float]] | None = None,
+                    base_pose: dict[str, dict[str, Any]] | None = None) -> list[BoneChannelValues]:
     """Arm rotations at a time (smoothstep between keys, like the auto-clamped Bezier keys written).
 
     ``layer`` records need ``base``: the arm's own (animated) rotation of each chain bone at that time, in the
@@ -100,6 +118,17 @@ def reach_values_at(records: Iterable[dict[str, Any]], seconds: float,
                 reference = base[bone]
                 q = mu.q_normalize(mu.q_mul(channels_to_quaternion(base[bone], mode), q))
             out.append(BoneChannelValues(bone, mode, tuple(quaternion_to_channels(q, mode, reference))))
+        # translations of a layer (e.g. the pelvis of move_hips): location = base + base_rotation @ (scale * delta)
+        for bone in location_bones(rec):
+            d = _key_location(rec, bone, seconds)
+            snap = (base_pose or {}).get(bone)
+            if d is None or snap is None:
+                continue
+            mode = snap["rotation_mode"]
+            rot = channels_to_quaternion(snapshot_values(snap), mode)
+            scaled = tuple(float(c) * float(s) for c, s in zip(d, snap.get("scale", (1.0, 1.0, 1.0))))
+            moved = mu.q_rotate(rot, scaled)
+            out.append(BoneChannelValues(bone, "LOCATION", tuple(float(l) + m for l, m in zip(snap["location"], moved))))
     return out
 
 
@@ -136,6 +165,15 @@ def reach_fcurves(records: Iterable[dict[str, Any]], timemap: TimeMap) -> list[F
                 for frame, values in rows:
                     fc.keys = [k for k in fc.keys if abs(k.frame - frame) > 1e-6]
                     fc.keys.append(KeySpec(frame, float(values[index]), "BEZIER", "AUTO"))
+                fc.keys.sort(key=lambda k: k.frame)
+        for bone in location_bones(rec):
+            path = f'pose.bones["{escape_identifier(bone)}"].location'
+            for index in range(3):
+                fc = curves.setdefault((path, index), FCurveSpec(path, index, bone))
+                for key in keys:
+                    frame = timemap.frame(key["seconds"])
+                    fc.keys = [k for k in fc.keys if abs(k.frame - frame) > 1e-6]
+                    fc.keys.append(KeySpec(frame, float(key["locations"][bone][index]), "BEZIER", "AUTO"))
                 fc.keys.sort(key=lambda k: k.frame)
     return list(curves.values())
 

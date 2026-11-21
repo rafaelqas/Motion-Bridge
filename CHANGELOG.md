@@ -3,6 +3,24 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.8.0] — 2026-11-21 (ciclo 8: mover o quadril com os pés plantados)
+
+### Adicionado
+- `move_hips` (contrato 1.5): o quadril desce, vai para a frente ou para o lado (em frações do comprimento da
+  perna) durante uma janela e volta, com os pés onde a animação os deixava.
+  - Pernas FK são resolvidas a cada chave.
+  - Pernas que o rig já planta com IK, como as do Mimic, ficam com o rig e são conferidas (`legs_mode`).
+  - Não precisa calibrar a mão.
+  Veja o [ADR-013](docs/ADR/ADR-013-move-hips.md).
+- A camada sobre a animação ganhou deslocamento de posição: `locations` por chave, curvas de `location` e prévia
+  composta.
+- Ferramenta MCP `motionbridge_move_hips`.
+- Benchmark `scripts/bench_hips.py`: Miku (FK, pés escorregando no máximo 0,000001) e Mimic no show (IK, 0,0)
+  ([relatório](docs/reports/cycle-008.md)).
+
+### Alterado
+- Versões: plugin 0.8.0 e contrato 1.5. Comandos 1.0 a 1.4 continuam válidos.
+
 ## [0.7.0] — 2026-11-21 (ciclo 7: apontar e tocar)
 
 ### Adicionado

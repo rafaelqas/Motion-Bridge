@@ -35,6 +35,9 @@ def apply_values(obj: bpy.types.Object, values: Sequence[BoneChannelValues]) -> 
             raise MBError("UNSUPPORTED_RIG", f"Bone {item.bone!r} no longer exists on {obj.name!r}.",
                           {"bone": item.bone, "action": "run_calibration"})
         vals = tuple(item.values)
+        if item.rotation_mode == "LOCATION":  # a translation of a layer (move_hips' pelvis)
+            pb.location = vals
+            continue
         if pb.rotation_mode != item.rotation_mode:
             # The rig changed rotation mode after calibration: convert instead of writing
             # into a channel the pose does not read.

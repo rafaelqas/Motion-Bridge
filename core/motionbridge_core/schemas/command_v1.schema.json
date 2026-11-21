@@ -40,6 +40,7 @@
         "look_at",
         "point_at",
         "touch",
+        "move_hips",
         "import_visemes",
         "animate_target"
       ]
@@ -443,6 +444,28 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_touch"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "move_hips"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_move_hips"
           }
         }
       }
@@ -2000,6 +2023,128 @@
           "minimum": 0,
           "maximum": 30,
           "default": 0.6
+        }
+      }
+    },
+    "payload_move_hips": {
+      "type": "object",
+      "description": "Schema 1.5. Shift the hips during a time window and come back, with the feet planted where the animation had them: crouch (down), lean in (forward), shift the weight (side). Offsets are fractions of the leg length. Layered over the body's own animation (never edited); FK legs are solved, legs the rig already plants with IK are left to it and checked.",
+      "required": [
+        "offset",
+        "start_seconds",
+        "duration_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "down": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1,
+              "default": 0,
+              "description": "+ lowers the hips (0.1 = 10% of the leg length)."
+            },
+            "forward": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1,
+              "default": 0,
+              "description": "+ toward the character's front."
+            },
+            "side": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1,
+              "default": 0,
+              "description": "+ toward the character's left."
+            }
+          }
+        },
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Whole window, ease in and out included."
+        },
+        "ease_in_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.4
+        },
+        "ease_out_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 0.4
+        },
+        "plant_feet": {
+          "type": "boolean",
+          "default": true,
+          "description": "false: the legs move with the hips."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Explicit bones when the names are not recognised.",
+          "properties": {
+            "pelvis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "legs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "left": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "right": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
         }
       }
     }
