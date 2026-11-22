@@ -3300,7 +3300,7 @@
       "required": [
         "start_seconds"
       ],
-      "description": "Schema 1.12 (run_up_steps, ground 1.13; run_up_direction_deg, land_on 1.14). Jump from standing or with a run-up: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide. With ground 'surface' also refused: a top higher than 0.6 legs above the take-off counting the step (jump_too_high), a landing more than a leg lower (drop_too_deep), no ground under the feet. With run_up_steps: a run-up faster than 7.2 legs per second (jump_too_long).",
+      "description": "Schema 1.12 (run_up_steps, ground 1.13; run_up_direction_deg, land_on 1.14; take_off 1.15). Jump from standing or with a run-up: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide. With ground 'surface' also refused: a top higher than 0.6 legs above the take-off counting the step (jump_too_high), a landing more than a leg lower (drop_too_deep), no ground under the feet. With run_up_steps: a run-up faster than 7.2 legs per second (jump_too_long).",
       "properties": {
         "start_seconds": {
           "$ref": "#/$defs/start_seconds"
@@ -3507,6 +3507,17 @@
           "maximum": 90,
           "default": 30,
           "description": "How much the body turns a stride on a curved run-up."
+        },
+        "take_off": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "both",
+            "left",
+            "right"
+          ],
+          "default": "auto",
+          "description": "Schema 1.15. Which feet push off. 'auto': both from standing, the last stride's foot after a run-up. 'left'/'right': that foot alone (standing, the other leaves the ground early in the load; after a run-up, it is the last stride's foot). 'both' after a run-up: the trailing foot comes down beside the last one, the body brakes to half its speed and both push together."
         }
       }
     }

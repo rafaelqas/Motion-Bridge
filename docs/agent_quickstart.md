@@ -316,6 +316,12 @@ Os dois pés saem e pousam juntos, a partir de parado.
 - **Corrida em curva (1.14):** `run_up_direction_deg` diz para onde a corrida começa indo. Ela faz a curva até
   `direction_deg` antes do impulso, com o corpo virando no máximo `max_turn_per_step_deg` (30) por passada.
 - **Pouso num pé (1.14):** `land_on` `left` ou `right`. O outro pé desce ao lado logo depois.
+- **Pés do impulso (1.15), `take_off`:**
+  - parado, `left` ou `right`: só esse pé empurra, e o outro sai do chão antes;
+  - com corrida, `left` ou `right`: esse é o pé da última passada;
+  - com corrida, `both`: o pé de trás desce ao lado do último, o corpo freia à metade da velocidade e os dois pés
+    empurram juntos;
+  - `auto`: os dois pés parado; com corrida, o pé da última passada.
 - **Leia:** `jump.report.jump`, com `run_up_speed`, `jump_distance`, `landing_up`, `apex` e `hips_drop_at_top`. Este
   último deve ficar perto de 0, porque no topo o quadril está na altura pedida.
 - **Recusas:**

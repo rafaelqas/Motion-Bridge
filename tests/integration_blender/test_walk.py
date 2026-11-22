@@ -277,6 +277,20 @@ class WalkInBlenderTests(BlenderTestCase):
         self.assertEqual(falls[-2]["foot"], "left")
         self.assertLess(falls[-2]["land_seconds"], falls[-1]["land_seconds"])  # one foot, then the other
 
+    def test_running_jump_from_both_feet(self):  # schema 1.15
+        self.add_legs()
+        L = self.leg_len
+        resp = execute("jump", {"start_seconds": 0.5, "distance": 1.0 * L, "height": 0.25, "run_up_steps": 4,
+                                "take_off": "both", "output": "commit"}, character_id="RigA", operation_id="jboth")
+        data = self.assertOk(resp)
+        report, falls = data["jump"]["report"], data["jump"]["plan"]["footfalls"]
+        self.assertEqual(report["jump"]["take_off"], "both")
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        self.assertEqual(len(falls), 7)  # four strides, the gather, the landing
+        self.assertEqual(falls[-1]["lift_seconds"], falls[-2]["lift_seconds"])  # both push together
+        self.assertLess(falls[4]["land_seconds"], falls[-1]["lift_seconds"])
+
     def test_impossible_jumps_are_refused(self):
         self.add_legs()
         L = self.leg_len

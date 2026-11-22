@@ -599,11 +599,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                                               float(jcfg["contact_fraction"]), int(jcfg["ramp_steps"]),
                                               float(request["max_turn_per_step_deg"]), land_z,
                                               float(jcfg["settle_seconds"]), jcfg.get("run_up_direction_deg"),
-                                              jcfg.get("land_on", "both"))
+                                              jcfg.get("land_on", "both"), jcfg.get("take_off", "auto"))
                 gait.jump_flight(float(jcfg["height"]) * leg_len, land_z, g_jump, leg_len)  # refuse before planning
                 return gait.plan_jump(dist_world / scale, float(request.get("direction_deg", 0.0)),
                                       float(request.get("turn_deg", 0.0)), float(jcfg["height"]) * leg_len, leg_len,
-                                      jcfg.get("land_on", "both"))
+                                      jcfg.get("land_on", "both"), jcfg.get("take_off", "auto"))
 
             plan = jump_plan(0.0)
         elif given:
@@ -824,7 +824,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                                   0.6 * (leg_r["left"][1] + leg_r["right"][1]) if measured["left"] and measured["right"]
                                   else 0.3 * _flat(ankles["left"][0] - ankles["right"][0], up).length,
                                   MAX_RUN_STRIDE if (running or jumping) else MAX_STRIDE,
-                                  (plan.get("run_up_steps", 0) if jumping else False),
+                                  (plan.get("together_from", 0) if jumping else False),
                                   pivots if skin is not None else None,
                                   0.8 * (min(foot_r.values()) + min(leg_r["left"][1], leg_r["right"][1])),
                                   {s_: ((bones[legs[s_][1]].head_local - bones[legs[s_][0]].head_local).length,
@@ -1188,7 +1188,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                  "direction_world": [round(c, 5) for c in world_dir.normalized()] if world_dir.length > 1e-9 else None,
                  "footfalls": falls},
         "report": {"gait": "jump" if jumping else ("run" if running else "walk"), "legs_mode": modes,
-                   **({"jump": {"run_up_steps": plan.get("run_up_steps", 0),
+                   **({"jump": {"run_up_steps": plan.get("run_up_steps", 0), "take_off": plan.get("take_off"),
                                 "run_up_speed": round(plan.get("run_up_speed", 0.0) * scale, 5),
                                 "jump_distance": round(plan.get("jump_distance", plan["distance"]) * scale, 5),
                                 "landing_up": round(sched["jump"]["land_z"] * scale, 5),

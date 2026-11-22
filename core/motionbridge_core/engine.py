@@ -682,7 +682,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1501,7 +1501,8 @@ class Engine:
                                # schema 1.14: a run-up that curves in, landing on one foot
                                "run_up_direction_deg": (float(payload["run_up_direction_deg"])
                                                         if payload.get("run_up_direction_deg") is not None else None),
-                               "land_on": payload.get("land_on", "both")}
+                               "land_on": payload.get("land_on", "both"),
+                               "take_off": payload.get("take_off", "auto")}  # schema 1.15
             if request["jump"]["run_up_steps"]:
                 request["steps_per_second"] = float(payload.get("steps_per_second", RUN_DEFAULTS["steps_per_second"]))
                 if not payload.get("distance"):

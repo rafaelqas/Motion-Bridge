@@ -3,6 +3,22 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.18.0] — 2026-11-22 (ciclo 18: com quais pés o pulo sai)
+
+### Adicionado
+- `jump.take_off` (contrato 1.15): com quais pés o pulo sai.
+  - **Parado, `left` ou `right`:** só esse pé empurra. O outro sai do chão no começo do agachamento, e o corpo o
+    carrega.
+  - **Com corrida, `left` ou `right`:** esse pé é o da última passada, o que dá o impulso.
+  - **Com corrida, `both`:** o pé de trás desce ao lado do último. O corpo freia à metade da velocidade, o quadril
+    afunda, os braços vão para trás, e os dois pés empurram juntos.
+  - **`auto` (o padrão):** os dois pés parado; com corrida, o pé da última passada.
+
+  Veja o [ADR-023](docs/ADR/ADR-023-pes-do-impulso.md).
+
+### Alterado
+- Versões: plugin 0.18.0, motor 0.13.0 e contrato 1.15. Comandos 1.0 a 1.14 continuam válidos.
+
 ## [0.17.0] — 2026-11-22 (ciclo 17: corrida em curva, pouso num pé, altura exata)
 
 ### Adicionado

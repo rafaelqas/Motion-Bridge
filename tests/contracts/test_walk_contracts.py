@@ -257,6 +257,10 @@ class WalkContractTests(ContractCase):
                                    character_id="R", operation_id="j5"))
         req = self.backend.requests[0]
         self.assertEqual((req["jump"]["run_up_direction_deg"], req["jump"]["land_on"]), (-45.0, "left"))
+        self.assertEqual(req["jump"]["take_off"], "auto")
+        self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 9.0, "take_off": "left"},
+                                   character_id="R", operation_id="j6"))
+        self.assertEqual(self.backend.requests[1]["jump"]["take_off"], "left")
 
     def test_jump_straight_up_needs_no_distance(self):
         self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0}, character_id="R", operation_id="j2"))

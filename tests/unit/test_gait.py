@@ -320,5 +320,35 @@ class GaitTests(unittest.TestCase):
         with self.assertRaises(MBError):
             gait.plan_jump(0.5, 0.0, 0.0, 0.2, 1.0, land_on="hands")
 
+    # which feet push off (schema 1.15)
+    def test_a_standing_jump_from_one_foot(self):
+        sched = gait.jump_schedule(gait.plan_jump(0.5, 0.0, 0.0, 0.2, 1.0, take_off="right"), 1.0, 0.4, 0.45, 10.0, 0.15)
+        f = {x["foot"]: x for x in sched["footfalls"]}
+        self.assertAlmostEqual(f["left"]["lift_seconds"], 1.0 + gait.FREE_FOOT_LIFT * 0.4, places=5)  # leaves early
+        self.assertAlmostEqual(f["right"]["lift_seconds"], 1.4, places=5)  # pushes off
+        self.assertEqual(f["left"]["land_seconds"], f["right"]["land_seconds"])
+
+    def test_a_running_jump_chooses_the_push_off_foot_or_both(self):
+        g, T = 10.0, 1 / 2.8
+        for n in (3, 4):
+            for side in ("left", "right"):
+                p = gait.plan_run_jump(1.5, 0.0, 0.0, 0.25, 1.0, n, T, g, take_off=side)
+                self.assertEqual((p["footfalls"][n - 1]["foot"], p["take_off"]), (side, side))
+        p = gait.plan_run_jump(1.5, 0.0, 0.0, 0.25, 1.0, 4, T, g, take_off="both")
+        self.assertEqual((p["take_off"], p["together_from"]), ("both", 5))
+        sched = gait.run_jump_schedule(p, 0.0, T, 0.4, g, 0.04, 0.15, 0.45)
+        f = sched["footfalls"]
+        gather, push = f[4], f[3]
+        self.assertNotEqual(gather["foot"], push["foot"])
+        self.assertEqual((gather["at"] if "at" in gather else (gather["x"], gather["y"])), (push["x"], push["y"]))
+        self.assertEqual(f[5]["lift_seconds"], f[6]["lift_seconds"])  # both push together ...
+        self.assertGreater(f[5]["lift_seconds"], gather["land_seconds"])  # ... after the gather
+        self.assertAlmostEqual(p["jump_distance"], 1.5)
+        j = sched["jump"]
+        xs = [gait.body_at(sched, j["lift"] + j["flight"] * q / 4)["x"] for q in range(5)]
+        self.assertAlmostEqual(xs[2] - xs[1], xs[1] - xs[0], places=6)  # still constant in the air
+        with self.assertRaises(MBError):
+            gait.plan_run_jump(1.5, 0.0, 0.0, 0.25, 1.0, 4, T, g, take_off="hands")
+
 if __name__ == "__main__":
     unittest.main()
