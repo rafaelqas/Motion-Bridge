@@ -3,6 +3,30 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.16.0] — 2026-11-22 (ciclo 16: pulo com corrida, pulo em superfícies, desvio com vários picos)
+
+### Adicionado
+- `jump.run_up_steps` (contrato 1.13): pulo com corrida.
+  - A corrida acelera até a velocidade que leva o corpo à `distance`, contada do pé do impulso, no voo que a altura
+    dá.
+  - O último pé empurra, e os dois pousam juntos.
+  - O corpo tem um só perfil de velocidade: acelera, fica constante no ar e freia no pouso. As pegadas seguem o
+    corpo.
+  - Recusa `jump_too_long`: a corrida precisaria passar de 7,2 pernas/s.
+- `jump.ground` `surface`: pular para cima de um degrau ou caixa, ou para baixo.
+  - A altura conta acima da ponta mais alta.
+  - Recusas: `jump_too_high` (o topo passaria de 0,6 perna acima da decolagem, contando o degrau) e
+    `drop_too_deep` (mais de uma perna para baixo).
+
+  Veja o [ADR-021](docs/ADR/ADR-021-pulo-com-corrida-e-superficies.md).
+
+### Alterado
+- O desvio do balanço tem uma lombada para cada lugar em que o pé passa perto do outro, unidas suavemente, em vez
+  de uma curva só.
+- O rolamento do calcanhar para antes de a pele do pé entrar no chão. O plugin mede isso nos pesos da malha
+  (`report.foot_roll_limit_deg`). Na Miku, a ponta do pé é metade pé e metade dedos, e o rolamento fica em 18,9°.
+- Versões: plugin 0.16.0, motor 0.11.0 e contrato 1.13. Comandos 1.0 a 1.12 continuam válidos.
+
 ## [0.15.0] — 2026-11-22 (ciclo 15: as limitações das pernas)
 
 ### Adicionado

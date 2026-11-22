@@ -3300,7 +3300,7 @@
       "required": [
         "start_seconds"
       ],
-      "description": "Schema 1.12. Jump from standing: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide.",
+      "description": "Schema 1.12 (run_up_steps, ground 1.13). Jump from standing or with a run-up: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide. With ground 'surface' also refused: a top higher than 0.6 legs above the take-off counting the step (jump_too_high), a landing more than a leg lower (drop_too_deep), no ground under the feet. With run_up_steps: a run-up faster than 7.2 legs per second (jump_too_long).",
       "properties": {
         "start_seconds": {
           "$ref": "#/$defs/start_seconds"
@@ -3309,7 +3309,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 10000,
-          "description": "How far the feet land from where they stand (world units), toward direction_deg; 0 (the default): straight up.",
+          "description": "How far the feet land (world units): from where they stand, or with run_up_steps from the push-off foot; toward direction_deg. 0 (the default): straight up.",
           "default": 0
         },
         "direction_deg": {
@@ -3435,6 +3435,55 @@
           "maximum": 90,
           "default": 40,
           "description": "The arms go back while the hips load and swing forward through the take-off (0: still)."
+        },
+        "run_up_steps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "default": 0,
+          "description": "Schema 1.13. Running strides before the jump (0: from standing). The run-up speeds up (ramp_steps) to the speed that carries the body distance from the push-off foot in the flight height gives, toward direction_deg (the body turns to face it over the first strides); the last foot pushes off and both feet land together."
+        },
+        "steps_per_second": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "default": 2.8,
+          "description": "The run-up's rhythm (with run_up_steps)."
+        },
+        "contact_fraction": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 0.95,
+          "default": 0.4,
+          "description": "Of a step, how long each foot is on the ground; the rest is flight (both feet in the air)."
+        },
+        "ramp_steps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 2,
+          "description": "The first run-up strides are shorter (it speeds up from standing)."
+        },
+        "ground": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "surface"
+          ],
+          "default": "flat",
+          "description": "Schema 1.13. 'surface': land on (or take off from, and run up over) the top of ground_objects: a step, a box, a lower floor; the flight rises height above the higher of take-off and landing."
+        },
+        "ground_objects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": "With ground 'surface': the scene objects (meshes) the feet walk on, including the floor; a foot with none of them under it is refused."
         }
       }
     }

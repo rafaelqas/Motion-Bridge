@@ -257,5 +257,40 @@ class GaitTests(unittest.TestCase):
             self.assertEqual(cm.exception.details["reason"], reason)
         gait.plan_jump(2.0, 0.0, 0.0, 0.2, 1.0)  # 2 legs with 0.2 of height: a 22-degree take-off, allowed
 
+    # running jump and landing height (schema 1.13)
+    def test_a_jump_onto_a_step_flies_over_the_higher_end(self):
+        g = 10.0
+        fl = gait.jump_flight(0.2, 0.3, g)
+        self.assertAlmostEqual(fl["apex"], 0.5)
+        sched = gait.jump_schedule(gait.plan_jump(0.5, 0.0, 0.0, 0.2, 1.0), 0.0, 0.4, 0.45, g, 0.15, land_z=0.3)
+        j = sched["jump"]
+        self.assertAlmostEqual(gait.body_at(sched, j["land"] - 1e-9)["z"], 0.3, places=5)  # lands on the step
+        top = max(gait.body_at(sched, j["lift"] + j["flight"] * q / 100)["z"] for q in range(101))
+        self.assertAlmostEqual(top, 0.5, places=3)
+        self.assertAlmostEqual(gait.body_at(sched, sched["end_seconds"])["z"], 0.3)
+        for land_z, reason in ((0.5, "jump_too_high"), (-1.2, "drop_too_deep")):
+            with self.assertRaises(MBError) as cm:
+                gait.jump_flight(0.2, land_z, g, 1.0)
+            self.assertEqual(cm.exception.details["reason"], reason)
+
+    def test_a_running_jump_speeds_up_and_flies_at_constant_speed(self):
+        g, T, leg = 10.0, 1 / 2.8, 1.0
+        plan = gait.plan_run_jump(2.0, 0.0, 0.0, 0.25, leg, 4, T, g)
+        self.assertAlmostEqual(plan["jump_distance"], 2.0)  # from the push-off foot to the landing
+        sched = gait.run_jump_schedule(plan, 1.0, T, 0.4, g, 0.04, 0.15, 0.45)
+        f = sched["footfalls"]
+        self.assertEqual((f[-1]["land_seconds"], f[-1]["foot"] != f[-2]["foot"]), (f[-2]["land_seconds"], True))
+        strides = [b["s"] - a["s"] for a, b in zip(f[:3], f[1:4])]
+        self.assertLess(strides[0], strides[-1])  # it speeds up
+        j = sched["jump"]
+        xs = [gait.body_at(sched, j["lift"] + j["flight"] * q / 4)["x"] for q in range(5)]
+        steps = [b - a for a, b in zip(xs, xs[1:])]
+        for st in steps:
+            self.assertAlmostEqual(st, steps[0], places=6)  # constant speed in the air
+        self.assertAlmostEqual(gait.body_at(sched, sched["end_seconds"])["x"], f[-1]["x"], places=6)  # stops over the feet
+        with self.assertRaises(MBError) as cm:
+            gait.plan_run_jump(12.0, 0.0, 0.0, 0.2, leg, 4, T, g)
+        self.assertEqual(cm.exception.details["reason"], "jump_too_long")
+
 if __name__ == "__main__":
     unittest.main()

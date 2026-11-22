@@ -682,7 +682,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1492,7 +1492,17 @@ class Engine:
         if jumping:
             request["jump"] = {"gravity_per_leg": GRAVITY / LEG_METERS,
                                **{k: float(payload.get(k, JUMP_DEFAULTS[k])) for k in
-                                  ("height", "crouch_depth", "load_seconds", "settle_seconds", "tuck")}}
+                                  ("height", "crouch_depth", "load_seconds", "settle_seconds", "tuck")},
+                               # schema 1.13: a run-up (the run's rhythm and contact), the run's own landing dip
+                               "run_up_steps": int(payload.get("run_up_steps", 0)),
+                               "contact_fraction": float(payload.get("contact_fraction", RUN_DEFAULTS["contact_fraction"])),
+                               "ramp_steps": int(payload.get("ramp_steps", RUN_DEFAULTS["ramp_steps"])),
+                               "compress": RUN_DEFAULTS["compress"]}
+            if request["jump"]["run_up_steps"]:
+                request["steps_per_second"] = float(payload.get("steps_per_second", RUN_DEFAULTS["steps_per_second"]))
+                if not payload.get("distance"):
+                    raise MBError("INVALID_PARAMETER", "A running jump needs a distance (from the push-off foot).",
+                                  {"field": "payload.distance"})
         request.update({"character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "root": root,
                         "forward": self._forward_of(cid), "sample_step_frames": int(payload["sample_step_frames"])})
         solution = self.backend.solve_walk(request)

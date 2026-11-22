@@ -85,8 +85,10 @@ JUMP_DEFAULTS = {
     "arm_swing_deg": 40.0,
     "foot_roll_deg": 30.0,
 }
-MAX_JUMP_HEIGHT = 0.6  # leg lengths
+MAX_JUMP_HEIGHT = 0.6  # leg lengths: the top of the flight above where the feet leave
 MAX_JUMP_DISTANCE = 3.0  # leg lengths
+MAX_JUMP_DROP = 1.0  # leg lengths: landing lower than where the feet leave (schema 1.13)
+MAX_RUN_UP_SPEED = 2.4 * 3.0  # leg lengths per second: the fastest run-up (the longest run stride at 3 steps/s)
 MIN_TAKEOFF_DEG = 20.0  # a jump flatter than this would need a run-up: refused
 SIDE_STEP_SCALE = 0.45  # side-steps are shorter than the walking step
 BACK_STEP_SCALE = 0.7
@@ -344,12 +346,36 @@ def plan_jump(distance: float, direction_deg: float, turn_deg: float, height: fl
             "footfalls": falls, "steps": 2}
 
 
+def jump_flight(height: float, land_z: float, gravity: float, leg: float | None = None) -> dict[str, float]:
+    """The flight of a jump that lands ``land_z`` higher (or lower) than it leaves: the body rises ``height`` above
+    the higher of the two (scene units), so its top is ``height + max(0, land_z)`` above the take-off. Returns
+    ``flight`` (seconds), ``v0`` (upward speed at the take-off) and ``apex``. With ``leg``, refused
+    (INVALID_PARAMETER): a top higher than MAX_JUMP_HEIGHT legs (``jump_too_high``: a step that high plus the
+    clearance), a landing more than MAX_JUMP_DROP legs lower (``drop_too_deep``)."""
+    apex = height + max(0.0, land_z)
+    if leg is not None:
+        if apex > MAX_JUMP_HEIGHT * leg + 1e-9:
+            raise MBError("INVALID_PARAMETER", "No body jumps that high from where it stands.",
+                          {"field": "payload", "reason": "jump_too_high", "height_legs": round(apex / leg, 3),
+                           "max_height_legs": MAX_JUMP_HEIGHT, "landing_up_legs": round(land_z / leg, 3),
+                           "action": "a lower height, or a lower place to land (a step at a time)"})
+        if -land_z > MAX_JUMP_DROP * leg + 1e-9:
+            raise MBError("INVALID_PARAMETER", "The landing is too far down for the legs to take it.",
+                          {"field": "payload", "reason": "drop_too_deep", "drop_legs": round(-land_z / leg, 3),
+                           "max_drop_legs": MAX_JUMP_DROP, "action": "land on something higher"})
+    up_t = math.sqrt(2.0 * apex / gravity)
+    down_t = math.sqrt(2.0 * (apex - land_z) / gravity)
+    return {"flight": up_t + down_t, "v0": gravity * up_t, "apex": apex}
+
+
 def jump_schedule(plan: dict[str, Any], start: float, load: float, settle: float, gravity: float,
-                  depth: float) -> dict[str, Any]:
+                  depth: float, land_z: float = 0.0, leg: float | None = None) -> dict[str, Any]:
     """Times of a jump: the hips sink ``depth`` and push for ``load`` seconds, both feet leave together, the body
-    flies the arc whose top is the plan's height (its time follows from the gravity), both feet land together and
-    the hips take the landing for ``settle`` seconds."""
-    flight = math.sqrt(8.0 * plan["height"] / gravity)
+    flies the arc whose top is the plan's height above the higher of take-off and landing (``jump_flight``; its time
+    follows from the gravity), both feet land together ``land_z`` higher (schema 1.13: a step, a box, a drop) and the
+    hips take the landing for ``settle`` seconds."""
+    fl = jump_flight(plan["height"], land_z, gravity, leg)
+    flight = fl["flight"]
     lift, land = start + load, start + load + flight
     plants = {side: [{"t": start, "s": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}] for side in SIDES}
     swings: dict[str, list[dict[str, float]]] = {side: [] for side in SIDES}
@@ -357,12 +383,133 @@ def jump_schedule(plan: dict[str, Any], start: float, load: float, settle: float
     for f in plan["footfalls"]:
         falls.append(dict(f, lift_seconds=round(lift, 6), land_seconds=round(land, 6)))
         swings[f["foot"]].append({"lift": lift, "land": land, "from": 0, "to": 1})
-        plants[f["foot"]].append({"t": land, "s": f["s"], "x": f["x"], "y": f["y"], "z": 0.0, "yaw": f["yaw"]})
+        plants[f["foot"]].append({"t": land, "s": f["s"], "x": f["x"], "y": f["y"], "z": land_z, "yaw": f["yaw"]})
     push = min(0.5 * load, 0.5 * settle, 0.2)  # the body starts moving before the feet leave and stops after landing
     return dict(plan, start_seconds=start, step_seconds=load, swing_fraction=1.0, footfalls=falls, plants=plants,
                 swings=swings, end_seconds=round(land + settle, 6), run={"gravity": gravity, "compress": depth},
                 jump={"lift": lift, "land": land, "load": load, "settle": settle, "depth": depth, "flight": flight,
-                      "push": push})
+                      "push": push, "land_z": land_z, "v0": fl["v0"], "apex": fl["apex"]})
+
+
+RUN_UP_LEAD = 0.15  # of a stride: a running foot lands this far ahead of the body
+
+
+def _travel(knots: Sequence[tuple[float, float]], t: float) -> float:
+    """Distance covered by time t at a speed that goes linearly between the knots (t, v) (0 before the first)."""
+    out = 0.0
+    for (t0, v0), (t1, v1) in zip(knots, knots[1:]):
+        if t <= t0:
+            break
+        te = min(t, t1)
+        if t1 > t0:
+            ve = v0 + (v1 - v0) * (te - t0) / (t1 - t0)
+            out += (v0 + ve) / 2.0 * (te - t0)
+    if t > knots[-1][0]:
+        out += knots[-1][1] * (t - knots[-1][0])
+    return out
+
+
+def plan_run_jump(distance: float, direction_deg: float, turn_deg: float, height: float, leg: float,
+                  run_up_steps: int, step_seconds: float, gravity: float, contact: float = RUN_DEFAULTS["contact_fraction"],
+                  ramp: int = 2, max_turn_per_step_deg: float = 30.0, land_z: float = 0.0,
+                  settle: float = JUMP_DEFAULTS["settle_seconds"]) -> dict[str, Any]:
+    """A running jump (schema 1.13): ``run_up_steps`` running strides toward ``direction_deg`` (the body turns to
+    face it over the first ones), the last foot pushes off and both feet land together ``distance`` (scene units)
+    past it, turned ``turn_deg`` more in the air.
+
+    The body has one speed profile: it speeds up over the run-up (each stride ``ramp_weights`` of the full one, only
+    at the start), keeps the speed in the air (ballistic) and slows down to a stop over most of ``settle`` after the
+    landing. The feet follow the body: each running foot lands RUN_UP_LEAD of its stride ahead of it, and both feet
+    land where the body stops. The full speed is the one that makes the push-off foot to the landing ``distance``.
+    Times are relative to the start (``run_jump_schedule`` adds it).
+
+    Refused (INVALID_PARAMETER with ``reason``): a run-up faster than MAX_RUN_UP_SPEED legs per second
+    (``jump_too_long``: the distance needs more speed than legs give; a higher jump flies longer), and what
+    ``jump_flight`` refuses."""
+    if run_up_steps < 1:
+        raise MBError("INVALID_PARAMETER", "run_up_steps must be >= 1.", {"field": "payload.run_up_steps"})
+    if height <= 0:
+        raise MBError("INVALID_PARAMETER", "height must be > 0.", {"field": "payload.height"})
+    if distance <= 0:
+        raise MBError("INVALID_PARAMETER", "A running jump needs a distance > 0.", {"field": "payload.distance"})
+    fl = jump_flight(height, land_z, gravity, leg)
+    T = step_seconds
+    weights = [min(1.0, (k + 1) / (ramp + 2)) if ramp > 0 else 1.0 for k in range(1, run_up_steps + 1)]
+    dummy = [{"foot": "left" if k % 2 == 0 else "right",
+              "swing_fraction": 2.0 - (1.0 - (1.0 - contact) * weights[k])} for k in range(run_up_steps)]
+    times = footfall_times(dummy, 0.0, T, 2.0 - contact, run=True)
+    lift = times[-1][1] + contact * T  # the push-off foot leaves after its time on the ground
+    land = lift + fl["flight"]
+    stop = land + 0.8 * settle
+
+    def knots(v: float) -> list[tuple[float, float]]:
+        ks = [(0.0, 0.0), (times[0][0], 0.0)]
+        ks += [(ld, v * w) for (_l, ld), w in zip(times, weights)]
+        ks += [(lift, v * weights[-1]), (land, v * weights[-1]), (stop, 0.0)]
+        return ks
+
+    # the jump's distance is linear in the speed: from the push-off foot (lands RUN_UP_LEAD ahead of the body) to
+    # where the body stops
+    k1 = knots(1.0)
+    unit = (_travel(k1, stop) - _travel(k1, times[-1][1])) - RUN_UP_LEAD * T * weights[-1]
+    speed = distance / unit
+    if speed > MAX_RUN_UP_SPEED * leg + 1e-9:
+        raise MBError("INVALID_PARAMETER", "That far needs a faster run-up than legs give.",
+                      {"field": "payload", "reason": "jump_too_long", "speed_legs_per_second": round(speed / leg, 3),
+                       "max_speed_legs_per_second": MAX_RUN_UP_SPEED,
+                       "max_distance": round(MAX_RUN_UP_SPEED * leg * unit, 6),
+                       "action": "a shorter distance, a higher jump (it flies longer) or more run-up steps"})
+    ks = knots(speed)
+    direction = _wrap(direction_deg)
+    dx, dy = math.cos(math.radians(direction)), math.sin(math.radians(direction))
+    turn_steps = max(1, math.ceil(abs(direction) / max_turn_per_step_deg - 1e-9)) if abs(direction) > 1e-6 else 0
+    falls = []
+    foot = "left"
+    for k in range(1, run_up_steps + 1):
+        s_ = _travel(ks, times[k - 1][1]) + RUN_UP_LEAD * speed * T * weights[k - 1]
+        yaw = direction * min(1.0, k / turn_steps) if turn_steps else 0.0
+        falls.append({"foot": foot, "s": s_, "x": s_ * dx, "y": s_ * dy, "yaw": yaw,
+                      "swing_fraction": 2.0 - (1.0 - (1.0 - contact) * weights[k - 1])})
+        foot = other(foot)
+    take_off = falls[-1]["s"]
+    s_land = _travel(ks, stop)
+    yaw_land = _wrap(direction + turn_deg)
+    for side in (foot, other(foot)):  # the trailing foot first: it is already in the air
+        falls.append({"foot": side, "s": s_land, "x": s_land * dx, "y": s_land * dy, "yaw": yaw_land, "z": land_z})
+    return {"pattern": "jump", "lead": "left", "advance": speed * T, "ramp": ramp, "distance": s_land,
+            "direction_deg": direction, "yaw_end_deg": yaw_land, "face": "travel", "ahead": 1.0, "height": height,
+            "footfalls": falls, "steps": len(falls), "run_up_steps": run_up_steps, "take_off_s": take_off,
+            "jump_distance": s_land - take_off, "run_up_speed": speed, "knots": ks, "lift_rel": lift,
+            "land_rel": land, "settle": settle}
+
+
+def run_jump_schedule(plan: dict[str, Any], start: float, step_seconds: float, contact: float, gravity: float,
+                      compress: float, depth: float, settle: float, land_z: float = 0.0,
+                      leg: float | None = None) -> dict[str, Any]:
+    """Times of a running jump (``plan_run_jump``, whose times are relative): the run-up footfalls as a run, the
+    push-off foot leaves after its time on the ground, both feet land together after the flight and the hips take
+    the landing for ``settle`` seconds."""
+    n = plan["run_up_steps"]
+    times = footfall_times(plan["footfalls"][:n], start, step_seconds, 2.0 - contact, run=True)
+    fl = jump_flight(plan["height"], land_z, gravity, leg)
+    lift = start + plan["lift_rel"]
+    land = lift + fl["flight"]
+    trailing_lift = min(lift, times[-2][1] + contact * step_seconds) if n >= 2 else lift
+    plants: dict[str, list[dict[str, float]]] = {side: [{"t": start, "s": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}]
+                                                 for side in SIDES}
+    swings: dict[str, list[dict[str, float]]] = {side: [] for side in SIDES}
+    falls = []
+    for f, (lf, ld) in zip(plan["footfalls"], list(times) + [(trailing_lift, land), (lift, land)]):
+        falls.append(dict(f, lift_seconds=round(lf, 6), land_seconds=round(ld, 6)))
+        swings[f["foot"]].append({"lift": lf, "land": ld, "from": len(plants[f["foot"]]) - 1,
+                                  "to": len(plants[f["foot"]])})
+        plants[f["foot"]].append({"t": ld, "s": f.get("s", 0.0), "x": f["x"], "y": f["y"], "z": f.get("z", 0.0),
+                                  "yaw": f["yaw"]})
+    return dict(plan, start_seconds=start, step_seconds=step_seconds, swing_fraction=2.0 - contact, footfalls=falls,
+                plants=plants, swings=swings, end_seconds=round(land + settle, 6),
+                run={"gravity": gravity, "compress": compress},
+                jump={"lift": lift, "land": land, "load": 0.0, "settle": settle, "depth": depth, "flight": fl["flight"],
+                      "push": 0.0, "land_z": land_z, "v0": fl["v0"], "apex": fl["apex"], "run_up": True})
 
 
 def jump_travel(sched: dict[str, Any], t: float) -> float:
@@ -403,14 +550,21 @@ def bounce_at(sched: dict[str, Any], t: float) -> float:
     if not run:
         return 0.0
     j = sched.get("jump")
-    if j:  # load (sink and push up), fly, take the landing (sink and come back up)
-        if t <= sched["start_seconds"] or t >= sched["end_seconds"]:
+    if j and j.get("run_up"):  # the run-up is a run; the flight and the landing are the body's (body_at)
+        if t >= j["lift"]:
             return 0.0
+    elif j:  # load (sink and push up), fly, take the landing (sink and come back up); the landing height included
+        lz = j.get("land_z", 0.0)
+        if t <= sched["start_seconds"]:
+            return 0.0
+        if t >= sched["end_seconds"]:
+            return lz
         if t < j["lift"]:
             return -j["depth"] * math.sin(math.pi * (t - sched["start_seconds"]) / j["load"])
         if t < j["land"]:
-            return run["gravity"] * (t - j["lift"]) * (j["land"] - t) / 2.0
-        return -j["depth"] * math.sin(math.pi * (t - j["land"]) / j["settle"])
+            a = t - j["lift"]
+            return j.get("v0", run["gravity"] * j["flight"] / 2.0) * a - run["gravity"] * a * a / 2.0
+        return lz - j["depth"] * math.sin(math.pi * (t - j["land"]) / j["settle"])
     ground = {side: _on_ground(sched, side, t) for side in SIDES}
     if all(g is None for g in ground.values()):
         a = max(sw["lift"] for side in SIDES for sw in sched["swings"][side] if sw["lift"] <= t)
@@ -458,15 +612,44 @@ def _foot_xy(sched: dict[str, Any], side: str, t: float) -> tuple[float, float, 
             za + (zb - za) * swing_rise(f["u"], zb - za))
 
 
+def _run_jump_body(sched: dict[str, Any], t: float) -> dict[str, float]:
+    """A running jump's body: its travel from the plan's speed profile (``plan_run_jump``: it speeds up, keeps the
+    speed in the air, slows down after the landing), its facing and the run's bounce from the feet up to the
+    push-off, a ballistic arc in the air and then it takes the landing, sinking and standing up at its height."""
+    j = sched["jump"]
+    gen = _body_feet(sched, t)
+    s_ = _travel(sched["knots"], t - sched["start_seconds"])
+    d = math.radians(sched["direction_deg"])
+    out = dict(gen, x=s_ * math.cos(d), y=s_ * math.sin(d), s=s_)
+    a, b = j["lift"], j["land"]
+    if a < t < b:
+        dt = t - a
+        out["z"] = _body_feet(sched, a)["z"] + j["v0"] * dt - sched["run"]["gravity"] * dt * dt / 2.0
+        out["sway"] = 0.0
+    elif b <= t < sched["end_seconds"]:
+        out["z"] = j["land_z"] - j["depth"] * math.sin(math.pi * (t - b) / j["settle"])
+    elif t >= sched["end_seconds"]:
+        out["z"] = j["land_z"]
+    return out
+
+
 def body_at(sched: dict[str, Any], t: float) -> dict[str, float]:
     """Pelvis travel (x, y, z; ``s`` along the walk direction) and turn (the feet's average, smoothed over one step)
     and sway (+ toward the left foot)."""
-    if sched.get("jump"):
+    j = sched.get("jump")
+    if j and j.get("run_up"):
+        return _run_jump_body(sched, t)
+    if j:
         w = jump_travel(sched, t)
         d = math.radians(sched["direction_deg"])
         x, y = sched["distance"] * math.cos(d) * w, sched["distance"] * math.sin(d) * w
         return {"x": x, "y": y, "z": bounce_at(sched, t), "s": sched["distance"] * w,
                 "yaw": sched["yaw_end_deg"] * w, "sway": 0.0}
+    return _body_feet(sched, t)
+
+
+def _body_feet(sched: dict[str, Any], t: float) -> dict[str, float]:
+    """The body from the feet: their average over one step, the sway and the run's bounce."""
     T = sched["step_seconds"]
     n = 12
     x = y = yaw = z = 0.0
@@ -501,6 +684,17 @@ def arms_at(sched: dict[str, Any], t: float, body: dict[str, float] | None = Non
     of the body (walking backwards, the arms swing the other way). A jump: the arms go back while the hips load,
     swing forward through the take-off, stay up in the air and come down as the landing is taken."""
     j = sched.get("jump")
+    if j and j.get("run_up"):  # the run's swing up to the push-off, then up through the flight and down to land
+        if t < j["lift"]:
+            return _arms_steps(sched, t, body)
+        start_v = _arms_steps(sched, j["lift"])
+        if t < j["land"]:
+            u = (t - j["lift"]) / j["flight"]
+            target = 1.0 - 0.4 * _smooth(u)
+            w = _smooth(u / 0.3)
+            return {side: start_v[side] * (1.0 - w) + target * w for side in SIDES}
+        v = 0.6 * (1.0 - _smooth((t - j["land"]) / j["settle"]))
+        return {side: v for side in SIDES}
     if j:
         t0 = sched["start_seconds"]
         if t < j["lift"]:
@@ -511,9 +705,13 @@ def arms_at(sched: dict[str, Any], t: float, body: dict[str, float] | None = Non
         else:
             v = 0.6 * (1.0 - _smooth((t - j["land"]) / j["settle"]))
         return {side: v for side in SIDES}
+    return _arms_steps(sched, t, body)
+
+
+def _arms_steps(sched: dict[str, Any], t: float, body: dict[str, float] | None = None) -> dict[str, float]:
     if sched["pattern"] == "side" or sched["advance"] <= 1e-9:
         return {side: 0.0 for side in SIDES}
-    body = body or body_at(sched, t)
+    body = body or _body_feet(sched, t)
     half = 0.5 * sched["advance"]
     yaw = math.radians(body["yaw"])
     out = {}
@@ -534,4 +732,5 @@ def sample(sched: dict[str, Any], times: Sequence[float]) -> list[dict[str, Any]
 
 
 __all__ = ["WALK_DEFAULTS", "SIDES", "MIN_SWING_SECONDS", "RUN_DEFAULTS", "JUMP_DEFAULTS", "max_flight_seconds",
-           "bounce_at", "ramp_weights", "plan_jump", "jump_schedule", "jump_travel", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "swing_rise", "body_at", "arms_at", "sample", "other"]
+           "bounce_at", "ramp_weights", "plan_jump", "jump_schedule", "jump_travel", "jump_flight", "plan_run_jump",
+           "run_jump_schedule", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "swing_rise", "body_at", "arms_at", "sample", "other"]

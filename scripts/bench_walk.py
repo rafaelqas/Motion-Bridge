@@ -331,7 +331,7 @@ if args.op == "jump":  # the hips rise about the asked height above where they s
     set_frame(frame_of(w0))
     z0 = pelvis_world().z
     top = max((set_frame(fr), pelvis_world().z)[1] for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1))
-    asked = payload.get("height", 0.2) * leg_len
+    asked = info["report"].get("jump", {}).get("apex") or payload.get("height", 0.2) * leg_len  # above the take-off
     check("jumped_as_high_as_asked", 0.75 * asked <= top - z0 <= 1.1 * asked,
           {"rise": round(top - z0, 5), "asked": round(asked, 5)})
 

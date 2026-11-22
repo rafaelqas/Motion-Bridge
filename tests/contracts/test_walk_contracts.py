@@ -242,6 +242,15 @@ class WalkContractTests(ContractCase):
         self.assertIn("jump", data)
         self.assertEqual(len([p for sw in self.backend.swings for p in sw["parts"]]), 2)  # both arms, no elbow bend
 
+    def test_running_jump_sends_the_run_up(self):
+        self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0, "distance": 1.5, "run_up_steps": 4},
+                                   character_id="R", operation_id="j3"))
+        req = self.backend.requests[0]
+        self.assertEqual((req["jump"]["run_up_steps"], req["steps_per_second"]), (4, 2.8))
+        resp = self.run_cmd(self.engine, "jump", {"start_seconds": 1.0, "run_up_steps": 4}, character_id="R",
+                            operation_id="j4")
+        self.assertCode(resp, "INVALID_PARAMETER")
+
     def test_jump_straight_up_needs_no_distance(self):
         self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0}, character_id="R", operation_id="j2"))
         self.assertEqual(self.backend.requests[0].get("distance", 0), 0)

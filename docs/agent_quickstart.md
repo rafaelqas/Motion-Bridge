@@ -301,13 +301,35 @@ Os dois pés saem e pousam juntos, a partir de parado.
   - `takeoff_too_flat`: longe demais para a altura pedida (decolagem abaixo de 20°). Aumente `height`; a resposta
     traz `min_height_legs`.
 
+### Pulo com corrida e pulo em superfícies (1.13)
+
+```json
+{"schema_version": "1.13", "command_id": "j2", "operation": "jump", "character_id": "Armature", "operation_id": "salto",
+ "payload": {"start_seconds": 1.0, "distance": 1.2, "height": 0.25, "run_up_steps": 4}}
+```
+
+- **`run_up_steps`:** quantas passadas de corrida vêm antes do pulo. Com corrida, a `distance` conta do pé do
+  impulso até o pouso. A corrida acelera até a velocidade necessária. Também valem `steps_per_second` (2,8),
+  `contact_fraction` e `ramp_steps`.
+- **`ground: "surface"` com `ground_objects`:** pousa em cima de um degrau ou caixa, ou desce para um piso mais
+  baixo. `height` conta acima da ponta mais alta.
+- **Leia:** `jump.report.jump`, com `run_up_speed`, `jump_distance`, `landing_up` e `apex`.
+- **Recusas:**
+  - `jump_too_long`: a corrida teria de passar de 7,2 pernas/s. Peça uma distância menor, um pulo mais alto (voa
+    mais tempo) ou mais passadas;
+  - `jump_too_high`: o topo passaria de 0,6 perna acima da decolagem, contando o degrau;
+  - `drop_too_deep`: mais de uma perna para baixo;
+  - `no_ground_under_foot`.
+
 ## Pernas que se encostam (1.12)
 
 Quando duas partes das pernas chegam perto, o plugin mede a própria malha. Ele mede quanto uma afunda na outra, de
 coxa a pé, e compara com o que já se encosta na pose inicial do personagem. Encostar e roçar passa. Afundar mais que
 metade da grossura da parte mais fina é `legs_collide`, com `depth` e `max_depth`. Sem malha nas pernas, valem as
 cápsulas dos ossos (`measured_on: "bones"`). O desvio do balanço tem o pico onde o pé passa pelo obstáculo, não
-sempre no meio do passo (`report.swing_bulge_peaks`).
+sempre no meio do passo. Desde a 1.13, há uma lombada para cada lugar em que o pé passa perto
+(`report.swing_bulge_peaks`). O rolamento do calcanhar para antes de a pele do pé entrar no chão, medido nos pesos
+da malha (`report.foot_roll_limit_deg`).
 
 ## Posar o braço (`move_arm`, contrato 1.10)
 

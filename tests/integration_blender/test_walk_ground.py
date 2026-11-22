@@ -131,6 +131,28 @@ class WalkGroundInBlenderTests(BlenderTestCase):
         self.assertAlmostEqual(self.world(end + 2, "hips").z - self.origin.z, 0.15 * L, delta=0.02 * L)
         self.check_knees(data)
 
+    def test_jump_onto_a_box(self):  # schema 1.13
+        L = self.leg_len
+        self.step("Box", 0.6 * L, 1.6 * L, 0.2 * L)
+        resp = mbtest.execute("jump", {"start_seconds": 0.5, "distance": 1.0 * L, "height": 0.15,
+                                       "ground": "surface", "ground_objects": ["Floor", "Box"], "output": "commit"},
+                              character_id="RigA", operation_id="jbox")
+        data = self.assertOk(resp)
+        report = data["jump"]["report"]
+        self.assertAlmostEqual(report["jump"]["landing_up"], 0.2 * L, delta=1e-3 * L)
+        self.assertAlmostEqual(report["jump"]["apex"], 0.35 * L, delta=1e-3 * L)  # 0.15 above the box
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        end = frame_of(data["jump"]["end_seconds"])
+        for side in "LR":
+            self.assertAlmostEqual(self.world(end, f"foot.{side}", "tail").z - self.sole, 0.2 * L, delta=2e-3 * L)
+        self.assertAlmostEqual(self.world(end + 2, "hips").z - self.origin.z, 0.2 * L, delta=0.02 * L)
+        resp = mbtest.execute("jump", {"start_seconds": 0.5, "distance": 1.0 * L, "height": 0.5, "ground": "surface",
+                                       "ground_objects": ["Floor", "Box"], "output": "plan"},
+                              character_id="RigA", operation_id="jbox2")
+        self.assertCode(resp, "INVALID_PARAMETER")  # 0.5 above a box of 0.2: higher than a body jumps
+        self.assertEqual(resp["error"]["details"]["reason"], "jump_too_high")
+
     def test_a_ramp_tilts_the_foot(self):
         L = self.leg_len
         self.ramp("Ramp", 0.25 * L, 3 * L, 15.0)

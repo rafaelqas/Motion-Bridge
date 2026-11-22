@@ -240,6 +240,25 @@ class WalkInBlenderTests(BlenderTestCase):
         moved = self.world(end, "hips") - hips0
         self.assertAlmostEqual(Vector((moved.x, moved.y)).length, 1.0 * L, delta=0.05 * L)
 
+    def test_running_jump_runs_up_and_flies(self):  # schema 1.13
+        self.add_legs()
+        L = self.leg_len
+        hips0 = self.world(frame_of(0.5), "hips")
+        resp = execute("jump", {"start_seconds": 0.5, "distance": 1.5 * L, "height": 0.2, "run_up_steps": 4,
+                                "output": "commit"}, character_id="RigA", operation_id="jrun")
+        data = self.assertOk(resp)
+        report, plan = data["jump"]["report"], data["jump"]["plan"]
+        self.assertEqual(report["jump"]["run_up_steps"], 4)
+        self.assertAlmostEqual(report["jump"]["jump_distance"], 1.5 * L, delta=1e-3 * L)
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        falls = plan["footfalls"]
+        self.assertEqual(len(falls), 6)
+        self.assertEqual(falls[-1]["land_seconds"], falls[-2]["land_seconds"])  # both feet land together
+        end = frame_of(data["jump"]["end_seconds"])
+        moved = self.world(end, "hips") - hips0
+        self.assertAlmostEqual(Vector((moved.x, moved.y)).length, falls[-1]["at"]["forward"] - 0.0, delta=0.05 * L)
+
     def test_impossible_jumps_are_refused(self):
         self.add_legs()
         L = self.leg_len
