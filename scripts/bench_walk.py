@@ -39,7 +39,8 @@ ap.add_argument("--character", required=True)
 ap.add_argument("--payload", required=True)
 ap.add_argument("--frames", type=int, default=8, help="images in the strip")
 ap.add_argument("--out", default="dist/bench/walk")
-ap.add_argument("--op", default="walk", choices=["walk", "run"], help="walk, or run (flight between footfalls)")
+ap.add_argument("--op", default="walk", choices=["walk", "run", "jump"],
+                help="walk, run (flight between footfalls) or jump (both feet together)")
 ap.add_argument("--build-ground", default=None, help="JSON: steps and ramps in leg lengths (see the docstring)")
 args = ap.parse_args(argv)
 
@@ -314,7 +315,7 @@ for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1):
         if dot * signs[s] < -0.02 * thigh:
             bad.append({"frame": fr, "leg": s, "by": round(-dot * signs[s] / thigh, 3)})
 check("knees_never_reversed", not bad, {"frames": len(bad), "first": bad[:5], "knee_sign": signs})
-if args.op == "run":  # a run has frames with both feet off the ground (measured: both ankles above where they stood)
+if args.op in ("run", "jump"):  # frames with both feet off the ground (measured: both ankles above where they stood)
     set_frame(frame_of(w0))
     ground_z = {s_: feet_world()[s_].z for s_ in legs}
     flying = []
@@ -326,6 +327,13 @@ if args.op == "run":  # a run has frames with both feet off the ground (measured
     check("both_feet_in_the_air_sometimes", bool(flying), {"flight_frames": len(flying), "first": flying[:6],
                                                            "max_flight_seconds": info["report"].get("max_flight_seconds"),
                                                            "max_flight_height": info["report"].get("max_flight_height")})
+if args.op == "jump":  # the hips rise about the asked height above where they stood (measured on the scene)
+    set_frame(frame_of(w0))
+    z0 = pelvis_world().z
+    top = max((set_frame(fr), pelvis_world().z)[1] for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1))
+    asked = payload.get("height", 0.2) * leg_len
+    check("jumped_as_high_as_asked", 0.75 * asked <= top - z0 <= 1.1 * asked,
+          {"rise": round(top - z0, 5), "asked": round(asked, 5)})
 
 # uneven ground: the feet rest on it as they stood at the start, and never go into it (the foot's own mesh)
 if payload.get("ground") == "surface":

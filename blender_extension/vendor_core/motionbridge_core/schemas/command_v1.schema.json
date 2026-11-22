@@ -46,6 +46,7 @@
         "walk",
         "move_arm",
         "run",
+        "jump",
         "import_visemes",
         "animate_target"
       ]
@@ -581,6 +582,28 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_run"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "jump"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_jump"
           }
         }
       }
@@ -2930,7 +2953,7 @@
     },
     "payload_run": {
       "type": "object",
-      "description": "Schema 1.11. Run: the walk's footfalls (or a distance, direction or target) and every guarantee of the walk, with a flight between footfalls: each foot is on the ground contact_fraction of a step, and while both are in the air the body follows a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), it sinks compress leg lengths as a foot takes the landing, leans forward lean_deg, and the arms swing wider with the elbows bent. Refused, never written: a flight that would carry the body higher than a quarter of a leg (flight_too_long), a foot on the ground less than 0.06 s (stance_too_short), and everything the walk refuses (a step longer than 2.4 legs for a run).",
+      "description": "Schema 1.11 (ramp_steps 1.12). Run: the walk's footfalls (or a distance, direction or target) and every guarantee of the walk, with a flight between footfalls: each foot is on the ground contact_fraction of a step, and while both are in the air the body follows a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), it sinks compress leg lengths as a foot takes the landing, leans forward lean_deg, and the arms swing wider with the elbows bent. Refused, never written: a flight that would carry the body higher than a quarter of a leg (flight_too_long), a foot on the ground less than 0.06 s (stance_too_short), and everything the walk refuses (a step longer than 2.4 legs for a run).",
       "required": [
         "start_seconds"
       ],
@@ -3261,6 +3284,157 @@
           "maximum": 120,
           "default": 80,
           "description": "The elbows bend while the arms swing (0: straight arms)."
+        },
+        "ramp_steps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 2,
+          "description": "Schema 1.12. The first and last ramp_steps strides are shorter and their flights too (0.5, 0.75, 1 ... 0.75, 0.5 of the stride for 2): the run speeds up from standing and slows down to a stop, and the body leans as much as it is going at full speed. 0: every stride full from the first step. Not used with footfalls (they say each step)."
+        }
+      }
+    },
+    "payload_jump": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_seconds"
+      ],
+      "description": "Schema 1.12. Jump from standing: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide.",
+      "properties": {
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "How far the feet land from where they stand (world units), toward direction_deg; 0 (the default): straight up.",
+          "default": 0
+        },
+        "direction_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "Toward where, relative to the facing at the start: 0 forward, 90 left, 180 back, -90 right."
+        },
+        "turn_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "The body turns this much in the air (left +): it lands facing turn_deg."
+        },
+        "foot_roll_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 30,
+          "description": "Heel-off: how far the heel rolls up over the ball before the foot lifts (at a full step)."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Explicit bones when the names are not recognised.",
+          "properties": {
+            "pelvis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "root": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "legs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "left": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "right": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 0.2,
+          "description": "Leg lengths the body rises at the top of the flight (a body jumps at most 0.6 from standing)."
+        },
+        "crouch_depth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.4,
+          "default": 0.15,
+          "description": "Leg lengths the hips sink to load the jump, and again to take the landing."
+        },
+        "load_seconds": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 2,
+          "default": 0.4,
+          "description": "From start_seconds to the take-off: the hips sink and push."
+        },
+        "settle_seconds": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 2,
+          "default": 0.45,
+          "description": "From the landing until the body has taken it and stands again."
+        },
+        "tuck": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.4,
+          "default": 0.1,
+          "description": "Leg lengths the feet come up under the body in the air."
+        },
+        "arm_swing_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 90,
+          "default": 40,
+          "description": "The arms go back while the hips load and swing forward through the take-off (0: still)."
         }
       }
     }

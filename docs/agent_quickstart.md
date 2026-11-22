@@ -252,7 +252,7 @@ Cada pegada da resposta traz `ground: {height, slope_deg, edge}`.
 O motor também recusa combinações sem sentido: `given` sem `footfalls`, `surface` sem `ground_objects`, e `at.up` fora
 de `given`.
 
-## Correr (`run`, contrato 1.11)
+## Correr (`run`, contrato 1.11; `ramp_steps` 1.12)
 
 Tem as mesmas opções e garantias do `walk` (destino ou `footfalls`, chão, `contact`, cruzar os pés), mais o voo
 entre as pegadas.
@@ -272,6 +272,42 @@ entre as pegadas.
 - **Recusas próprias:**
   - `flight_too_long`: o corpo voaria acima de um quarto de perna. Ponha mais passos por segundo ou mais contato;
   - `stance_too_short`: o pé ficaria menos de 0,06 s no chão.
+- **Aceleração (1.12):** `ramp_steps` (2) encurta as primeiras e as últimas passadas e os voos delas. A corrida
+  parte parada, acelera, freia e para, e o corpo inclina conforme a velocidade. Com `0`, ela já sai com a passada cheia.
+  Não vale com `footfalls`, porque nelas o agente já diz cada passo.
+
+## Pular (`jump`, contrato 1.12)
+
+Os dois pés saem e pousam juntos, a partir de parado.
+
+```json
+{"schema_version": "1.12", "command_id": "j1", "operation": "jump", "character_id": "Armature", "operation_id": "pulo",
+ "payload": {"start_seconds": 1.0, "distance": 1.0, "direction_deg": 0, "turn_deg": 0, "height": 0.25}}
+```
+
+- **Controles:**
+  - `distance` (unidades do mundo; 0 é pulo no lugar) e `direction_deg`;
+  - `turn_deg`: o giro no ar. Os pés giram junto com o corpo;
+  - `height` (0,2 perna): quanto o corpo sobe no topo do voo. O tempo de voo sai da altura;
+  - `crouch_depth` (0,15 perna): quanto o quadril afunda para pular e para pousar;
+  - `load_seconds` (0,4), `settle_seconds` (0,45), `tuck` (0,1 perna) e `arm_swing_deg` (40).
+- **Movimento:** o quadril afunda e empurra, e os braços vão para trás e depois para a frente. O corpo voa num arco
+  balístico, com velocidade constante no ar, e os pés sobem com ele. No pouso, o quadril afunda e o corpo volta a
+  ficar de pé.
+- **Garantias:** as do `walk` (pés plantados, joelho, pernas que não se atravessam).
+- **Recusas próprias:**
+  - `jump_too_high`: mais de 0,6 perna;
+  - `jump_too_long`: mais de 3 pernas;
+  - `takeoff_too_flat`: longe demais para a altura pedida (decolagem abaixo de 20°). Aumente `height`; a resposta
+    traz `min_height_legs`.
+
+## Pernas que se encostam (1.12)
+
+Quando duas partes das pernas chegam perto, o plugin mede a própria malha. Ele mede quanto uma afunda na outra, de
+coxa a pé, e compara com o que já se encosta na pose inicial do personagem. Encostar e roçar passa. Afundar mais que
+metade da grossura da parte mais fina é `legs_collide`, com `depth` e `max_depth`. Sem malha nas pernas, valem as
+cápsulas dos ossos (`measured_on: "bones"`). O desvio do balanço tem o pico onde o pé passa pelo obstáculo, não
+sempre no meio do passo (`report.swing_bulge_peaks`).
 
 ## Posar o braço (`move_arm`, contrato 1.10)
 

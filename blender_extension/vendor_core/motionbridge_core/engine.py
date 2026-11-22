@@ -38,7 +38,7 @@ from .grasp import (
 from .aim import finger_controls_at, window_weights
 from . import armpose
 from .body import detect_body, detect_root
-from .gait import GRAVITY, LEG_METERS, RUN_DEFAULTS, WALK_DEFAULTS
+from .gait import GRAVITY, JUMP_DEFAULTS, LEG_METERS, RUN_DEFAULTS, WALK_DEFAULTS
 from .bodygest import (
     BODY_GESTURES,
     DEFAULT_AMPLITUDE_DEG,
@@ -86,7 +86,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
-    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run",
+    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run", "jump",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -682,7 +682,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1420,11 +1420,22 @@ class Engine:
         touch the ground, is refused."""
         return self._locomote(ctx, "run")
 
+    def _op_jump(self, ctx: Ctx) -> dict[str, Any]:
+        """Jump from standing (schema 1.12): both feet leave together and land together, ``distance`` toward
+        ``direction_deg`` (0: straight up), turned ``turn_deg``, the body rising ``height`` leg lengths. The hips sink
+        and push, the body flies a ballistic arc (gravity scaled by the leg), the feet come up under it and the
+        landing is taken; the walk's guarantees hold (feet planted, knees, legs never through each other). Higher or
+        farther than a body jumps from standing, or farther than the height can carry, is refused."""
+        return self._locomote(ctx, "jump")
+
     def _locomote(self, ctx: Ctx, gait_name: str) -> dict[str, Any]:
-        """walk / run: one solver, the run adds the flight (``gait.footfall_times(run=True)``, ``gait.bounce_at``)."""
+        """walk / run / jump: one solver; the run adds the flight (``gait.footfall_times(run=True)``,
+        ``gait.bounce_at``), the jump plans both feet together (``gait.plan_jump``)."""
         payload = ctx.payload
         running = gait_name == "run"
-        defaults = dict(WALK_DEFAULTS, **RUN_DEFAULTS) if running else WALK_DEFAULTS
+        jumping = gait_name == "jump"
+        defaults = (dict(WALK_DEFAULTS, **RUN_DEFAULTS) if running else
+                    dict(WALK_DEFAULTS, **JUMP_DEFAULTS) if jumping else WALK_DEFAULTS)
         rig = self._rig(ctx.character_id)
         cid = rig.character_id
         state, committed = self._committed(cid)
@@ -1444,7 +1455,7 @@ class Engine:
             if mixed:
                 raise MBError("INVALID_PARAMETER", "footfalls says exactly where each foot goes; do not combine it with "
                               "the planned forms.", {"field": f"payload.{mixed[0]}", "conflicts_with": mixed})
-        elif not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
+        elif not jumping and not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
             raise MBError("INVALID_PARAMETER", f"Say where to {gait_name}: footfalls, distance (with direction_deg), "
                           "target, or turn_deg.", {"field": "payload"})
         ground = payload.get("ground", "flat")
@@ -1476,7 +1487,12 @@ class Engine:
             request["swing_fraction"] = 2.0 - contact  # each foot is in the air the rest of its two steps
             request["run"] = {"gravity_per_leg": GRAVITY / LEG_METERS, "contact_fraction": contact,
                               "compress": float(payload.get("compress", RUN_DEFAULTS["compress"])),
-                              "lean_deg": float(payload.get("lean_deg", RUN_DEFAULTS["lean_deg"]))}
+                              "lean_deg": float(payload.get("lean_deg", RUN_DEFAULTS["lean_deg"])),
+                              "ramp_steps": int(payload.get("ramp_steps", RUN_DEFAULTS["ramp_steps"]))}
+        if jumping:
+            request["jump"] = {"gravity_per_leg": GRAVITY / LEG_METERS,
+                               **{k: float(payload.get(k, JUMP_DEFAULTS[k])) for k in
+                                  ("height", "crouch_depth", "load_seconds", "settle_seconds", "tuck")}}
         request.update({"character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "root": root,
                         "forward": self._forward_of(cid), "sample_step_frames": int(payload["sample_step_frames"])})
         solution = self.backend.solve_walk(request)

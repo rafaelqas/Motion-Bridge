@@ -206,5 +206,56 @@ class GaitTests(unittest.TestCase):
         walk = gait.schedule(gait.plan_steps(1.0, 0.0, step_length=0.4), 0.0, 0.5)
         self.assertEqual(gait.bounce_at(walk, 0.7), 0.0)
 
+    # ramped run and jump (schema 1.12)
+    def test_a_ramped_run_speeds_up_and_slows_down(self):
+        self.assertEqual(gait.ramp_weights(6, 2), [0.5, 0.75, 1.0, 1.0, 0.75, 0.5])
+        self.assertEqual(gait.ramp_weights(3, 0), [1.0, 1.0, 1.0])
+        plan = gait.plan_steps(3.0, 0.0, step_length=1.0, ramp=2, contact=0.4)
+        falls = plan["footfalls"]
+        strides = [b["s"] - a["s"] for a, b in zip([{"s": 0.0}] + falls, falls)][:-1]
+        self.assertAlmostEqual(falls[-1]["s"], 3.0)
+        self.assertLess(strides[0], strides[2])  # the first stride is shorter than the full one
+        self.assertLess(strides[-1], strides[2])
+        self.assertLessEqual(max(strides), 1.0 + 1e-9)
+        self.assertEqual(falls[-1]["swing_fraction"], 1.0)  # the closing step: no flight
+        T = 0.36
+        sched = gait.schedule(plan, 0.0, T, 1.6, {"gravity": 10.0, "compress": 0.05})
+        f = sched["footfalls"]
+        flight = [f[i - 1]["land_seconds"] - f[i]["lift_seconds"] for i in range(1, len(f))]
+        self.assertLess(flight[0], flight[1])  # the flights grow as it speeds up ...
+        self.assertAlmostEqual(flight[1], 0.6 * T)  # ... to the run's own (contact 0.4)
+        self.assertLess(flight[-2], flight[1])  # ... and shrink as it slows down
+        self.assertAlmostEqual(flight[-1], 0.0)
+
+    def test_a_jump_leaves_together_flies_and_lands_together(self):
+        g, leg = 10.0, 1.0
+        plan = gait.plan_jump(1.0, 0.0, 90.0, 0.25, leg)
+        sched = gait.jump_schedule(plan, 1.0, 0.4, 0.45, g, 0.15)
+        f = sched["footfalls"]
+        self.assertEqual({x["foot"] for x in f}, {"left", "right"})
+        self.assertEqual(f[0]["lift_seconds"], f[1]["lift_seconds"])
+        self.assertEqual(f[0]["land_seconds"], f[1]["land_seconds"])
+        a, b = f[0]["lift_seconds"], f[0]["land_seconds"]
+        self.assertAlmostEqual(b - a, math.sqrt(8 * 0.25 / g), places=5)  # the flight time follows from the height
+        self.assertAlmostEqual(gait.bounce_at(sched, (a + b) / 2), 0.25, places=6)  # the top is the height
+        self.assertLess(gait.bounce_at(sched, 1.2), -0.1)  # the hips load
+        self.assertLess(gait.bounce_at(sched, b + 0.2), -0.1)  # and take the landing
+        self.assertEqual(gait.bounce_at(sched, sched["end_seconds"]), 0.0)
+        body = [gait.body_at(sched, t)["x"] for t in (a, (a + b) / 2, b)]
+        self.assertAlmostEqual(body[1] - body[0], body[2] - body[1], places=6)  # constant speed in the air
+        self.assertAlmostEqual(gait.body_at(sched, sched["end_seconds"])["x"], 1.0)
+        self.assertAlmostEqual(gait.body_at(sched, sched["end_seconds"])["yaw"], 90.0)
+        self.assertLess(gait.arms_at(sched, 1.2)["left"], -0.5)  # the arms go back while loading
+        self.assertGreater(gait.arms_at(sched, a + 0.05)["left"], 0.5)  # and forward through the take-off
+
+    def test_impossible_jumps_are_refused(self):
+        for args, reason in (((0.5, 0.0, 0.0, 0.7, 1.0), "jump_too_high"),
+                             ((3.5, 0.0, 0.0, 0.5, 1.0), "jump_too_long"),
+                             ((2.0, 0.0, 0.0, 0.1, 1.0), "takeoff_too_flat")):
+            with self.assertRaises(MBError) as cm:
+                gait.plan_jump(*args)
+            self.assertEqual(cm.exception.details["reason"], reason)
+        gait.plan_jump(2.0, 0.0, 0.0, 0.2, 1.0)  # 2 legs with 0.2 of height: a 22-degree take-off, allowed
+
 if __name__ == "__main__":
     unittest.main()

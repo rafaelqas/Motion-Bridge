@@ -222,6 +222,30 @@ class WalkContractTests(ContractCase):
         self.assertEqual(len(bent), 2)
         self.assertLess(min(bent[0]["components"][0]["angles"]), -10)
 
+    def test_run_ramps_by_default(self):
+        self.assertOk(self.run_cmd(self.engine, "run", {"start_seconds": 1.0, "distance": 3.0},
+                                   character_id="R", operation_id="r2"))
+        self.assertEqual(self.backend.requests[0]["run"]["ramp_steps"], 2)
+        self.assertOk(self.run_cmd(self.engine, "run", {"start_seconds": 5.0, "distance": 3.0, "ramp_steps": 0},
+                                   character_id="R", operation_id="r3"))
+        self.assertEqual(self.backend.requests[1]["run"]["ramp_steps"], 0)
+
+    # jump (schema 1.12)
+    def test_jump_sends_the_jump_and_swings_the_arms(self):
+        data = self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0, "distance": 1.0, "height": 0.3},
+                                          character_id="R", operation_id="j1"))
+        req = self.backend.requests[0]
+        self.assertEqual(req["gait"], "jump")
+        self.assertEqual((req["jump"]["height"], req["jump"]["crouch_depth"], req["jump"]["load_seconds"]),
+                         (0.3, 0.15, 0.4))
+        self.assertAlmostEqual(req["jump"]["gravity_per_leg"], 9.81 / 0.85)
+        self.assertIn("jump", data)
+        self.assertEqual(len([p for sw in self.backend.swings for p in sw["parts"]]), 2)  # both arms, no elbow bend
+
+    def test_jump_straight_up_needs_no_distance(self):
+        self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0}, character_id="R", operation_id="j2"))
+        self.assertEqual(self.backend.requests[0].get("distance", 0), 0)
+
     def test_walk_is_still_a_walk(self):
         self.assertOk(self.walk(op="w9"))
         self.assertEqual(self.backend.requests[0]["gait"], "walk")

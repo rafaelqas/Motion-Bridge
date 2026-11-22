@@ -3,6 +3,29 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.15.0] — 2026-11-22 (ciclo 15: as limitações das pernas)
+
+### Adicionado
+- `jump` (contrato 1.12): pular a partir de parado, com os dois pés saindo e pousando juntos.
+  - Controles: `distance` e `direction_deg` (0 é no lugar), `turn_deg` (o giro no ar), `height`, `crouch_depth`,
+    `load_seconds`, `settle_seconds`, `tuck` e `arm_swing_deg`.
+  - O quadril afunda e empurra, o corpo voa num arco balístico e os pés giram e sobem com ele. No pouso, o
+    quadril afunda de novo.
+  - Recusas: `jump_too_high`, `jump_too_long` e `takeoff_too_flat`.
+
+  Veja o [ADR-020](docs/ADR/ADR-020-limites-das-pernas.md).
+- `run.ramp_steps` (2): as primeiras e as últimas passadas são mais curtas e voam menos. A corrida acelera, freia e
+  para, e a inclinação acompanha a velocidade.
+- Ferramenta MCP `motionbridge_jump`. O benchmark ganhou `bench_walk.py --op jump` e a verificação
+  `jumped_as_high_as_asked`.
+
+### Alterado
+- `legs_collide` é medido na malha: quanto uma parte da perna afunda na outra, inclusive os pés, além do que já se
+  encosta na pose inicial. As cápsulas agora só indicam onde medir; sem malha, continuam valendo.
+- O desvio do balanço tem o pico onde o pé passa pelo obstáculo, e não mais sempre no meio do passo.
+- Versões: plugin 0.15.0, motor 0.10.0 e contrato 1.12. Comandos 1.0 a 1.11 continuam válidos. Uma corrida
+  planejada agora acelera por padrão; com `ramp_steps: 0`, fica como na 1.11.
+
 ## [0.14.0] — 2026-11-22 (ciclo 14: pernas cruzadas e corrida)
 
 ### Adicionado

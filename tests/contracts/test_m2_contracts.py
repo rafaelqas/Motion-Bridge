@@ -30,7 +30,7 @@ class M2Case(ContractCase):
 class ControlsContractTests(M2Case):
     def test_capabilities_announce_1_1(self):
         data = self.assertOk(self.run_cmd(self.engine, "get_capabilities"))
-        self.assertEqual(data["schema_version"], "1.11")  # 1.2 grasp ... 1.10 move_arm, 1.11 crossing feet
+        self.assertEqual(data["schema_version"], "1.12")  # 1.2 grasp ... 1.11 crossing feet and run, 1.12 jump
         self.assertEqual(data["profile_schema_version"], "1.1")
         for cap in ("hand_spread", "thumb_opposition", "hand_relax", "sequence_gestures", "timeline_blend"):
             self.assertIn(cap, data["capabilities"])

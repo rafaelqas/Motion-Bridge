@@ -217,6 +217,40 @@ class WalkInBlenderTests(BlenderTestCase):
         self.assertEqual(resp["error"]["details"]["reason"], "flight_too_long")
         self.assertIsNone(self.arm.pose.bones["hips"].constraints.get("MB_reach"))
 
+    def test_jump_leaves_and_lands_together(self):
+        self.add_legs()
+        L = self.leg_len
+        hips0 = self.world(frame_of(0.5), "hips")
+        foot0 = self.world(frame_of(0.5), "foot.L").z
+        resp = execute("jump", {"start_seconds": 0.5, "distance": 1.0 * L, "height": 0.25, "output": "commit"},
+                       character_id="RigA", operation_id="jump1")
+        data = self.assertOk(resp)
+        report = data["jump"]["report"]
+        self.assertEqual(report["gait"], "jump")
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        w0, w1 = data["jump"]["window_seconds"]
+        frames = range(int(frame_of(w0)), int(frame_of(w1)) + 1)
+        both_up = [fr for fr in frames
+                   if min(self.world(fr, "foot.L").z, self.world(fr, "foot.R").z) > foot0 + 0.05 * L]
+        self.assertTrue(both_up, "a jump has frames with both feet well off the ground")
+        top = max(self.world(fr, "hips").z for fr in frames) - hips0.z
+        self.assertGreater(top, 0.15 * L)
+        end = frame_of(data["jump"]["end_seconds"])
+        moved = self.world(end, "hips") - hips0
+        self.assertAlmostEqual(Vector((moved.x, moved.y)).length, 1.0 * L, delta=0.05 * L)
+
+    def test_impossible_jumps_are_refused(self):
+        self.add_legs()
+        L = self.leg_len
+        for payload, reason in (({"height": 0.8}, "jump_too_high"),
+                                ({"distance": 2.0 * L, "height": 0.1}, "takeoff_too_flat")):
+            resp = execute("jump", dict(payload, start_seconds=0.5, output="plan"), character_id="RigA",
+                           operation_id="jump2")
+            self.assertCode(resp, "INVALID_PARAMETER")
+            self.assertEqual(resp["error"]["details"]["reason"], reason)
+            self.assertIsNone(self.arm.pose.bones["hips"].constraints.get("MB_reach"))
+
     def refused(self, falls, reason):
         resp = self.walk(op="bad", footfalls=falls)
         self.assertCode(resp, "INVALID_PARAMETER")
