@@ -144,6 +144,14 @@ class SceneBackend(ABC):
         time] (full strength, local deltas after the arm's own animation), "target_label": str, "report": {...}}``."""
         raise MBError("SOLVER_FAILED", "This host cannot aim the arm (no scene evaluation).", {"reason": "host_unsupported"})
 
+    def solve_arm_pose(self, request: dict[str, Any]) -> dict[str, Any]:
+        """move_arm (schema 1.10): the arm at each of ``request['times']`` from the keys (``armpose``); the first and
+        last times are the arm's own animation (unless ``request['after']`` is "hold"), reached along arcs.
+
+        Returns ``{"chain": [upper, lower, hand], "rotation_modes", "deltas": [{bone: [w, x, y, z]} per time] (full
+        strength), "report": {...}}``; refuses impossible poses with INVALID_PARAMETER and a ``reason``."""
+        raise MBError("SOLVER_FAILED", "This host cannot pose the arm (no scene evaluation).", {"reason": "host_unsupported"})
+
     def solve_walk(self, request: dict[str, Any]) -> dict[str, Any]:
         """walk (schema 1.7): plan the steps (``gait``) and solve them on the evaluated scene.
 

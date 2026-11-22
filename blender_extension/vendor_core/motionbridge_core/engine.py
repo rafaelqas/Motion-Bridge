@@ -36,6 +36,7 @@ from .grasp import (
     snapshot_values,
 )
 from .aim import finger_controls_at, window_weights
+from . import armpose
 from .body import detect_body, detect_root
 from .gait import WALK_DEFAULTS
 from .bodygest import (
@@ -85,7 +86,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
-    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk",
+    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -681,7 +682,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1175,6 +1176,51 @@ class Engine:
         result[mode] = {"operation_id": op, "side": side, "target": payload["target"], "finger": finger, "chain": chain,
                         "window_seconds": [round(start, 6), round(end, 6)],
                         "full_seconds": [round(full_from, 6), round(full_until, 6)], "report": report}
+        return result
+
+    def _op_move_arm(self, ctx: Ctx) -> dict[str, Any]:
+        """Pose an arm with keys over time (schema 1.10): where the wrist goes (relative to the shoulder, in the chest
+        frame), where the elbow points, which way the palm faces and how the wrist bends.
+
+        A layer over the arm's own animation: the arm leaves it over ``in_seconds`` before the first key and comes back
+        over ``out_seconds`` after the last (or holds the last pose), along arcs the host solves like the keys; the host solves every sample on the evaluated scene and refuses what an arm cannot do (out of
+        reach, an elbow folded past its limit, a forearm twisted past pronation/supination, the arm inside the body,
+        a turn faster than a frame can show)."""
+        payload = ctx.payload
+        cid = self._rig(ctx.character_id).character_id
+        side = payload["side"]
+        profile, rt, _origin = self._profile(ctx, cid, "saved", (side,))
+        side_doc = profile["sides"][side]
+        keys = armpose.check_keys(payload["keys"])
+        hold = payload.get("after", "return") == "hold"
+        start, full_from, full_until, end = armpose.window(keys, float(payload["in_seconds"]),
+                                                           float(payload["out_seconds"]), hold)
+        tm = self.backend.time_map()
+        times = key_times(start, max(end, start + 1e-6), tm.rate, int(payload["sample_step_frames"]))
+        times = sorted({round(t, 6) for t in list(times) + [k["seconds"] for k in keys]})
+        weights = [1.0] * len(times)  # the window's edges are the animation itself (the solver's way in / out)
+        bases = [rt.finger(side, f).joints[0].bone for f in FINGERS if f != "thumb" and rt.finger(side, f) is not None]
+        op = ctx.operation_id or f"arm_{side}_" + hashlib.sha256(
+            json.dumps(payload["keys"], sort_keys=True).encode("utf-8")).hexdigest()[:8]
+        self._cancel_character_preview(ctx, cid)
+        solution = self.backend.solve_arm_pose({
+            "character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "finger_bases": bases,
+            "palm_normal": side_doc.get("palm_normal_armature"), "keys": keys, "times": times,
+            "after": "hold" if hold else "return", "forward": self._forward_of(cid)})
+        chain = list(solution["chain"])
+        report = dict(solution.get("report", {}))
+        record = build_layer_record(op, "arm", side, "move_arm", chain, solution["rotation_modes"], times,
+                                    solution["deltas"], weights, report)
+        record["grasp_seconds"] = round(full_from, 6)
+        if hold:
+            record["hold_bones"] = chain
+        record["hash"] = reach_hash(record)
+        result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result["move_arm"] = {"operation_id": op, "side": side, "chain": chain, "keys": len(keys),
+                              "window_seconds": [round(start, 6), round(end, 6)],
+                              "full_seconds": [round(full_from, 6), round(full_until, 6)],
+                              "after": "hold" if hold else "return", "report": report}
         return result
 
     def _op_move_hips(self, ctx: Ctx) -> dict[str, Any]:

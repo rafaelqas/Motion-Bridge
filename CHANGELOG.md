@@ -3,6 +3,34 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.13.0] — 2026-11-21 (ciclo 13: controle do braço)
+
+### Adicionado
+- `move_arm` (contrato 1.10): o agente posa um braço por chaves no tempo. Cada chave diz:
+  - onde o pulso vai (`hand: {forward, out, up}` a partir do ombro, em comprimentos de braço, no referencial do peito,
+    ou `point`);
+  - para onde o cotovelo aponta (`elbow`);
+  - para onde vira a palma (`palm`);
+  - quanto o punho dobra (`wrist_bend_deg`, `wrist_side_deg`);
+  - se o braço para na chave ou passa por ela (`pass_through`).
+
+  Também há `in_seconds`/`out_seconds` para sair da animação e voltar a ela, e `after: "hold"` para manter a última
+  pose. Veja o [ADR-018](docs/ADR/ADR-018-controle-do-braco.md).
+- Movimento:
+  - o pulso anda em arco em volta do ombro;
+  - a entrada e a saída são chaves lidas da própria animação, com as mesmas checagens, e as bordas da janela são
+    exatamente a animação;
+  - o cotovelo é uma dobradiça de verdade (`HingeArm`), sem viradas.
+- Recusas: `hand_out_of_reach`, `elbow_overfolded`, `elbow_along_arm`, `shoulder_beyond_range`, `forearm_twisted`,
+  `palm_along_forearm`, `arm_into_body` (interseção de superfícies, relativa à animação original; pistões não contam
+  como corpo) e `too_fast` (mais de 30° num quadro).
+- `scripts/bench_arm.py`: pulso onde pedido, sem estalos, cotovelo sem saltos, braço fora do corpo, nada muda antes;
+  poses do show do Mimic ([relatório](docs/reports/cycle-013.md)).
+- Ferramenta MCP `motionbridge_move_arm`.
+
+### Alterado
+- Versões: plugin 0.13.0, motor 0.8.0 e contrato 1.10. Comandos 1.0 a 1.9 continuam válidos.
+
 ## [0.12.0] — 2026-11-21 (ciclo 12: chão irregular e ponto do pé)
 
 ### Adicionado

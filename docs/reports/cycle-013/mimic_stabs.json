@@ -1,0 +1,170 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\mimic\\mimic_lab.blend",
+ "commands": [
+  {
+   "side": "right",
+   "in_seconds": 0.4,
+   "out_seconds": 0.5,
+   "keys": [
+    {
+     "seconds": 1.0,
+     "hand": {
+      "forward": 0.95,
+      "up": 0.1
+     },
+     "palm": "down"
+    },
+    {
+     "seconds": 1.3,
+     "hand": {
+      "out": 0.95,
+      "up": 0.3
+     },
+     "palm": "forward"
+    },
+    {
+     "seconds": 1.6,
+     "hand": {
+      "forward": 0.5,
+      "out": 0.4,
+      "up": 0.75
+     },
+     "elbow": "out"
+    },
+    {
+     "seconds": 2.05,
+     "hand": {
+      "up": -0.9
+     }
+    }
+   ]
+  }
+ ],
+ "checks": {
+  "plan_0": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_0_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": []
+   }
+  },
+  "commit_0": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": []
+   }
+  },
+  "wrist_where_asked": {
+   "ok": true,
+   "detail": {
+    "max_error": 3.2e-05,
+    "at": {
+     "side": "right",
+     "seconds": 2.05
+    },
+    "arm_length": 18.00698
+   }
+  },
+  "no_pop": {
+   "ok": true,
+   "detail": {
+    "max_step_deg_per_frame": 20.62,
+    "at": {
+     "frame": 45,
+     "bone": "upperarm_r"
+    }
+   }
+  },
+  "elbow_never_snaps": {
+   "ok": true,
+   "detail": {
+    "max_elbow_turn_deg_per_frame": 18.96,
+    "at": {
+     "frame": 21,
+     "side": "right"
+    },
+    "tightest_elbow_deg": 128.3
+   }
+  },
+  "arm_outside_the_body": {
+   "ok": true,
+   "detail": {
+    "frames_through_body": 0,
+    "first": [],
+    "body_meshes": 1
+   }
+  },
+  "unchanged_before": {
+   "ok": true,
+   "detail": {
+    "max_moved": 1.1920928955078125e-07
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 0
+   }
+  }
+ },
+ "results": [
+  {
+   "operation_id": "bench_arm_0",
+   "side": "right",
+   "chain": [
+    "upperarm_r",
+    "lowerarm_r",
+    "hand_r"
+   ],
+   "keys": 4,
+   "window_seconds": [
+    0.6,
+    2.55
+   ],
+   "full_seconds": [
+    1.0,
+    2.05
+   ],
+   "after": "return",
+   "report": {
+    "arm_length": 18.00698,
+    "max_wrist_error": 3.9e-05,
+    "max_elbow_error_deg": 0.0,
+    "forearm_twist_deg": [
+     -71.3,
+     16.0
+    ],
+    "max_step_deg_per_frame": 20.61,
+    "body_checked_samples": 49,
+    "chest": "spine_04",
+    "followers_not_body": [],
+    "measured_on": "evaluated_pose",
+    "forward_world": [
+     -1e-06,
+     -1.0,
+     -0.0
+    ]
+   }
+  }
+ ],
+ "baseline_violations": 1,
+ "solve_seconds": 84.72,
+ "images": [
+  "front_01.00.png",
+  "side_01.00.png",
+  "front_01.30.png",
+  "side_01.30.png",
+  "front_01.60.png",
+  "side_01.60.png",
+  "front_02.05.png",
+  "side_02.05.png"
+ ],
+ "passed": true
+}

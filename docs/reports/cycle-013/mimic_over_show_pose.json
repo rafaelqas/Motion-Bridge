@@ -1,0 +1,234 @@
+{
+ "input": "E:\\Motion Bridge\\build\\models\\mimic\\mimic_show.blend",
+ "commands": [
+  {
+   "side": "right",
+   "in_seconds": 0.5,
+   "after": "return",
+   "keys": [
+    {
+     "seconds": 2.0,
+     "hand": {
+      "forward": 0.15,
+      "out": 0.9,
+      "up": 0.25
+     },
+     "palm": "up",
+     "elbow": "down"
+    },
+    {
+     "seconds": 6.0,
+     "hand": {
+      "forward": 0.15,
+      "out": 0.9,
+      "up": 0.25
+     },
+     "palm": "up",
+     "elbow": "down"
+    }
+   ],
+   "out_seconds": 0.4
+  },
+  {
+   "side": "left",
+   "in_seconds": 0.5,
+   "after": "return",
+   "keys": [
+    {
+     "seconds": 2.0,
+     "hand": {
+      "out": 0.12,
+      "up": 0.97
+     },
+     "palm": "forward",
+     "elbow": "out"
+    },
+    {
+     "seconds": 6.0,
+     "hand": {
+      "out": 0.12,
+      "up": 0.97
+     },
+     "palm": "forward",
+     "elbow": "out"
+    }
+   ],
+   "out_seconds": 0.4
+  }
+ ],
+ "checks": {
+  "plan_0": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_0_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": []
+   }
+  },
+  "commit_0": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_1": {
+   "ok": true,
+   "detail": null
+  },
+  "plan_1_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": []
+   }
+  },
+  "commit_1": {
+   "ok": true,
+   "detail": null
+  },
+  "committed_validates": {
+   "ok": true,
+   "detail": {
+    "new_violations": []
+   }
+  },
+  "wrist_where_asked": {
+   "ok": true,
+   "detail": {
+    "max_error": 3.4e-05,
+    "at": {
+     "side": "right",
+     "seconds": 2.0
+    },
+    "arm_length": 18.00699
+   }
+  },
+  "no_pop": {
+   "ok": true,
+   "detail": {
+    "max_step_deg_per_frame": 29.03,
+    "at": {
+     "frame": 194,
+     "bone": "lowerarm_l"
+    }
+   }
+  },
+  "elbow_never_snaps": {
+   "ok": true,
+   "detail": {
+    "max_elbow_turn_deg_per_frame": 18.48,
+    "at": {
+     "frame": 54,
+     "side": "right"
+    },
+    "tightest_elbow_deg": 52.7
+   }
+  },
+  "arm_outside_the_body": {
+   "ok": true,
+   "detail": {
+    "frames_through_body": 0,
+    "first": [],
+    "body_meshes": 1
+   }
+  },
+  "unchanged_before": {
+   "ok": true,
+   "detail": {
+    "max_moved": 2.5589767198560217e-05
+   }
+  },
+  "original_animation_untouched": {
+   "ok": true,
+   "detail": {
+    "rows": 161
+   }
+  }
+ },
+ "results": [
+  {
+   "operation_id": "bench_arm_0",
+   "side": "right",
+   "chain": [
+    "upperarm_r",
+    "lowerarm_r",
+    "hand_r"
+   ],
+   "keys": 2,
+   "window_seconds": [
+    1.5,
+    6.4
+   ],
+   "full_seconds": [
+    2.0,
+    6.0
+   ],
+   "after": "return",
+   "report": {
+    "arm_length": 18.00698,
+    "max_wrist_error": 3.4e-05,
+    "max_elbow_error_deg": 0.0,
+    "forearm_twist_deg": [
+     90.0,
+     90.0
+    ],
+    "max_step_deg_per_frame": 18.05,
+    "body_checked_samples": 146,
+    "chest": "spine_04",
+    "followers_not_body": [],
+    "measured_on": "evaluated_pose",
+    "forward_world": [
+     -1e-06,
+     -1.0,
+     -0.0
+    ]
+   }
+  },
+  {
+   "operation_id": "bench_arm_1",
+   "side": "left",
+   "chain": [
+    "upperarm_l",
+    "lowerarm_l",
+    "hand_l"
+   ],
+   "keys": 2,
+   "window_seconds": [
+    1.5,
+    6.4
+   ],
+   "full_seconds": [
+    2.0,
+    6.0
+   ],
+   "after": "return",
+   "report": {
+    "arm_length": 18.00699,
+    "max_wrist_error": 5.7e-05,
+    "max_elbow_error_deg": 0.0,
+    "forearm_twist_deg": [
+     -0.0,
+     0.0
+    ],
+    "max_step_deg_per_frame": 15.96,
+    "body_checked_samples": 146,
+    "chest": "spine_04",
+    "followers_not_body": [],
+    "measured_on": "evaluated_pose",
+    "forward_world": [
+     -1e-06,
+     -1.0,
+     -0.0
+    ]
+   }
+  }
+ ],
+ "baseline_violations": 4,
+ "solve_seconds": 521.72,
+ "images": [
+  "front_02.00.png",
+  "side_02.00.png",
+  "front_06.00.png",
+  "side_06.00.png"
+ ],
+ "passed": true
+}

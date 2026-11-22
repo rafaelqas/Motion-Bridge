@@ -249,6 +249,44 @@ Cada pegada da resposta traz `ground: {height, slope_deg, edge}`.
 O motor também recusa combinações sem sentido: `given` sem `footfalls`, `surface` sem `ground_objects`, e `at.up` fora
 de `given`.
 
+## Posar o braço (`move_arm`, contrato 1.10)
+
+Diga, em cada chave, onde o pulso vai, para onde o cotovelo aponta e para onde vira a palma. O plugin calcula as
+rotações exatas e recusa o que um braço não faz. É preciso ter a mão calibrada (`calibrate_rig`).
+
+```json
+{"schema_version": "1.10", "command_id": "a1", "operation": "move_arm", "character_id": "Mimic", "operation_id": "show",
+ "payload": {"side": "right", "in_seconds": 0.5, "after": "hold", "keys": [
+   {"seconds": 2.0, "hand": {"forward": 0.15, "out": 0.9, "up": 0.25}, "elbow": "down", "palm": "up"}]}}
+```
+
+- **`hand`:** onde o pulso vai, a partir do ombro, em comprimentos de braço (o vetor tem no máximo 1), no referencial
+  do peito:
+  - `forward` é a frente;
+  - `out` é para longe do corpo daquele lado (negativo cruza na frente);
+  - `up` é para cima.
+
+  Exemplos:
+  - braço caído: `{out: 0.2, up: -0.9}`;
+  - aberto para o lado: `{out: 1}`;
+  - reto para cima: `{up: 1}`;
+  - mão na frente do peito: `{forward: 0.45, out: -0.1, up: -0.25}`.
+
+  Também aceita `point` (mundo).
+- **`elbow`:** `down`, `out`, `back`, `up`, `forward`, `in` ou `{forward, out, up}`. Vale a parte perpendicular ao
+  braço. Com o braço erguido, use `out` ou `back`.
+- **`palm`:** `neutral` (polegar para cima), `down`, `up`, `forward`, `back`, `in` ou `out`. Também há
+  `wrist_bend_deg` e `wrist_side_deg`. A palma depende do cotovelo: com o braço aberto para o lado, a palma para cima
+  pede o cotovelo para baixo, e a palma para baixo pede o cotovelo para trás.
+- **Tempo:** cada chave chega em `seconds` e para, a não ser que tenha `pass_through`. Antes da primeira chave o braço
+  sai da animação em `in_seconds`; depois da última volta em `out_seconds`, ou fica na última pose com
+  `after: "hold"`. O pulso anda em arco.
+- **Recusas** (`INVALID_PARAMETER`, com `reason`, `key` ou `between_keys`, e `seconds`):
+  - `hand_out_of_reach`, `elbow_overfolded`, `elbow_along_arm`, `shoulder_beyond_range`;
+  - `forearm_twisted` (troque `palm` ou `elbow`), `palm_along_forearm`;
+  - `arm_into_body` (o braço atravessaria uma parte do corpo);
+  - `too_fast` (mais de 30° num quadro: dê mais tempo ao movimento).
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.
