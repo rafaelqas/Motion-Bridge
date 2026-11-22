@@ -38,7 +38,7 @@ from .grasp import (
 from .aim import finger_controls_at, window_weights
 from . import armpose
 from .body import detect_body, detect_root
-from .gait import WALK_DEFAULTS
+from .gait import GRAVITY, LEG_METERS, RUN_DEFAULTS, WALK_DEFAULTS
 from .bodygest import (
     BODY_GESTURES,
     DEFAULT_AMPLITUDE_DEG,
@@ -86,7 +86,7 @@ AVAILABLE_OPERATIONS = (
     "get_capabilities", "list_characters", "inspect_rig", "propose_rig_profile", "calibrate_rig",
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
-    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm",
+    "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run",
 )
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
@@ -682,7 +682,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1404,12 +1404,27 @@ class Engine:
 
     def _op_walk(self, ctx: Ctx) -> dict[str, Any]:
         """Walk with planted feet: a distance in a direction, or to a target; side-steps and turns (schema 1.7); or
-        exactly the footfalls the agent gives (schema 1.8); on flat ground, given heights or scene surfaces (1.9).
+        exactly the footfalls the agent gives (schema 1.8); on flat ground, given heights or scene surfaces (1.9); a
+        foot may cross in front of the other (1.11).
 
         The host plans the steps (core ``gait``) or takes the given ones, refuses footfalls no body can do, solves the
         legs and verifies the feet and knees on the evaluated pose. The travel stays after the walk (the character
         ends where it walked to); the arms swing opposite to the legs unless another operation already uses them."""
+        return self._locomote(ctx, "walk")
+
+    def _op_run(self, ctx: Ctx) -> dict[str, Any]:
+        """Run (schema 1.11): the walk's footfalls and guarantees, with a flight phase between them. Each foot is on
+        the ground ``contact_fraction`` of a step; while both are in the air the body follows a ballistic arc (gravity
+        scaled by the leg), it sinks as a foot takes the landing, the body leans forward and the arms swing wider with
+        the elbows bent. A flight that would carry the body higher than the legs can take, or a foot that would barely
+        touch the ground, is refused."""
+        return self._locomote(ctx, "run")
+
+    def _locomote(self, ctx: Ctx, gait_name: str) -> dict[str, Any]:
+        """walk / run: one solver, the run adds the flight (``gait.footfall_times(run=True)``, ``gait.bounce_at``)."""
         payload = ctx.payload
+        running = gait_name == "run"
+        defaults = dict(WALK_DEFAULTS, **RUN_DEFAULTS) if running else WALK_DEFAULTS
         rig = self._rig(ctx.character_id)
         cid = rig.character_id
         state, committed = self._committed(cid)
@@ -1423,15 +1438,15 @@ class Engine:
         if payload.get("footfalls"):
             # the schema fills defaults in, so only a value other than the default was actually given
             planned = {"distance": None, "target": None, "duration_seconds": None, "direction_deg": 0,
-                       "stop_distance": 0, "face": "travel", "turn_deg": 0, "step_length": 0.8, "lead": "auto",
-                       "max_turn_per_step_deg": 45}
+                       "stop_distance": 0, "face": "travel", "turn_deg": 0, "step_length": defaults["step_length"],
+                       "lead": "auto", "max_turn_per_step_deg": defaults["max_turn_per_step_deg"]}
             mixed = sorted(k for k, default in planned.items() if k in payload and payload[k] != default)
             if mixed:
                 raise MBError("INVALID_PARAMETER", "footfalls says exactly where each foot goes; do not combine it with "
                               "the planned forms.", {"field": f"payload.{mixed[0]}", "conflicts_with": mixed})
         elif not payload.get("distance") and not payload.get("target") and not payload.get("turn_deg"):
-            raise MBError("INVALID_PARAMETER", "Say where to walk: footfalls, distance (with direction_deg), target, "
-                          "or turn_deg.", {"field": "payload"})
+            raise MBError("INVALID_PARAMETER", f"Say where to {gait_name}: footfalls, distance (with direction_deg), "
+                          "target, or turn_deg.", {"field": "payload"})
         ground = payload.get("ground", "flat")
         if ground == "given" and not payload.get("footfalls"):
             raise MBError("INVALID_PARAMETER", "ground 'given' takes the height from each footfall; pass footfalls.",
@@ -1452,9 +1467,16 @@ class Engine:
         request = {k: payload[k] for k in ("start_seconds", "distance", "direction_deg", "target", "stop_distance", "face",
                                            "turn_deg", "duration_seconds", "lead", "footfalls", "ground_objects") if k in payload}
         request["ground"] = ground
-        request.update({k: float(payload.get(k, WALK_DEFAULTS[k])) for k in
+        request.update({k: float(payload.get(k, defaults[k])) for k in
                         ("step_length", "steps_per_second", "swing_fraction", "lift", "sway", "crouch",
                          "max_turn_per_step_deg", "foot_roll_deg")})
+        request["gait"] = gait_name
+        if running:
+            contact = float(payload.get("contact_fraction", RUN_DEFAULTS["contact_fraction"]))
+            request["swing_fraction"] = 2.0 - contact  # each foot is in the air the rest of its two steps
+            request["run"] = {"gravity_per_leg": GRAVITY / LEG_METERS, "contact_fraction": contact,
+                              "compress": float(payload.get("compress", RUN_DEFAULTS["compress"])),
+                              "lean_deg": float(payload.get("lean_deg", RUN_DEFAULTS["lean_deg"]))}
         request.update({"character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "root": root,
                         "forward": self._forward_of(cid), "sample_step_frames": int(payload["sample_step_frames"])})
         solution = self.backend.solve_walk(request)
@@ -1468,11 +1490,12 @@ class Engine:
         deltas = [dict(d) for d in solution["deltas"]]
         report = dict(solution.get("report", {}))
         report.update({"pelvis": body["pelvis"], "legs": body["legs"], "root": root, "detection_notes": body["reasons"]})
-        op = ctx.operation_id or "walk_" + hashlib.sha256(json.dumps(
+        op = ctx.operation_id or f"{gait_name}_" + hashlib.sha256(json.dumps(
             {k: payload.get(k) for k in sorted(payload) if k not in ("output", "on_conflict", "on_modified")},
             sort_keys=True, default=str).encode("utf-8")).hexdigest()[:8]
         # arms: swing opposite to the legs, about the character's left axis (+ angle there = backwards)
-        amp = float(payload.get("arm_swing_deg", WALK_DEFAULTS["arm_swing_deg"]))
+        amp = float(payload.get("arm_swing_deg", defaults["arm_swing_deg"]))
+        bend = float(payload.get("elbow_bend_deg", RUN_DEFAULTS["elbow_bend_deg"])) if running else 0.0
         arms: dict[str, Any] = {}
         parts = []
         if amp > 0:
@@ -1490,6 +1513,17 @@ class Engine:
                 parts.append({"bones": [upper], "shares": [1.0],
                               "components": [{"axis": "left", "angles": [-amp * v for v in solution["arms"][side]]}]})
                 arms[side] = {"swing": True, "bone": upper, "amplitude_deg": amp}
+                fore = self._forearm(rig, side, upper)
+                if bend > 0 and fore:  # running: the elbows bend (the forearm comes forward), in and out over a step
+                    ease = float(solution["plan"].get("step_seconds", 0.3))
+
+                    def w(t: float) -> float:
+                        u0, u1 = min(1.0, max(0.0, (t - t0) / ease)), min(1.0, max(0.0, (t1 - t) / ease))
+                        return (u0 * u0 * (3 - 2 * u0)) * (u1 * u1 * (3 - 2 * u1))
+
+                    parts.append({"bones": [fore], "shares": [1.0],
+                                  "components": [{"axis": "left", "angles": [-bend * w(t) for t in times]}]})
+                    arms[side]["elbow_bend_deg"] = bend
         if parts:
             swing = self.backend.solve_rotations({"character_id": cid, "times": times, "forward": self._forward_of(cid),
                                                   "parts": parts})
@@ -1500,14 +1534,14 @@ class Engine:
             for d, extra in zip(deltas, swing["deltas"]):
                 d.update(extra)
             report["arm_swing_max_error_deg"] = swing.get("report", {}).get("max_error_deg")
-        record = build_layer_record(op, "walk", "body", solution["plan"].get("target") or "walk", chain, modes, times,
+        record = build_layer_record(op, gait_name, "body", solution["plan"].get("target") or gait_name, chain, modes, times,
                                     deltas, [1.0] * len(times), report, solution["locations"])
         record["hold_bones"] = list(solution["chain"])  # the travel stays after the walk; the arms come back
         record["grasp_seconds"] = round(solution["end_seconds"], 6)
         record["hash"] = reach_hash(record)
         result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
                                       [record])
-        result["walk"] = {"operation_id": op, "window_seconds": [round(times[0], 6), round(times[-1], 6)],
+        result[gait_name] = {"operation_id": op, "window_seconds": [round(times[0], 6), round(times[-1], 6)],
                           "end_seconds": round(solution["end_seconds"], 6), "plan": solution["plan"], "arms": arms,
                           "chain": chain, "report": report}
         return result
@@ -1520,6 +1554,18 @@ class Engine:
                           {"reason": "knee_reversed", "keys": report["knee_reversed_keys"],
                            "at": report.get("knee_reversed_at"),
                            "action": "use a shorter step_length or a smaller offset, or pass payload.bones.legs"})
+
+    def _forearm(self, rig: Any, side: str, upper: str) -> str | None:
+        """The forearm under an upper arm, on the way to the hand (from the saved hand profile when there is one)."""
+        try:
+            profile, _rt, _o = self._profile(Ctx({"payload": {}}), rig.character_id, "saved", ())
+            hand = profile["sides"].get(side, {}).get("hand_bone")
+            if hand and rig.has_bone(hand) and rig.bone(hand).parent and rig.bone(rig.bone(hand).parent).parent == upper:
+                return rig.bone(hand).parent
+        except MBError:
+            pass
+        kids = [c for c in rig.bone(upper).children if "twist" not in c.lower() and "roll" not in c.lower()]
+        return sorted(kids, key=len)[0] if len(kids) >= 1 else None
 
     def _upper_arm(self, rig: Any, side: str) -> str | None:
         """The upper arm of a side, from the saved hand profile when there is one, else by name."""

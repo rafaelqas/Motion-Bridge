@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.13.0"
+PLUGIN_VERSION = "0.14.0"
 """SemVer of the distributable extension."""
 
-ENGINE_VERSION = "0.8.0"
+ENGINE_VERSION = "0.9.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.10"
+SCHEMA_VERSION = "1.11"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 10
+SCHEMA_MINOR = 11
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -22,7 +22,9 @@ every 1.0 command is still valid and means the same thing.
 1.7 adds walk (steps with planted feet toward a distance, a direction or a target; side-steps and turning).
 1.8 adds walk.footfalls (the agent places each foot: where, facing, when; impossible footfalls are refused).
 1.9 adds walk.ground (heights per footfall or the surface of scene objects: steps, ramps) and footfalls[].contact.
-1.10 adds move_arm (arm poses as keys over time: wrist place, elbow direction, palm, wrist bend; impossible poses refused)."""
+1.10 adds move_arm (arm poses as keys over time: wrist place, elbow direction, palm, wrist bend; impossible poses refused).
+1.11: walk lets a foot cross in front of the other (feet_crossed is gone; hip_too_closed and legs_collide refuse what a
+body cannot do instead)."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""

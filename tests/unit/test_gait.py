@@ -1,5 +1,6 @@
 """walk step plan (core gait): footfalls, timing, body travel, sway and arm swing."""
 
+import math
 import unittest
 
 import _paths  # noqa: F401
@@ -164,6 +165,46 @@ class GaitTests(unittest.TestCase):
             self.assertEqual((gait.swing_rise(0.0, r), gait.swing_rise(1.0, r)), (0.0, 1.0))
         self.assertIn("u", gait.foot_at(gait.schedule(gait.plan_steps(1.0, 0.0, step_length=0.4), 0.0, 0.5),
                                         "left", 0.6))
+
+    # run (schema 1.11)
+    def test_a_run_has_flights_a_walk_refuses_them(self):
+        falls = [{"foot": "left"}, {"foot": "right"}, {"foot": "left"}]
+        T, contact = 0.36, 0.4
+        times = gait.footfall_times(falls, 1.0, T, 2.0 - contact, run=True)
+        (l0, d0), (l1, d1), (l2, d2) = times
+        self.assertAlmostEqual(d1 - d0, T)
+        self.assertGreater(d0, l1)  # the right foot leaves before the left lands: a flight
+        self.assertAlmostEqual(d0 - l1, (1 - contact) * T)
+        with self.assertRaises(MBError) as cm:
+            gait.footfall_times(falls, 1.0, T, 2.0 - contact)
+        self.assertEqual(cm.exception.details["reason"], "both_feet_in_air")
+
+    def test_impossible_runs_are_refused(self):
+        falls = [{"foot": "left"}, {"foot": "right"}, {"foot": "left"}]
+        with self.assertRaises(MBError) as cm:  # 0.9 s steps with 10% contact: 0.81 s in the air
+            gait.footfall_times(falls, 1.0, 0.9, 1.9, run=True)
+        self.assertEqual(cm.exception.details["reason"], "flight_too_long")
+        with self.assertRaises(MBError) as cm:  # contact of 0.03 s
+            gait.footfall_times(falls, 1.0, 0.3, 1.9, run=True)
+        self.assertEqual(cm.exception.details["reason"], "stance_too_short")
+        self.assertAlmostEqual(gait.max_flight_seconds(), math.sqrt(8 * gait.MAX_APEX * gait.LEG_METERS / gait.GRAVITY))
+
+    def test_the_body_flies_a_ballistic_arc(self):
+        plan = gait.plan_footfalls([{"foot": "left", "x": 1.0, "y": 0.1, "yaw": 0.0},
+                                    {"foot": "right", "x": 2.0, "y": -0.1, "yaw": 0.0},
+                                    {"foot": "left", "x": 3.0, "y": 0.1, "yaw": 0.0}])
+        g = 10.0
+        sched = gait.schedule(plan, 1.0, 0.36, 1.6, {"gravity": g, "compress": 0.05})
+        f = sched["footfalls"]
+        a, b = f[1]["lift_seconds"], f[0]["land_seconds"]  # the right foot leaves, the left lands: in the air
+        mid = (a + b) / 2
+        self.assertAlmostEqual(gait.bounce_at(sched, mid), g * (b - a) ** 2 / 8, places=6)
+        self.assertAlmostEqual(gait.bounce_at(sched, a + 1e-6), 0.0, places=4)
+        # on one foot after a landing, the hips sink
+        stance = (f[0]["land_seconds"] + f[2]["lift_seconds"]) / 2
+        self.assertLess(gait.bounce_at(sched, stance), 0.0)
+        walk = gait.schedule(gait.plan_steps(1.0, 0.0, step_length=0.4), 0.0, 0.5)
+        self.assertEqual(gait.bounce_at(walk, 0.7), 0.0)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-"""walk in real Blender (schema 1.7; footfalls 1.8): planted feet, footfalls placed by the agent, refusals, travel that stays, turning, conflicts, measured on the evaluated
+"""walk in real Blender (schema 1.7; footfalls 1.8; crossing feet 1.11): planted feet, footfalls placed by the agent, refusals, travel that stays, turning, conflicts, measured on the evaluated
 scene. Fixture A gets a pelvis and legs (and, in some tests, a root bone) added by the test."""
 
 import math
@@ -160,6 +160,63 @@ class WalkInBlenderTests(BlenderTestCase):
             self.assertEqual(a["land_seconds"], b["land_seconds"])
         self.assertEqual(planned["end_seconds"], again["end_seconds"])
 
+    def test_catwalk_crosses_the_feet_and_goes_around(self):
+        """Schema 1.11: each foot lands across the midline in front of the other; the last step comes back beside it,
+        passing in front of the standing foot instead of through it."""
+        self.add_legs()
+        origin = self.world(frame_of(0.5), "hips")
+        L = self.leg_len
+        _f, side_r = self.rel(frame_of(0.5), "foot.R", origin)
+        falls = [{"foot": "left", "at": {"forward": 0.35 * L, "left": -0.03 * L}},
+                 {"foot": "right", "at": {"forward": 0.7 * L, "left": 0.03 * L}},
+                 {"foot": "left", "at": {"forward": 1.05 * L, "left": -0.03 * L}},
+                 {"foot": "right", "at": {"forward": 1.1 * L, "left": side_r - 0.05 * L}}]
+        data = self.assertOk(self.walk(footfalls=falls))
+        plan, report = data["walk"]["plan"], data["walk"]["report"]
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        got = plan["footfalls"]
+        self.assertLess(got[0]["at"]["left"], 0.0)  # the left foot really is on the right
+        self.assertGreater(got[1]["at"]["left"], 0.0)
+        # the last swing passes in front of the standing left foot, never through it
+        self.assertGreater(report["swing_bulges"], 0)
+        w0, w1 = data["walk"]["window_seconds"]
+        closest = min((self.world(fr, "foot.L") - self.world(fr, "foot.R")).length
+                      for fr in range(int(frame_of(w0)), int(frame_of(w1)) + 1))
+        self.assertGreater(closest, 0.09 * L)
+
+    # run (schema 1.11)
+    def test_run_flies_between_footfalls(self):
+        self.add_legs()
+        L = self.leg_len
+        hips0 = self.world(frame_of(0.5), "hips")
+        resp = execute("run", {"start_seconds": 0.5, "distance": 3.0 * L, "output": "commit"},
+                       character_id="RigA", operation_id="run1")
+        data = self.assertOk(resp)
+        report = data["run"]["report"]
+        self.assertEqual(report["gait"], "run")
+        self.assertGreater(report["max_flight_seconds"], 0.05)
+        self.assertGreater(report["max_flight_height"], 0.0)
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        w0, w1 = data["run"]["window_seconds"]
+        frames = range(int(frame_of(w0)), int(frame_of(w1)) + 1)
+        both_up = [fr for fr in frames
+                   if min(self.world(fr, "foot.L").z, self.world(fr, "foot.R").z) > self.world(frame_of(0.5), "foot.L").z + 0.01 * L]
+        self.assertTrue(both_up, "a run has frames with both feet off the ground")
+        end = frame_of(data["run"]["end_seconds"])
+        moved = self.world(end, "hips") - hips0
+        self.assertAlmostEqual(Vector((moved.x, moved.y)).length, 3.0 * L, delta=0.05 * 3.0 * L)
+
+    def test_impossible_runs_are_refused(self):
+        self.add_legs()
+        L = self.leg_len
+        resp = execute("run", {"start_seconds": 0.5, "distance": 3.0 * L, "steps_per_second": 1.0,
+                               "contact_fraction": 0.15, "output": "plan"}, character_id="RigA", operation_id="run2")
+        self.assertCode(resp, "INVALID_PARAMETER")
+        self.assertEqual(resp["error"]["details"]["reason"], "flight_too_long")
+        self.assertIsNone(self.arm.pose.bones["hips"].constraints.get("MB_reach"))
+
     def refused(self, falls, reason):
         resp = self.walk(op="bad", footfalls=falls)
         self.assertCode(resp, "INVALID_PARAMETER")
@@ -172,7 +229,8 @@ class WalkInBlenderTests(BlenderTestCase):
         L = self.leg_len
         d = self.refused([{"foot": "left", "at": {"forward": 2.0 * L, "left": 0.1 * L}}], "step_too_long")
         self.assertEqual((d["footfall"], d["field"]), (0, "payload.footfalls[0]"))
-        self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": -0.25 * L}}], "feet_crossed")
+        d = self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": -1.2 * L}}], "hip_too_closed")
+        self.assertGreater(d["adduction_deg"], d["max_adduction_deg"])
         self.refused([{"foot": "right", "at": {"forward": 0.0, "left": 0.1 * L}}], "feet_too_close")
         self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": 0.1 * L}, "turn_deg": 120}], "feet_twisted")
         self.refused([{"foot": "left", "at": {"forward": 0.3 * L, "left": 0.1 * L}, "land_seconds": 1.2},

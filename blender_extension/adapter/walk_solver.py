@@ -1,12 +1,16 @@
-"""walk solver (schema 1.7; explicit footfalls 1.8; ground and contact 1.9): steps with planted feet, on the evaluated scene.
+"""walk / run solver (schema 1.7; explicit footfalls 1.8; ground and contact 1.9; crossing and run 1.11): steps with
+planted feet, on the evaluated scene. A run is the same footfalls with a flight between them: the body follows a
+ballistic arc in the air and sinks as a foot lands (``gait.bounce_at``) and leans forward.
 
 The step plan (footfalls, timing, body travel, sway, arm swing) comes from ``motionbridge_core.gait``; here it
 becomes poses, as a layer over the body's own animation (ADR-010):
 
 * **Footfalls.** Planned from an intent (``gait.plan_steps``) or given by the agent: "this ankle lands at
   (forward, left) from where the character stood, facing turn_deg, at land_seconds". Either way they are checked
-  before anything is solved (``_check_footfalls``): a step longer than the legs allow, feet too close, crossed or
-  twisted, a swing through the other foot are refused with the footfall and the reason.
+  before anything is solved (``_check_footfalls``): a step longer than the legs allow, feet too close or twisted, a
+  hip closing past its limit (a foot crossing too far) are refused with the footfall and the reason. A foot may
+  cross in front of the other (schema 1.11): its swing curves forward around the standing foot, and the legs (thigh
+  and shin capsules, as thick as the mesh) must never go through each other (``legs_collide``).
 * **Travel.** The character's transform ``C(x, y, yaw)`` (forward, left, turning about the world's up
   through the pelvis) goes on the ``root`` bone when the pelvis has one above it (it then stays after the walk:
   the character ends where it walked to), otherwise on the pelvis.
@@ -49,8 +53,11 @@ from .rig_inspector import armature_object
 LAYER = "MB_reach"
 REACH_MARGIN = 0.985
 MAX_STRIDE = 1.6  # leg lengths between the ankles when a foot lands
+MAX_RUN_STRIDE = 2.4  # leg lengths: running, the feet land farther apart
 MIN_GAP = 0.5  # of the ankles' distance at the start: closer than this, the feet collide
 MAX_FEET_ANGLE = 90.0  # degrees between the two feet
+MAX_ADDUCTION = 30.0  # degrees the hip closes toward the midline (a foot crossing in front of the other)
+MAX_BULGE = 0.5  # leg lengths a swing may curve forward to go around the standing foot
 MAX_RISE = 0.5  # leg lengths of height between the two feet's ground
 MAX_SLOPE = 30.0  # degrees
 MAX_LIFT = 0.6  # leg lengths: the highest a swing may go to clear the ground
@@ -115,25 +122,84 @@ def _flat(v: Vector, up: Vector) -> Vector:
     return v - up * v.dot(up)
 
 
+def _seg_dist(a0: Vector, a1: Vector, b0: Vector, b1: Vector) -> float:
+    """Closest distance between two segments."""
+    d1, d2, r = a1 - a0, b1 - b0, a0 - b0
+    aa, ee, ff = d1.dot(d1), d2.dot(d2), d2.dot(r)
+    if aa <= 1e-12 and ee <= 1e-12:
+        return r.length
+    if aa <= 1e-12:
+        s_, t_ = 0.0, max(0.0, min(1.0, ff / ee))
+    else:
+        c = d1.dot(r)
+        if ee <= 1e-12:
+            s_, t_ = max(0.0, min(1.0, -c / aa)), 0.0
+        else:
+            bb = d1.dot(d2)
+            den = aa * ee - bb * bb
+            s_ = max(0.0, min(1.0, (bb * ff - c * ee) / den)) if den > 1e-12 else 0.0
+            t_ = (bb * s_ + ff) / ee
+            if t_ < 0.0:
+                s_, t_ = max(0.0, min(1.0, -c / aa)), 0.0
+            elif t_ > 1.0:
+                s_, t_ = max(0.0, min(1.0, (bb - c) / aa)), 1.0
+    return ((a0 + d1 * s_) - (b0 + d2 * t_)).length
+
+
+def _limb_radius(arm, bone: str) -> float:
+    """How thick a limb segment is: the median distance of the skin that follows this bone from its axis, at rest
+    (the median, so a skirt or a pouch hanging from a thigh does not make the thigh fat)."""
+    from .aim_solver import _deforming_meshes
+    b = arm.data.bones[bone]
+    head, tail = b.head_local, b.tail_local
+    axis = (tail - head).normalized()
+    to_arm = arm.matrix_world.inverted()
+    dists = []
+    for mesh in _deforming_meshes(arm):
+        g = mesh.vertex_groups.get(bone)
+        if g is None:
+            continue
+        m = to_arm @ mesh.matrix_world
+        for v in mesh.data.vertices:
+            if any(w.group == g.index and w.weight > 0.5 for w in v.groups):
+                rel = m @ v.co - head
+                along = rel.dot(axis)
+                if 0.1 * b.length <= along <= 0.9 * b.length:
+                    dists.append((rel - axis * along).length)
+    dists.sort()
+    return dists[len(dists) // 2] if dists else 0.0
+
+
+def _skinned(arm, bone: str) -> bool:
+    """Whether a mesh of this armature has vertices that mostly follow this bone (so its thickness can be measured)."""
+    from .aim_solver import _deforming_meshes
+    for mesh in _deforming_meshes(arm):
+        g = mesh.vertex_groups.get(bone)
+        if g is not None and sum(1 for v in mesh.data.vertices for w in v.groups if w.group == g.index and w.weight > 0.5) >= 8:
+            return True
+    return False
+
+
 def _check_footfalls(sched: dict[str, Any], ankles: dict[str, list[Vector]], up: Vector, fwd: Vector,
-                     leg_len: float, scale: float, custom: bool, base: dict[str, float] | None = None) -> None:
+                     leg_len: float, scale: float, custom: bool, base: dict[str, float] | None = None,
+                     hip_at: Any = None, swing_clear: float = 0.0, leg_clear: float = 0.0,
+                     max_stride: float = MAX_STRIDE) -> dict[tuple[str, int], Vector]:
     """Refuse footfalls no body can do, before solving anything (INVALID_PARAMETER with the footfall and reason).
 
     ``ankles``: per foot, where its ankle is at each plant (armature space). Checked when each foot lands, against
     where the other foot stands then, and along each swing: the step is not longer than MAX_STRIDE leg lengths, the
-    feet are not closer than MIN_GAP of their distance at the start, the left foot stays on the left of the right
-    one (legs never cross), the feet are not turned more than MAX_FEET_ANGLE apart and (``base``: the ground height
-    under each foot at the start, when the ground is not flat) their ground is not more than MAX_RISE apart."""
+    feet are not closer than MIN_GAP of their distance at the start, the feet are not turned more than MAX_FEET_ANGLE
+    apart, (``base``: the ground height under each foot at the start, when the ground is not flat) their ground is not
+    more than MAX_RISE apart, and (``hips``: each leg's hip joint when its foot lands) the hip does not close more than
+    MAX_ADDUCTION toward the midline. A foot may cross in front of the other (a catwalk step): when the swing would
+    pass through the standing foot it curves around it (in front, or past whichever side needs the least), just
+    enough to keep the shins apart; the returned bulges ({(foot, plant): vector}) say how much."""
     left = up.cross(fwd)
     gap0 = _flat(ankles["left"][0] - ankles["right"][0], up).length
     min_gap = MIN_GAP * gap0
     at = {side: 0 for side in ankles}  # current plant of each foot
     plants = sched["plants"]
-
-    def lateral(pl: Vector, pr: Vector, yaw_l: float, yaw_r: float) -> float:
-        mean = math.radians(0.5 * (yaw_l + yaw_r))
-        side_v = Quaternion(up, mean) @ left
-        return _flat(pl - pr, up).dot(side_v)
+    bulges: dict[tuple[str, int], Vector] = {}
 
     for i, f in enumerate(sched["footfalls"]):
         foot, o = f["foot"], gait.other(f["foot"])
@@ -153,38 +219,75 @@ def _check_footfalls(sched: dict[str, Any], ankles: dict[str, list[Vector]], up:
                        "use smaller steps in height (one stair at a time)", rise=round(rise * scale, 4),
                        max_rise=round(MAX_RISE * leg_len * scale, 4))
         dist = _flat(new - stand, up).length
-        if dist > MAX_STRIDE * leg_len:
+        if dist > max_stride * leg_len:
             refuse("step_too_long", "This step is longer than the legs allow.",
                    "land the foot closer to the other one", distance=round(dist * scale, 4),
-                   max_distance=round(MAX_STRIDE * leg_len * scale, 4))
+                   max_distance=round(max_stride * leg_len * scale, 4))
         ang = abs(gait._wrap(yaw_new - yaw_o))
         if ang > MAX_FEET_ANGLE:
             refuse("feet_twisted", "The feet would point too far apart.", "turn in smaller steps",
                    angle_deg=round(ang, 2), max_angle_deg=MAX_FEET_ANGLE)
-        pl, pr = (new, stand) if foot == "left" else (stand, new)
-        yl, yr = (yaw_new, yaw_o) if foot == "left" else (yaw_o, yaw_new)
-        if lateral(pl, pr, yl, yr) < 0.0:
-            refuse("feet_crossed", "The legs would cross: the left foot must stay on the left of the right one.",
-                   "place the foot on its own side")
+        if hip_at is not None:
+            # how far the hip closes toward the midline (frontal plane of the body, as the foot lands)
+            hip = hip_at(foot, f["land_seconds"])
+            side_v = Quaternion(up, math.radians(0.5 * (yaw_new + yaw_o))) @ left
+            mid = -side_v if foot == "left" else side_v
+            v = new - hip
+            add = math.degrees(math.atan2(v.dot(mid), max(1e-9, -v.dot(up))))
+            if add > MAX_ADDUCTION:
+                refuse("hip_too_closed", "The foot would cross too far: the hip cannot close that much.",
+                       "land the foot less across the other one", adduction_deg=round(add, 1),
+                       max_adduction_deg=MAX_ADDUCTION)
         if dist < min_gap:
             refuse("feet_too_close", "The feet would land on top of each other.",
                    "leave room between the feet", distance=round(dist * scale, 4),
                    min_distance=round(min_gap * scale, 4))
-        # along the swing (the ankle glides from its last plant to the new one)
+        # along the swing (the ankle glides from its last plant to the new one), curving forward around the standing
+        # foot when it would pass through it: the least curve that keeps the shins apart (``swing_clear``: as thick
+        # as both shins) and at least min_gap
         old = ankles[foot][k_from]
-        yaw_old = plants[foot][k_from]["yaw"]
-        for j in range(1, 10):
-            u = gait._smooth(j / 10)
-            a = old.lerp(new, u)
-            ya = yaw_old + (yaw_new - yaw_old) * u
-            d = _flat(a - stand, up).length
-            al, ar = (a, stand) if foot == "left" else (stand, a)
-            yl_, yr_ = (ya, yaw_o) if foot == "left" else (yaw_o, ya)
-            if d < min_gap or lateral(al, ar, yl_, yr_) < 0.0:
-                refuse("swing_hits_foot", "On its way, the foot would pass through the other foot.",
-                       "step around it in two footfalls, or keep more room between the feet",
-                       distance=round(d * scale, 4), min_distance=round(min_gap * scale, 4))
+        ahead = Quaternion(up, math.radians(0.5 * (plants[foot][k_from]["yaw"] + yaw_new))) @ fwd
+        path = _flat(new - old, up)
+        across = up.cross(path).normalized() if path.length > 1e-9 else up.cross(ahead)
+
+        t0_, t1_ = f["lift_seconds"], f["land_seconds"]
+
+        def closest(direction: Vector, k: float) -> float:
+            """How close the swinging foot comes to the standing one, in units of what each needs (>= 1 is clear):
+            the ankles, and the lower legs (mid-thigh to ankle, straight-leg approximation) when the hips are known."""
+            worst = math.inf
+            for j in range(1, 20):
+                a = old.lerp(new, gait._smooth(j / 20)) + direction * (k * math.sin(math.pi * j / 20))
+                worst = min(worst, _flat(a - stand, up).length / need)
+                if hip_at is not None and leg_clear > 0.0:
+                    t_ = t0_ + (t1_ - t0_) * j / 20
+                    hs, ho = hip_at(foot, t_), hip_at(o, t_)
+                    dl = _seg_dist(hs + (a - hs) * 0.4, a, ho + (stand - ho) * 0.4, stand)
+                    worst = min(worst, dl / leg_clear)
+            return worst
+
+        need = max(min_gap, swing_clear)
+        best = (0.0, ahead, closest(ahead, 0.0))  # (curve, direction, closest): in front, or past either side
+        if best[2] < 1.0:
+            best = (math.inf, ahead, best[2])
+            for direction in (ahead, across, -across):
+                k = 0.0
+                while k <= MAX_BULGE * leg_len:
+                    k += 0.02 * leg_len
+                    c = closest(direction, k)
+                    if c >= 1.0:
+                        if k < best[0]:
+                            best = (k, direction, c)
+                        break
+        k, worst = (best[0], best[2]) if best[0] != math.inf else (0.0, best[2])
+        if worst < 1.0:
+            refuse("swing_hits_foot", "On its way, the foot would pass through the other foot, even going around it.",
+                   "step around it in two footfalls, or keep more room between the feet",
+                   clearance=round(closest(ahead, 0.0), 3), needed=1.0)
+        if k > 0.0:
+            bulges[(foot, k_to)] = best[1] * k
         at[foot] = k_to
+    return bulges
 
 
 def solve(request: dict[str, Any]) -> dict[str, Any]:
@@ -257,6 +360,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         rate = scene.render.fps / scene.render.fps_base
         swing_fraction = float(request["swing_fraction"])
         given = request.get("footfalls")
+        running = request.get("gait") == "run"
         ground = request.get("ground", "flat")
         fpts, fpts_source = gnd_mod.foot_points(arm, legs, up, fwd)
         tol = GROUND_TOL * leg_len
@@ -279,7 +383,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if given:
             # explicit footfalls: "this ankle lands here (from where the character stood), facing this way, then"
             step_seconds = 1.0 / float(request["steps_per_second"])
-            ftimes = gait.footfall_times(given, start, step_seconds, swing_fraction)
+            ftimes = gait.footfall_times(given, start, step_seconds, swing_fraction, running)
             origin = _flat(pivot, up)
             yaw_now = {"left": 0.0, "right": 0.0}
             falls_xy = []
@@ -336,7 +440,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 step_seconds = float(request["duration_seconds"]) / (plan["steps"] + swing_fraction)
             else:
                 step_seconds = 1.0 / float(request["steps_per_second"])
-        sched = gait.schedule(plan, start, step_seconds, swing_fraction)
+        run_cfg = None
+        if running:  # gravity in scene units: the leg is taken as LEG_METERS
+            run_cfg = {"gravity": float(request["run"]["gravity_per_leg"]) * leg_len,
+                       "compress": float(request["run"]["compress"]) * leg_len}
+        sched = gait.schedule(plan, start, step_seconds, swing_fraction, run_cfg)
         end = sched["end_seconds"]
         times = key_times(start, end, rate, int(request["sample_step_frames"]))
         travel = Quaternion(up, math.radians(plan["direction_deg"])) @ fwd
@@ -423,9 +531,38 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             info[(side, k)] = {"footfall": i, "contact": contact, "slope_deg": slope, "edge": edge}
             add_plant(side, G @ C(pl["x"], pl["y"], pl["yaw"], z))
         samples = gait.sample(sched, times)
-        _check_footfalls(sched, ankles, up, fwd, leg_len, scale, bool(given), None if ground == "flat" else base_h)
+        _frame(scene, start)
+        hip0 = {side: pbs[legs[side][0]].head.copy() for side in legs}
+
+        def hip_at(side: str, t: float) -> Vector:
+            """A hip joint at a time, carried by the body (its place in the body as at the start)."""
+            b_ = gait.body_at(sched, t)
+            return C(b_["x"], b_["y"], b_["yaw"], b_.get("z", 0.0)) @ hip0[side]
+        measured = {s_: all(_skinned(arm, b) for b in legs[s_][:2]) for s_ in legs}
+        leg_r = {s_: (_limb_radius(arm, legs[s_][0]), _limb_radius(arm, legs[s_][1])) if measured[s_] else (0.0, 0.0)
+                 for s_ in legs}
+
+        def leg_limit(ia: int, ib: int, d0: float) -> float:
+            """Closer than this, two leg segments go through each other: half their measured thicknesses sunk into one
+            another (legs may touch and rub; legs that already touch in the character's stance: half their start
+            distance); without a mesh to measure, only segments that nearly meet (a quarter of their start distance)."""
+            if measured["left"] and measured["right"]:
+                r_sum = leg_r["left"][ia] + leg_r["right"][ib]
+                return 0.5 * r_sum if d0 > r_sum else 0.5 * min(d0, r_sum)
+            return 0.25 * d0
+        bulges = _check_footfalls(sched, ankles, up, fwd, leg_len, scale, bool(given),
+                                  None if ground == "flat" else base_h, hip_at,
+                                  1.05 * (leg_r["left"][1] + leg_r["right"][1]),
+                                  0.6 * (leg_r["left"][1] + leg_r["right"][1]) if measured["left"] and measured["right"]
+                                  else 0.3 * _flat(ankles["left"][0] - ankles["right"][0], up).length,
+                                  MAX_RUN_STRIDE if running else MAX_STRIDE)
         # which way each knee bends in this rig, read once at the start of the walk
         _frame(scene, start)
+        # the legs' thickness (measured on the mesh) and how far apart their segments are at the start
+        seg0 = {s: ((pbs[legs[s][0]].head.copy(), pbs[legs[s][1]].head.copy()),
+                    (pbs[legs[s][1]].head.copy(), pbs[legs[s][2]].head.copy())) for s in legs}
+        # shin with shin and shin with thigh (thighs may rub at the top; crossing too far is hip_too_closed)
+        leg_pairs0 = {(ia, ib): _seg_dist(*seg0["left"][ia], *seg0["right"][ib]) for ia, ib in ((1, 1), (0, 1), (1, 0))}
         thigh_len = {s: (bones[legs[s][1]].head_local - bones[legs[s][0]].head_local).length for s in legs}
         knee_sign = {}
         for side, (thigh, shin, foot) in legs.items():
@@ -449,6 +586,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 sw["roll"] = roll_full * max(0.0, min(1.0, ahead_ / leg_len))
         roll_max = max([sw["roll"] for side in sched["swings"] for sw in sched["swings"][side]], default=0.0)
         roll_lead = 0.5 * T
+        for side in ("left", "right"):  # the heel rolls up within the foot's time on the ground (a run's is short)
+            for sw in sched["swings"][side]:
+                planted_at = sched["plants"][side][sw["from"]]["t"]
+                sw["roll_lead"] = max(1e-3, min(roll_lead, 0.6 * (sw["lift"] - planted_at)))
 
         def rolled(side: str, k: int, angle: float) -> Matrix:
             if angle <= 1e-9:
@@ -466,7 +607,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             m = _lerp_matrix(rolled(side, sw["from"], sw["roll"] if roll else 0.0), plant_m[side][sw["to"]], bl)
             za, zb = sched["plants"][side][sw["from"]].get("z", 0.0), sched["plants"][side][sw["to"]].get("z", 0.0)
             vert = (zb - za) * (gait.swing_rise(u, zb - za) - bl)
-            return Matrix.Translation(up * (clear * math.sin(math.pi * u) + vert)) @ m
+            bulge = bulges.get((side, sw["to"]), Vector()) * math.sin(math.pi * u)  # around the standing foot
+            return Matrix.Translation(up * (clear * math.sin(math.pi * u) + vert) + bulge) @ m
 
         # over a surface, each swing goes exactly as high as its sole needs to clear the ground (at least lift)
         for side in ("left", "right"):
@@ -505,16 +647,25 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             f = g["feet"][side]
             if f["planted"]:
                 nxt = [sw for sw in sched["swings"][side] if sw["lift"] > g["t"] - 1e-9]
-                angle = nxt[0]["roll"] * gait._smooth((g["t"] - (nxt[0]["lift"] - roll_lead)) / roll_lead) if nxt else 0.0
+                lead = nxt[0]["roll_lead"] if nxt else roll_lead
+                angle = nxt[0]["roll"] * gait._smooth((g["t"] - (nxt[0]["lift"] - lead)) / lead) if nxt else 0.0
                 return rolled(side, f["from"], angle if roll else 0.0)
             sw = next(sw for sw in sched["swings"][side] if sw["to"] == f["to"])
             return swing_m(side, sw, f["u"], sw["clear"], roll)
+
+        lean = math.radians(float(request["run"]["lean_deg"])) if running else 0.0
 
         def body_x(g: dict[str, Any], drop: float) -> tuple[Matrix, Matrix]:
             b = g["body"]
             cb = C(b["x"], b["y"], b["yaw"], b.get("z", 0.0))
             side_v = Quaternion(up, math.radians(b["yaw"])) @ left
-            return cb, Matrix.Translation(side_v * (sway_h * b["sway"]) - up * drop) @ cb
+            xp = Matrix.Translation(side_v * (sway_h * b["sway"]) - up * drop) @ cb
+            if lean > 0.0:  # running: the body leans forward from the hips, in and out over half a step
+                w = gait._smooth((g["t"] - start) / (0.5 * T)) * gait._smooth((end - g["t"]) / (0.5 * T))
+                hp = xp @ pivot
+                xp = (Matrix.Translation(hp) @ Quaternion(side_v, lean * w).to_matrix().to_4x4()
+                      @ Matrix.Translation(-hp) @ xp)
+            return cb, xp
 
         # pass 1: how low the hips must go at each key for the legs to reach
         need, impossible = [], 0
@@ -627,6 +778,19 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 # (relative to the gap the rig already has in its own animation at this frame)
                 errs += [max(0.0, (pbs[legs[s][1]].tail - pbs[legs[s][2]].head).length - gap0[s]) for s in gap0]
                 foot_err.append(max(errs) * scale)
+                segs = {s: ((pbs[legs[s][0]].head, pbs[legs[s][1]].head), (pbs[legs[s][1]].head, pbs[legs[s][2]].head))
+                        for s in legs}
+                for (ia, ib), d0 in leg_pairs0.items():  # the legs never go through each other
+                    dist = _seg_dist(*segs["left"][ia], *segs["right"][ib])
+                    if dist < leg_limit(ia, ib, d0):
+                        later = [f for f in sched["footfalls"] if f["lift_seconds"] <= g["t"] + 1e-9]
+                        fi = sched["footfalls"].index(later[-1]) if later else 0
+                        raise MBError("INVALID_PARAMETER", "The legs would go through each other.",
+                                      {"field": f"payload.footfalls[{fi}]" if given else "payload",
+                                       "reason": "legs_collide", "footfall": fi, "seconds": round(g["t"], 4),
+                                       "parts": [("thigh", "shin")[ia] + ".left", ("thigh", "shin")[ib] + ".right"],
+                                       "distance": round(dist * scale, 4),
+                                       "action": "cross the feet less, or keep them apart longer"})
                 for s, (thigh, shin, foot) in legs.items():  # the knee must never bend the other way
                     ff = limb.front(pbs[foot].head, toe_pos(s, None), up, body_fwd)
                     if limb.reversed_knee(pbs[thigh].head, pbs[shin].head, pbs[foot].head, ff, knee_sign[s], thigh_len[s]):
@@ -643,6 +807,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             con.mute = False
         scene.frame_set(saved)
     arms = {side: [g["arms"][side] for g in samples] for side in ("left", "right")}
+    flights = []  # how long both feet are in the air between footfalls
+    for f_ in sched["footfalls"]:
+        other_land = [x["land_seconds"] for x in sched["footfalls"] if x["foot"] != f_["foot"]
+                      and x["land_seconds"] > f_["lift_seconds"] and x["lift_seconds"] < f_["lift_seconds"]]
+        if other_land:
+            flights.append(min(other_land) - f_["lift_seconds"])
     world_dir = mw.to_3x3() @ travel
     landed = {side: iter(range(1, len(plant_m[side]))) for side in plant_m}
     origin = _flat(pivot, up)
@@ -678,7 +848,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                  "step_length": round(plan["advance"] * scale, 5), "target": target_label,
                  "direction_world": [round(c, 5) for c in world_dir.normalized()] if world_dir.length > 1e-9 else None,
                  "footfalls": falls},
-        "report": {"legs_mode": modes, "travel_bone": root or pelvis, "ground": ground, "foot_points": fpts_source, "start_soles_world": start_soles,
+        "report": {"gait": "run" if running else "walk", "legs_mode": modes, "travel_bone": root or pelvis,
+                   "max_flight_seconds": round(max([0.0] + flights), 4),
+                   "max_flight_height": round(max([0.0] + [run_cfg["gravity"] * f_ * f_ / 8.0 for f_ in flights]) * scale, 5)
+                   if run_cfg else 0.0, "ground": ground, "foot_points": fpts_source, "start_soles_world": start_soles,
                    "max_ground_height": round(max(rises) * scale, 5), "max_slope_deg": round(max(slopes), 2),
                    "max_swing_lift": round(max([sw["clear"] for sw in swing_of.values()], default=0.0) * scale, 5),
                    "forward_world": [round(c, 6) for c in (mw.to_3x3() @ fwd).normalized()], "effectors": effector, "poles": poles,
@@ -688,5 +861,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                    "max_hips_drop": round(max(drop, default=0.0) * scale, 5),
                    "knee_reversed_keys": len(reversed_at), "knee_reversed_at": reversed_at[:10],
                    "knee_sign": knee_sign, "ik_legs_seeded": sorted(seeded), "toes_kept_flat": toe_bones,
+                   "swing_bulges": len(bulges), "max_swing_bulge": round(max([v.length for v in bulges.values()], default=0.0) * scale, 5),
+                   "leg_radius": {s_: [round(r_ * scale, 5) for r_ in leg_r[s_]] for s_ in leg_r},
                    "solve_seconds": round(time.time() - started, 2), "measured_on": "evaluated_pose"},
     }

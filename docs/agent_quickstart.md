@@ -192,12 +192,15 @@ Em vez de dizer para onde ir, diga onde cada pé pousa. O plugin não escolhe na
 - **`at`:** onde o tornozelo pousa, em unidades do mundo, a partir de onde o personagem estava em `start_seconds` e
   da frente que tinha então. Parado, cada pé fica perto de `{forward: 0, left: ±meia largura do quadril}`. Também
   aceita `point` (mundo).
+- **Cruzar os pés (contrato 1.11):** um pé pode pousar do outro lado, na frente do outro (passada de passarela). O
+  balanço contorna o pé de apoio pela frente. São recusados só o quadril que fecharia demais (`hip_too_closed`, mais
+  de 30°) e as pernas que se atravessariam (`legs_collide`).
 - **`turn_deg`:** para onde o pé aponta, em relação à frente inicial. Para virar, gire os pés aos poucos, no máximo 90°
   entre um pé e o outro.
 - **Tempo:** `land_seconds` e `swing_seconds` são opcionais. Sem eles, um passo a cada `1/steps_per_second`. Um pé só
   sai do chão depois que o outro pousou.
 - **Recusas** (`INVALID_PARAMETER`, com `details.footfall`, `details.field` e `details.reason`):
-  - `step_too_long`, `feet_too_close`, `feet_crossed`, `swing_hits_foot`, `feet_twisted`;
+  - `step_too_long`, `feet_too_close`, `hip_too_closed`, `swing_hits_foot`, `feet_twisted`, `legs_collide`;
   - `both_feet_in_air`, `lift_before_landing`, `not_in_order`, `swing_too_fast`, `lift_before_start`.
 
   Corrija aquela pegada e reenvie.
@@ -248,6 +251,27 @@ Cada pegada da resposta traz `ground: {height, slope_deg, edge}`.
 
 O motor também recusa combinações sem sentido: `given` sem `footfalls`, `surface` sem `ground_objects`, e `at.up` fora
 de `given`.
+
+## Correr (`run`, contrato 1.11)
+
+Tem as mesmas opções e garantias do `walk` (destino ou `footfalls`, chão, `contact`, cruzar os pés), mais o voo
+entre as pegadas.
+
+```json
+{"schema_version": "1.11", "command_id": "r1", "operation": "run", "character_id": "Armature", "operation_id": "corre",
+ "payload": {"start_seconds": 1.0, "distance": 3.0, "contact_fraction": 0.4, "lean_deg": 8}}
+```
+
+- **Controles:**
+  - `contact_fraction` (0,4): quanto de cada passo o pé fica no chão. O resto é voo;
+  - `steps_per_second` (2,8) e `step_length` (1,4 perna);
+  - `compress` (0,06 perna): quanto o quadril afunda no pouso;
+  - `lean_deg` (8) e `elbow_bend_deg` (80).
+- **Voo:** o corpo voa num arco balístico, com a gravidade escalada pela perna. A resposta traz
+  `run.report.max_flight_seconds` e `max_flight_height`.
+- **Recusas próprias:**
+  - `flight_too_long`: o corpo voaria acima de um quarto de perna. Ponha mais passos por segundo ou mais contato;
+  - `stance_too_short`: o pé ficaria menos de 0,06 s no chão.
 
 ## Posar o braço (`move_arm`, contrato 1.10)
 

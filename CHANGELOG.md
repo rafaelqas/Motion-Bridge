@@ -3,6 +3,37 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.14.0] — 2026-11-22 (ciclo 14: pernas cruzadas e corrida)
+
+### Adicionado
+- `run` (contrato 1.11): correr com os mesmos controles e garantias do `walk`, mais a fase aérea.
+  - `contact_fraction` diz quanto de cada passo o pé fica no chão.
+  - No ar, o corpo segue um arco balístico, com a gravidade escalada pela perna.
+  - O quadril afunda no pouso (`compress`), o corpo inclina (`lean_deg`) e os braços balançam com os cotovelos
+    dobrados (`elbow_bend_deg`).
+  - Recusas novas: `flight_too_long` e `stance_too_short`.
+
+  Veja o [ADR-019](docs/ADR/ADR-019-cruzar-e-correr.md).
+- `walk` e `run` deixam um pé cruzar na frente do outro (passarela).
+  - O balanço contorna o pé e a perna de apoio pela frente ou pelo lado, com o mínimo de desvio.
+  - Recusas novas:
+    - `hip_too_closed`: o quadril fecharia mais de 30°;
+    - `legs_collide`: as pernas se atravessariam (cápsulas com o raio medido na malha).
+- Benchmark:
+  - `bench_walk.py --op run`;
+  - verificação `both_feet_in_the_air_sometimes`;
+  - vista de frente das pernas.
+
+  São 20 casos ([relatório](docs/reports/cycle-014.md)).
+- Ferramenta MCP `motionbridge_run`.
+
+### Removido
+- A recusa `feet_crossed`: cruzar os pés agora é permitido dentro dos limites do corpo.
+
+### Alterado
+- Versões: plugin 0.14.0, motor 0.9.0 e contrato 1.11. Comandos 1.0 a 1.10 continuam válidos. A diferença é que
+  pegadas cruzadas, antes recusadas, agora podem passar.
+
 ## [0.13.0] — 2026-11-21 (ciclo 13: controle do braço)
 
 ### Adicionado

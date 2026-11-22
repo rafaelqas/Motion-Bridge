@@ -207,5 +207,25 @@ class WalkContractTests(ContractCase):
         self.assertEqual(self.backend.layer_calls, [])
 
 
+    # run (schema 1.11)
+    def test_run_sends_the_flight_and_bends_the_elbows(self):
+        data = self.assertOk(self.run_cmd(self.engine, "run", {"start_seconds": 1.0, "distance": 3.0, "lean_deg": 10},
+                                          character_id="R", operation_id="r1"))
+        req = self.backend.requests[0]
+        self.assertEqual(req["gait"], "run")
+        self.assertAlmostEqual(req["swing_fraction"], 1.6)  # contact 0.4: each foot in the air 1.6 steps
+        self.assertEqual((req["run"]["lean_deg"], req["run"]["contact_fraction"]), (10, 0.4))
+        self.assertAlmostEqual(req["run"]["gravity_per_leg"], 9.81 / 0.85)
+        self.assertEqual((req["steps_per_second"], req["step_length"]), (2.8, 1.4))
+        self.assertIn("run", data)
+        bent = [p for sw in self.backend.swings for p in sw["parts"] if p["bones"][0].startswith("forearm")]
+        self.assertEqual(len(bent), 2)
+        self.assertLess(min(bent[0]["components"][0]["angles"]), -10)
+
+    def test_walk_is_still_a_walk(self):
+        self.assertOk(self.walk(op="w9"))
+        self.assertEqual(self.backend.requests[0]["gait"], "walk")
+        self.assertNotIn("run", self.backend.requests[0])
+
 if __name__ == "__main__":
     unittest.main()

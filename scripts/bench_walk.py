@@ -39,6 +39,7 @@ ap.add_argument("--character", required=True)
 ap.add_argument("--payload", required=True)
 ap.add_argument("--frames", type=int, default=8, help="images in the strip")
 ap.add_argument("--out", default="dist/bench/walk")
+ap.add_argument("--op", default="walk", choices=["walk", "run"], help="walk, or run (flight between footfalls)")
 ap.add_argument("--build-ground", default=None, help="JSON: steps and ramps in leg lengths (see the docstring)")
 args = ap.parse_args(argv)
 
@@ -156,12 +157,12 @@ if args.build_ground:
 baseline = set(violations(run("validate_animation", {"committed": True})))
 report["baseline_violations"] = len(baseline)
 t0 = time.time()
-plan = run("walk", dict(payload, output="plan"), operation_id="bench_walk")
+plan = run(args.op, dict(payload, output="plan"), operation_id="bench_walk")
 check("plan", plan["status"] == "ok", plan.get("error"))
 if plan["status"] != "ok":
     (OUT / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     raise SystemExit(0)
-info = plan["data"]["walk"]
+info = plan["data"][args.op]
 report["result"] = info
 report["warnings"] = plan.get("warnings")
 report["solve_seconds"] = round(time.time() - t0, 2)
@@ -313,6 +314,18 @@ for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1):
         if dot * signs[s] < -0.02 * thigh:
             bad.append({"frame": fr, "leg": s, "by": round(-dot * signs[s] / thigh, 3)})
 check("knees_never_reversed", not bad, {"frames": len(bad), "first": bad[:5], "knee_sign": signs})
+if args.op == "run":  # a run has frames with both feet off the ground (measured: both ankles above where they stood)
+    set_frame(frame_of(w0))
+    ground_z = {s_: feet_world()[s_].z for s_ in legs}
+    flying = []
+    for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1):
+        set_frame(fr)
+        fw_ = feet_world()
+        if all(fw_[s_].z > ground_z[s_] + 0.01 * leg_len for s_ in legs):
+            flying.append(fr)
+    check("both_feet_in_the_air_sometimes", bool(flying), {"flight_frames": len(flying), "first": flying[:6],
+                                                           "max_flight_seconds": info["report"].get("max_flight_seconds"),
+                                                           "max_flight_height": info["report"].get("max_flight_height")})
 
 # uneven ground: the feet rest on it as they stood at the start, and never go into it (the foot's own mesh)
 if payload.get("ground") == "surface":
@@ -537,6 +550,8 @@ for i in range(n):
     bpy.context.view_layer.update()
     shoot(f"legs_{i:02d}.png", look + right * span * 6, look, 1.5 * leg_len, 360, 360)
     leg_images.append(f"legs_{i:02d}.png")
+    shoot(f"front_{i:02d}.png", look + front * span * 6, look, 1.5 * leg_len, 360, 360)  # crossing shows from the front
+    leg_images.append(f"front_{i:02d}.png")
 images[:] = [x for x in images if x not in leg_images]
 report["leg_images"] = leg_images
 for a_, b_ in arrows.values():

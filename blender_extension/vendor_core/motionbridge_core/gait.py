@@ -47,6 +47,30 @@ WALK_DEFAULTS = {
     "max_turn_per_step_deg": 45.0,
 }
 MIN_SWING_SECONDS = 0.12  # a foot cannot leave the ground and land again faster than this
+# run (schema 1.11): the same footfalls, with a flight phase (both feet in the air) between them
+RUN_DEFAULTS = {
+    "step_length": 1.4,  # leg lengths
+    "steps_per_second": 2.8,
+    "contact_fraction": 0.4,  # of a step each foot is on the ground (the rest of the step is flight)
+    "lift": 0.3,
+    "sway": 0.015,
+    "crouch": 0.04,
+    "arm_swing_deg": 30.0,
+    "foot_roll_deg": 30.0,
+    "max_turn_per_step_deg": 30.0,
+    "lean_deg": 8.0,
+    "elbow_bend_deg": 80.0,
+    "compress": 0.06,  # leg lengths the hips sink while a foot takes the landing
+}
+LEG_METERS = 0.85  # gravity is scaled by the character's leg: a leg is taken as 0.85 m
+GRAVITY = 9.81
+MAX_APEX = 0.25  # leg lengths: the highest the body may fly between two footfalls
+MIN_STANCE_SECONDS = 0.06  # a running foot must stay on the ground at least this long (two frames at 30 fps)
+
+
+def max_flight_seconds() -> float:
+    """The longest flight whose arc stays under MAX_APEX (the same for every size: gravity scales with the leg)."""
+    return math.sqrt(8.0 * MAX_APEX * LEG_METERS / GRAVITY)
 SIDE_STEP_SCALE = 0.45  # side-steps are shorter than the walking step
 BACK_STEP_SCALE = 0.7
 
@@ -155,13 +179,15 @@ def plan_footfalls(footfalls: Sequence[dict[str, Any]], min_advance: float = 1e-
 
 
 def footfall_times(footfalls: Sequence[dict[str, Any]], start: float, step_seconds: float,
-                   swing_fraction: float = WALK_DEFAULTS["swing_fraction"]) -> list[tuple[float, float]]:
+                   swing_fraction: float = WALK_DEFAULTS["swing_fraction"], run: bool = False) -> list[tuple[float, float]]:
     """(lift, land) of each footfall, checked: a walk always has a foot on the ground.
 
     A footfall without ``land_seconds`` lands one step after the previous one (the first after half a step of weight
     shift); without ``swing_seconds`` the foot is in the air ``swing_fraction`` of a step. Refused (INVALID_PARAMETER
     with ``reason``): footfalls out of order, a lift before the walk starts, a foot lifting before it has landed,
-    both feet in the air at once, a swing faster than MIN_SWING_SECONDS."""
+    both feet in the air at once, a swing faster than MIN_SWING_SECONDS. ``run``: both feet may be in the air (a
+    flight), but not longer than ``max_flight_seconds()`` (``flight_too_long``), and a foot must stay on the ground at
+    least MIN_STANCE_SECONDS (``stance_too_short``)."""
     if step_seconds <= 0:
         raise MBError("INVALID_PARAMETER", "The step time must be > 0.", {"field": "payload.steps_per_second"})
     out: list[tuple[float, float]] = []
@@ -194,10 +220,21 @@ def footfall_times(footfalls: Sequence[dict[str, Any]], start: float, step_secon
         if lift < landed[foot] - 1e-9:
             refuse("lift_before_landing", "This foot would lift before its previous step has landed.",
                    previous_land_seconds=round(landed[foot], 4))
-        if landed[other(foot)] > lift + 1e-9:
+        if run:
+            if lift - landed[foot] < MIN_STANCE_SECONDS - 1e-9 and landed[foot] > start + 1e-9:
+                refuse("stance_too_short", f"A running foot must stay on the ground at least {MIN_STANCE_SECONDS} s.",
+                       stance_seconds=round(lift - landed[foot], 4),
+                       action="land it earlier or lift it later (a larger contact_fraction)")
+            flight = landed[other(foot)] - lift
+            if flight > max_flight_seconds() + 1e-9:
+                refuse("flight_too_long", "Both feet would stay in the air too long: the body would fly higher than "
+                       "the legs can take.", flight_seconds=round(flight, 4),
+                       max_flight_seconds=round(max_flight_seconds(), 4),
+                       action="land the other foot sooner (more steps per second or a larger contact_fraction)")
+        elif landed[other(foot)] > lift + 1e-9:
             refuse("both_feet_in_air", "Both feet would be in the air at once (that is a run or a jump, not a walk).",
                    other_foot_lands_seconds=round(landed[other(foot)], 4),
-                   action="land the other foot first, or lift this one later")
+                   action="land the other foot first, or lift this one later; or use run")
         landed[foot] = land
         prev_land = land
         out.append((lift, land))
@@ -205,9 +242,12 @@ def footfall_times(footfalls: Sequence[dict[str, Any]], start: float, step_secon
 
 
 def schedule(plan: dict[str, Any], start: float, step_seconds: float,
-             swing_fraction: float = WALK_DEFAULTS["swing_fraction"]) -> dict[str, Any]:
-    """Times of each footfall (lift and landing) and of the end of the walk; per foot, its plants in order."""
-    times = footfall_times(plan["footfalls"], start, step_seconds, swing_fraction)
+             swing_fraction: float = WALK_DEFAULTS["swing_fraction"], run: dict[str, float] | None = None) -> dict[str, Any]:
+    """Times of each footfall (lift and landing) and of the end of the walk; per foot, its plants in order.
+
+    ``run`` ({"gravity": scene units/s^2, "compress": scene units}): the flights between footfalls follow a
+    ballistic arc and the hips sink while a foot takes the landing (``bounce_at``)."""
+    times = footfall_times(plan["footfalls"], start, step_seconds, swing_fraction, run is not None)
     plants: dict[str, list[dict[str, float]]] = {side: [{"t": start, "s": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}]
                                                  for side in SIDES}
     swings: dict[str, list[dict[str, float]]] = {side: [] for side in SIDES}
@@ -220,7 +260,39 @@ def schedule(plan: dict[str, Any], start: float, step_seconds: float,
                                   "yaw": f["yaw"]})
     last_land = max(f["land_seconds"] for f in falls)
     return dict(plan, start_seconds=start, step_seconds=step_seconds, swing_fraction=swing_fraction,
-                footfalls=falls, plants=plants, swings=swings, end_seconds=round(last_land + 0.5 * step_seconds, 6))
+                footfalls=falls, plants=plants, swings=swings, end_seconds=round(last_land + 0.5 * step_seconds, 6),
+                run=run)
+
+
+def _on_ground(sched: dict[str, Any], side: str, t: float) -> tuple[float, float] | None:
+    """The interval this foot is planted in around ``t`` (None while it swings)."""
+    lo = sched["start_seconds"]
+    for sw in sched["swings"][side]:
+        if t < sw["lift"]:
+            return lo, sw["lift"]
+        if t < sw["land"]:
+            return None
+        lo = sw["land"]
+    return lo, math.inf
+
+
+def bounce_at(sched: dict[str, Any], t: float) -> float:
+    """The run's vertical motion of the body (scene units, + up): a ballistic arc while both feet are in the air
+    (z = g (t - a)(b - t) / 2: it leaves and lands at 0 and peaks g T^2 / 8), and a dip of ``compress`` while a single
+    foot takes the landing (a sine over its time on the ground). 0 for a walk."""
+    run = sched.get("run")
+    if not run:
+        return 0.0
+    ground = {side: _on_ground(sched, side, t) for side in SIDES}
+    if all(g is None for g in ground.values()):
+        a = max(sw["lift"] for side in SIDES for sw in sched["swings"][side] if sw["lift"] <= t)
+        b = min(sw["land"] for side in SIDES for sw in sched["swings"][side] if sw["land"] > t)
+        return run["gravity"] * (t - a) * (b - t) / 2.0
+    down = [g for g in ground.values() if g is not None]
+    if len(down) == 1 and math.isfinite(down[0][1]) and down[0][0] > sched["start_seconds"] + 1e-9:
+        a, b = down[0]
+        return -run["compress"] * math.sin(math.pi * (t - a) / (b - a))
+    return 0.0
 
 
 def foot_at(sched: dict[str, Any], side: str, t: float) -> dict[str, Any]:
@@ -286,6 +358,7 @@ def body_at(sched: dict[str, Any], t: float) -> dict[str, float]:
                 sway += (1.0 if other(side) == "left" else -1.0) * math.sin(math.pi * u)
     if sched["pattern"] == "side":
         sway *= 0.5
+    z += bounce_at(sched, t)
     return {"x": x, "y": y, "z": z, "s": x * math.cos(d) + y * math.sin(d), "yaw": yaw, "sway": sway}
 
 
@@ -314,4 +387,4 @@ def sample(sched: dict[str, Any], times: Sequence[float]) -> list[dict[str, Any]
     return out
 
 
-__all__ = ["WALK_DEFAULTS", "SIDES", "MIN_SWING_SECONDS", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "swing_rise", "body_at", "arms_at", "sample", "other"]
+__all__ = ["WALK_DEFAULTS", "SIDES", "MIN_SWING_SECONDS", "RUN_DEFAULTS", "max_flight_seconds", "bounce_at", "plan_steps", "plan_footfalls", "footfall_times", "schedule", "foot_at", "swing_rise", "body_at", "arms_at", "sample", "other"]

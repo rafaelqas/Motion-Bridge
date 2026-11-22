@@ -45,6 +45,7 @@
         "body_gesture",
         "walk",
         "move_arm",
+        "run",
         "import_visemes",
         "animate_target"
       ]
@@ -558,6 +559,28 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_move_arm"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "run"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_run"
           }
         }
       }
@@ -2413,7 +2436,7 @@
     },
     "payload_walk": {
       "type": "object",
-      "description": "Schema 1.7 (footfalls 1.8, ground and contact 1.9). Walk with the feet planted, layered over the body's animation. Either say where to go and let the steps be planned (a distance in a direction relative to the facing, or a target, stopping stop_distance before it; side-steps and steps back with face 'keep'; turning on the spot with turn_deg alone), or place each foot yourself with footfalls. The pelvis bobs as the legs need, sways over the supporting foot, and the arms swing opposite to the legs. The character stays where it walked to (the travel goes on the root bone when there is one). The ground is flat at the start height unless ground says otherwise: heights per footfall ('given') or the surface of scene objects ('surface': steps, ramps). Impossible steps are refused, never written: too long or too high, feet colliding or crossed, a swing through the other foot or the ground, a foot off an edge or on too steep a slope, both feet in the air, a knee bending backwards.",
+      "description": "Schema 1.7 (footfalls 1.8, ground and contact 1.9, crossing 1.11). Walk with the feet planted, layered over the body's animation. Either say where to go and let the steps be planned (a distance in a direction relative to the facing, or a target, stopping stop_distance before it; side-steps and steps back with face 'keep'; turning on the spot with turn_deg alone), or place each foot yourself with footfalls. The pelvis bobs as the legs need, sways over the supporting foot, and the arms swing opposite to the legs. The character stays where it walked to (the travel goes on the root bone when there is one). The ground is flat at the start height unless ground says otherwise: heights per footfall ('given') or the surface of scene objects ('surface': steps, ramps). Impossible steps are refused, never written: too long or too high, feet colliding, a hip closing past its limit (a foot crossing too far in front of the other; a catwalk crossing is fine and the swing goes around the standing foot), the legs going through each other, a swing through the other foot or the ground, a foot off an edge or on too steep a slope, both feet in the air, a knee bending backwards.",
       "required": [
         "start_seconds"
       ],
@@ -2902,6 +2925,342 @@
         "on_modified": {
           "$ref": "#/$defs/on_modified",
           "default": "error"
+        }
+      }
+    },
+    "payload_run": {
+      "type": "object",
+      "description": "Schema 1.11. Run: the walk's footfalls (or a distance, direction or target) and every guarantee of the walk, with a flight between footfalls: each foot is on the ground contact_fraction of a step, and while both are in the air the body follows a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), it sinks compress leg lengths as a foot takes the landing, leans forward lean_deg, and the arms swing wider with the elbows bent. Refused, never written: a flight that would carry the body higher than a quarter of a leg (flight_too_long), a foot on the ground less than 0.06 s (stance_too_short), and everything the walk refuses (a step longer than 2.4 legs for a run).",
+      "required": [
+        "start_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start_seconds": {
+          "$ref": "#/$defs/start_seconds"
+        },
+        "footfalls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "description": "Schema 1.8. Exactly where and when each foot lands, in landing order; the plugin keeps the feet planted, moves the body between them, solves the legs and refuses what a body cannot do. Not combined with distance/direction_deg/target/turn_deg/face/lead/step_length/duration_seconds. walk.plan.footfalls returns any walk in this same form, so a planned walk can be edited and sent back.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "foot"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "at"
+                ]
+              },
+              {
+                "required": [
+                  "point"
+                ]
+              }
+            ],
+            "properties": {
+              "foot": {
+                "$ref": "#/$defs/side"
+              },
+              "at": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "description": "Where the contact point lands (world units) relative to where the character stood at start_seconds (the pelvis on the ground) and its facing then: forward and left (negative = back / right); with ground 'given', up is the ground height there relative to where that foot stood (a stair up is positive). Standing still, each foot is at about {forward: 0, left: +-half the hip width}.",
+                "properties": {
+                  "forward": {
+                    "type": "number",
+                    "minimum": -1000,
+                    "maximum": 1000,
+                    "default": 0
+                  },
+                  "left": {
+                    "type": "number",
+                    "minimum": -1000,
+                    "maximum": 1000,
+                    "default": 0
+                  },
+                  "up": {
+                    "type": "number",
+                    "minimum": -1000,
+                    "maximum": 1000,
+                    "default": 0,
+                    "description": "Schema 1.9, only with ground 'given': the ground height under this footfall relative to the ground under this foot at start_seconds (world units)."
+                  }
+                }
+              },
+              "point": {
+                "$ref": "#/$defs/vec3",
+                "description": "Instead of at: where the contact point lands, world. The height is the ground height there with ground 'given'; otherwise it is ignored (flat ground, or the surface decides)."
+              },
+              "turn_deg": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180,
+                "description": "The foot's facing relative to the facing at start_seconds (+ left). Default: as this foot was."
+              },
+              "land_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 86400,
+                "description": "When it lands. Default: one step (1/steps_per_second) after the previous footfall; the first after half a step."
+              },
+              "swing_seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 10,
+                "description": "How long the foot is in the air before landing (>= 0.12). Default: swing_fraction of a step."
+              },
+              "contact": {
+                "enum": [
+                  "ankle",
+                  "heel",
+                  "ball",
+                  "toe"
+                ],
+                "default": "ankle",
+                "description": "Schema 1.9. Which point of the foot goes exactly over at/point: the ankle, or on the sole the back of the heel, the ball (where the heel rolls up) or the tip of the toes. Measured on the foot's own mesh."
+              }
+            }
+          }
+        },
+        "ground": {
+          "enum": [
+            "flat",
+            "given",
+            "surface"
+          ],
+          "default": "flat",
+          "description": "Schema 1.9. flat: every footfall on the ground the character stands on at start_seconds. given: each footfall says its ground height (at.up, or point's height); needs footfalls. surface: the ground is the top of ground_objects (steps, ramps, terrain), found under each foot; the foot rests on it, tilted with a slope, and the swing clears it."
+        },
+        "ground_objects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": "With ground 'surface': the scene objects (meshes) the feet walk on, including the floor; a foot with none of them under it is refused."
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "World units."
+        },
+        "direction_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "Relative to the facing at the start: 0 forward, 90 left, 180 back, -90 right."
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "Walk toward: {object}, {object, bone} or {point: [x, y, z]} (world).",
+          "properties": {
+            "object": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "bone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "point": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "stop_distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 0,
+          "description": "With target: stop this far from it (world units)."
+        },
+        "face": {
+          "enum": [
+            "travel",
+            "keep"
+          ],
+          "default": "travel",
+          "description": "travel: turn toward where it walks; keep: keep the facing (side-steps, steps back)."
+        },
+        "turn_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "Extra turn of the final facing (+ left); alone, turns on the spot."
+        },
+        "step_length": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 2.4,
+          "default": 1.4,
+          "description": "Leg lengths."
+        },
+        "steps_per_second": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 5,
+          "default": 2.8
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Instead of steps_per_second: the whole walk takes this long."
+        },
+        "lift": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.6,
+          "default": 0.3,
+          "description": "Foot clearance, leg lengths."
+        },
+        "sway": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2,
+          "default": 0.015,
+          "description": "Hips over the supporting foot, leg lengths."
+        },
+        "crouch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.3,
+          "default": 0.04,
+          "description": "Minimum lowering of the hips, leg lengths."
+        },
+        "arm_swing_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 30.0
+        },
+        "foot_roll_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 30.0,
+          "description": "Heel-off: how far the heel rolls up over the ball before the foot lifts (at a full step)."
+        },
+        "max_turn_per_step_deg": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 90,
+          "default": 30.0
+        },
+        "lead": {
+          "enum": [
+            "auto",
+            "left",
+            "right"
+          ],
+          "default": "auto",
+          "description": "Which foot steps first."
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Explicit bones when the names are not recognised.",
+          "properties": {
+            "pelvis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "root": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "legs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "left": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "right": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "contact_fraction": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 0.95,
+          "default": 0.4,
+          "description": "Of a step, how long each foot is on the ground; the rest is flight (both feet in the air)."
+        },
+        "compress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2,
+          "default": 0.06,
+          "description": "Leg lengths the hips sink while a foot takes the landing."
+        },
+        "lean_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 8,
+          "description": "The body leans forward from the hips while running."
+        },
+        "elbow_bend_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 120,
+          "default": 80,
+          "description": "The elbows bend while the arms swing (0: straight arms)."
         }
       }
     }
