@@ -322,6 +322,12 @@ Os dois pés saem e pousam juntos, a partir de parado.
   - com corrida, `both`: o pé de trás desce ao lado do último, o corpo freia à metade da velocidade e os dois pés
     empurram juntos;
   - `auto`: os dois pés parado; com corrida, o pé da última passada.
+- **Passo de junta (1.16):** com `take_off: "both"` depois de uma corrida, há três controles:
+  - `gather_seconds`: quanto tempo depois da última passada o pé de trás desce;
+  - `gather_stance_seconds`: quanto tempo os dois pés ficam no chão;
+  - `gather_keep`: quanto da velocidade o corpo mantém.
+
+  Recusas: `gather_too_fast`, com `min_gather_seconds`, e `stance_too_short`.
 - **Leia:** `jump.report.jump`, com `run_up_speed`, `jump_distance`, `landing_up`, `apex` e `hips_drop_at_top`. Este
   último deve ficar perto de 0, porque no topo o quadril está na altura pedida.
 - **Recusas:**

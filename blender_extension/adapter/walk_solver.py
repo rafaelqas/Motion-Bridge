@@ -599,7 +599,9 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                                               float(jcfg["contact_fraction"]), int(jcfg["ramp_steps"]),
                                               float(request["max_turn_per_step_deg"]), land_z,
                                               float(jcfg["settle_seconds"]), jcfg.get("run_up_direction_deg"),
-                                              jcfg.get("land_on", "both"), jcfg.get("take_off", "auto"))
+                                              jcfg.get("land_on", "both"), jcfg.get("take_off", "auto"),
+                                              jcfg.get("gather_seconds"), jcfg.get("gather_stance_seconds"),
+                                              float(jcfg.get("gather_keep", gait.GATHER_KEEP)))
                 gait.jump_flight(float(jcfg["height"]) * leg_len, land_z, g_jump, leg_len)  # refuse before planning
                 return gait.plan_jump(dist_world / scale, float(request.get("direction_deg", 0.0)),
                                       float(request.get("turn_deg", 0.0)), float(jcfg["height"]) * leg_len, leg_len,

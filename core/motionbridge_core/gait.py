@@ -481,7 +481,8 @@ def plan_run_jump(distance: float, direction_deg: float, turn_deg: float, height
                   run_up_steps: int, step_seconds: float, gravity: float, contact: float = RUN_DEFAULTS["contact_fraction"],
                   ramp: int = 2, max_turn_per_step_deg: float = 30.0, land_z: float = 0.0,
                   settle: float = JUMP_DEFAULTS["settle_seconds"], run_up_direction_deg: float | None = None,
-                  land_on: str = "both", take_off: str = "auto") -> dict[str, Any]:
+                  land_on: str = "both", take_off: str = "auto", gather_seconds: float | None = None,
+                  gather_stance_seconds: float | None = None, gather_keep: float = GATHER_KEEP) -> dict[str, Any]:
     """A running jump (schema 1.13): ``run_up_steps`` running strides toward ``direction_deg`` (the body turns to
     face it over the first ones), the last foot pushes off and both feet land together ``distance`` (scene units)
     past it, turned ``turn_deg`` more in the air.
@@ -502,7 +503,13 @@ def plan_run_jump(distance: float, direction_deg: float, turn_deg: float, height
 
     ``take_off`` (schema 1.15): 'left' or 'right' makes that foot the last stride's (the push-off); 'both' brings the
     trailing foot down beside it GATHER of a step later and both push together after GATHER_STANCE of a step on the
-    ground (the hips sink and the arms go back meanwhile); 'auto' pushes off the last stride's foot."""
+    ground (the hips sink and the arms go back meanwhile); 'auto' pushes off the last stride's foot.
+
+    Schema 1.16, the gather is controlled: ``gather_seconds`` (from the last stride's landing to the trailing foot's;
+    default GATHER of a step), ``gather_stance_seconds`` (both feet on the ground; default GATHER_STANCE of a step) and
+    ``gather_keep`` (of the run's speed the body keeps through the gather and the flight). Refused: a trailing foot
+    that would swing faster than MIN_SWING_SECONDS (``gather_too_fast``), both feet on the ground less than
+    MIN_STANCE_SECONDS (``stance_too_short``)."""
     take = _take_off(take_off, True)
     if run_up_steps < 1:
         raise MBError("INVALID_PARAMETER", "run_up_steps must be >= 1.", {"field": "payload.run_up_steps"})
@@ -516,9 +523,25 @@ def plan_run_jump(distance: float, direction_deg: float, turn_deg: float, height
     dummy = [{"foot": "left" if k % 2 == 0 else "right",
               "swing_fraction": 2.0 - (1.0 - (1.0 - contact) * weights[k])} for k in range(run_up_steps)]
     times = footfall_times(dummy, 0.0, T, 2.0 - contact, run=True)
-    gather = times[-1][1] + GATHER * T if take == "both" else None
+    gather = None
+    if take == "both":
+        g_s = GATHER * T if gather_seconds is None else float(gather_seconds)
+        gs_s = GATHER_STANCE * T if gather_stance_seconds is None else float(gather_stance_seconds)
+        gather = times[-1][1] + g_s
+        trailing_from = times[-2][1] + contact * T if run_up_steps >= 2 else gather - T
+        if gather - trailing_from < MIN_SWING_SECONDS - 1e-9:
+            raise MBError("INVALID_PARAMETER", "The trailing foot cannot come down that soon after the last stride.",
+                          {"field": "payload.gather_seconds", "reason": "gather_too_fast",
+                           "swing_seconds": round(gather - trailing_from, 4), "min_swing_seconds": MIN_SWING_SECONDS,
+                           "min_gather_seconds": round(MIN_SWING_SECONDS - (times[-1][1] - trailing_from), 4),
+                           "action": "a longer gather_seconds"})
+        if gs_s < MIN_STANCE_SECONDS - 1e-9:
+            raise MBError("INVALID_PARAMETER", "Both feet must stay on the ground a moment to push together.",
+                          {"field": "payload.gather_stance_seconds", "reason": "stance_too_short",
+                           "stance_seconds": round(gs_s, 4), "min_stance_seconds": MIN_STANCE_SECONDS,
+                           "action": "a longer gather_stance_seconds"})
     # the push-off foot leaves after its time on the ground; from both feet, after the gather's
-    lift = gather + GATHER_STANCE * T if gather is not None else times[-1][1] + contact * T
+    lift = gather + gs_s if gather is not None else times[-1][1] + contact * T
     land = lift + fl["flight"]
     stop = land + 0.8 * settle
 
@@ -526,7 +549,7 @@ def plan_run_jump(distance: float, direction_deg: float, turn_deg: float, height
         ks = [(0.0, 0.0), (times[0][0], 0.0)]
         ks += [(ld, v * w) for (_l, ld), w in zip(times, weights)]
         if gather is not None:  # both feet down: it brakes, and flies at the slower speed
-            vk = v * weights[-1] * GATHER_KEEP
+            vk = v * weights[-1] * gather_keep
             ks += [(gather, vk), (lift, vk), (land, vk), (stop, 0.0)]
             return ks
         ks += [(lift, v * weights[-1]), (land, v * weights[-1]), (stop, 0.0)]
@@ -597,7 +620,7 @@ def plan_run_jump(distance: float, direction_deg: float, turn_deg: float, height
     return {"pattern": "jump", "lead": falls[0]["foot"], "advance": speed * T, "ramp": ramp,
             "distance": math.hypot(lx, ly), "path_length": s_land, "land_on": land_on, "together_from": together,
             "take_off": "both" if gather is not None else falls[run_up_steps - 1]["foot"],
-            "gather_rel": gather,
+            "gather_rel": gather, "gather_keep": gather_keep if gather is not None else None,
             "path": path, "run_up_direction_deg": start_dir, "jump_distance_straight": math.hypot(lx - tx, ly - ty),
             "direction_deg": direction, "yaw_end_deg": yaw_land, "face": "travel", "ahead": 1.0, "height": height,
             "footfalls": falls, "steps": len(falls), "run_up_steps": run_up_steps, "take_off_s": take_off_s,

@@ -350,5 +350,21 @@ class GaitTests(unittest.TestCase):
         with self.assertRaises(MBError):
             gait.plan_run_jump(1.5, 0.0, 0.0, 0.25, 1.0, 4, T, g, take_off="hands")
 
+    def test_the_gather_is_controlled(self):  # schema 1.16
+        g, T = 10.0, 1 / 2.8
+        p = gait.plan_run_jump(1.0, 0.0, 0.0, 0.25, 1.0, 4, T, g, take_off="both", gather_seconds=0.25,
+                               gather_stance_seconds=0.3, gather_keep=0.8)
+        f = gait.run_jump_schedule(p, 0.0, T, 0.4, g, 0.04, 0.15, 0.45)["footfalls"]
+        self.assertAlmostEqual(f[4]["land_seconds"] - f[3]["land_seconds"], 0.25, places=5)
+        self.assertAlmostEqual(f[5]["lift_seconds"] - f[4]["land_seconds"], 0.3, places=5)
+        slow = gait.plan_run_jump(1.0, 0.0, 0.0, 0.25, 1.0, 4, T, g, take_off="both", gather_keep=0.5)
+        self.assertGreater(slow["run_up_speed"], p["run_up_speed"])  # keeping less speed needs a faster run-up
+        with self.assertRaises(MBError) as cm:
+            gait.plan_run_jump(1.0, 0.0, 0.0, 0.25, 1.0, 4, T, g, contact=0.9, take_off="both", gather_seconds=0.0)
+        self.assertEqual(cm.exception.details["reason"], "gather_too_fast")
+        with self.assertRaises(MBError) as cm:
+            gait.plan_run_jump(1.0, 0.0, 0.0, 0.25, 1.0, 4, T, g, take_off="both", gather_stance_seconds=0.03)
+        self.assertEqual(cm.exception.details["reason"], "stance_too_short")
+
 if __name__ == "__main__":
     unittest.main()

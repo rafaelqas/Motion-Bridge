@@ -281,6 +281,12 @@ class WalkInBlenderTests(BlenderTestCase):
         self.add_legs()
         L = self.leg_len
         resp = execute("jump", {"start_seconds": 0.5, "distance": 1.0 * L, "height": 0.25, "run_up_steps": 4,
+                                "take_off": "both", "gather_seconds": 0.2, "gather_stance_seconds": 0.3,
+                                "gather_keep": 0.7, "output": "plan"}, character_id="RigA", operation_id="jboth2")
+        falls = self.assertOk(resp)["jump"]["plan"]["footfalls"]
+        self.assertAlmostEqual(falls[4]["land_seconds"] - falls[3]["land_seconds"], 0.2, delta=1e-4)  # schema 1.16
+        self.assertAlmostEqual(falls[-1]["lift_seconds"] - falls[4]["land_seconds"], 0.3, delta=1e-4)
+        resp = execute("jump", {"start_seconds": 0.5, "distance": 1.0 * L, "height": 0.25, "run_up_steps": 4,
                                 "take_off": "both", "output": "commit"}, character_id="RigA", operation_id="jboth")
         data = self.assertOk(resp)
         report, falls = data["jump"]["report"], data["jump"]["plan"]["footfalls"]

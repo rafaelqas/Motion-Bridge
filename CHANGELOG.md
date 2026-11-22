@@ -3,6 +3,21 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.19.0] — 2026-11-22 (ciclo 19: o passo de junta controlado)
+
+### Adicionado
+- Controles do passo de junta (contrato 1.16), usados com `take_off: "both"` depois de uma corrida:
+  - `gather_seconds`: quanto tempo depois da última passada o pé de trás desce;
+  - `gather_stance_seconds`: quanto tempo os dois pés ficam no chão antes de empurrar;
+  - `gather_keep` (0,2 a 1; 0,5 por padrão): quanto da velocidade da corrida o corpo mantém. Quanto menos ele
+    mantém, mais rápido precisa correr.
+- Recusas novas:
+  - `gather_too_fast`: o pé de trás não teria tempo de balançar. A resposta traz `min_gather_seconds`;
+  - `stance_too_short`: os dois pés ficariam menos de 0,06 s no chão.
+
+### Alterado
+- Versões: plugin 0.19.0, motor 0.14.0 e contrato 1.16. Comandos 1.0 a 1.15 continuam válidos.
+
 ## [0.18.0] — 2026-11-22 (ciclo 18: com quais pés o pulo sai)
 
 ### Adicionado

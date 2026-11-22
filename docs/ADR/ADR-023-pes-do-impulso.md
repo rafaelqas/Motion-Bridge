@@ -33,7 +33,9 @@ O agente não podia escolher o pé, nem pular parado saindo de um pé só, nem c
 
 ## Consequências
 - O agente escolhe o pé do impulso e o do pouso em qualquer combinação, parado ou correndo.
-- **Limitações:** o passo de junta tem tempos fixos (40% e meio passo).
+- **Limitações:** o passo de junta tinha tempos fixos (40% e meio passo). Isso foi resolvido no ciclo 19 (contrato
+  1.16), com `gather_seconds`, `gather_stance_seconds` e `gather_keep`, e com as recusas `gather_too_fast` (o pé de
+  trás balançaria em menos de 0,12 s) e `stance_too_short` (os dois pés ficariam menos de 0,06 s no chão).
 
 ## Validação
 - `tests/unit/test_gait.py`:
