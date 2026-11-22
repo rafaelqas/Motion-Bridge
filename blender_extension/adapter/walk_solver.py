@@ -59,6 +59,7 @@ MIN_GAP = 0.5  # of the ankles' distance at the start: closer than this, the fee
 MAX_FEET_ANGLE = 90.0  # degrees between the two feet
 MAX_ADDUCTION = 30.0  # degrees the hip closes toward the midline (a foot crossing in front of the other)
 MAX_BULGE = 0.5  # leg lengths a swing may curve forward to go around the standing foot
+JUMP_FOLD = 0.15  # of the leg's reach: how much a leg folds in the middle of a jump's flight
 MAX_JUMP_STRIDE = 3.5  # leg lengths between the ankles when a jump lands (the jump's own limit is gait's)
 MAX_RISE = 0.5  # leg lengths of height between the two feet's ground
 MAX_SLOPE = 30.0  # degrees
@@ -597,10 +598,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                                               leg_len, run_up, step_seconds, g_jump,
                                               float(jcfg["contact_fraction"]), int(jcfg["ramp_steps"]),
                                               float(request["max_turn_per_step_deg"]), land_z,
-                                              float(jcfg["settle_seconds"]))
+                                              float(jcfg["settle_seconds"]), jcfg.get("run_up_direction_deg"),
+                                              jcfg.get("land_on", "both"))
                 gait.jump_flight(float(jcfg["height"]) * leg_len, land_z, g_jump, leg_len)  # refuse before planning
                 return gait.plan_jump(dist_world / scale, float(request.get("direction_deg", 0.0)),
-                                      float(request.get("turn_deg", 0.0)), float(jcfg["height"]) * leg_len, leg_len)
+                                      float(request.get("turn_deg", 0.0)), float(jcfg["height"]) * leg_len, leg_len,
+                                      jcfg.get("land_on", "both"))
 
             plan = jump_plan(0.0)
         elif given:
@@ -849,6 +852,9 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             knee_sign[side] = limb.knee_sign(pbs[thigh].head, pbs[shin].head, pbs[foot].head, ff, thigh_len[side])
 
         lift_h = float(request["lift"]) * leg_len
+        _frame(scene, start)
+        eff_to_ankle = {side: pbs[effector[side]].matrix.inverted() @ Matrix.Translation(pbs[legs[side][2]].head)
+                        for side in legs}
         tuck_h = float(request["jump"]["tuck"]) * leg_len if jumping else 0.0
         sway_h = float(request["sway"]) * leg_len
         crouch = float(request["crouch"]) * leg_len
@@ -899,10 +905,19 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                     b_ = gait.body_at(sched, t)
                     return C(b_["x"], b_["y"], b_["yaw"], b_["z"])
 
-                now = cb_(sw["lift"] + u * (sw["land"] - sw["lift"]))
+                t_ = sw["lift"] + u * (sw["land"] - sw["lift"])
+                now = cb_(t_)
                 m0 = now @ cb_(sw["lift"]).inverted() @ rolled(side, sw["from"], sw["roll"] if roll else 0.0)
                 m1 = now @ cb_(sw["land"]).inverted() @ plant_m[side][sw["to"]]
-                return Matrix.Translation(up * (tuck_h * math.sin(math.pi * u))) @ _lerp_matrix(m0, m1, bl)
+                m = _lerp_matrix(m0, m1, bl)
+                # schema 1.14: the leg folds in the air (the foot comes in toward the hip), so the take-off's stretched
+                # leg does not pull the hips down through the flight
+                w = math.sin(math.pi * u)
+                hip = hip_at(side, t_)
+                v = (m @ eff_to_ankle[side]).translation - hip  # the ankle, wherever the rig's foot control is
+                r_max = REACH_MARGIN * reach[side] * (1.0 - JUMP_FOLD * w)
+                pull = (v * (r_max / v.length) - v) * w if v.length > r_max else Vector()
+                return Matrix.Translation(up * (tuck_h * w) + pull) @ m
             return Matrix.Translation(up * (clear * math.sin(math.pi * u) + vert) + bulge) @ m
 
         # over a surface, each swing goes exactly as high as its sole needs to clear the ground (at least lift)
@@ -991,6 +1006,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         for i, t in enumerate(times):  # the crouch comes in during the weight shift and goes out as the body settles
             w = gait._smooth((t - start) / (0.5 * T)) * gait._smooth((end - t) / (0.5 * T))
             edge = gait._smooth((t - start) / (0.25 * T)) * gait._smooth((end - t) / (0.25 * T))
+            if jumping and sched["jump"]["lift"] < t < sched["jump"]["land"]:
+                # schema 1.14: in a jump's flight the legs are folded: neither the crouch (knees never locked) nor
+                # the take-off's smoothing holds the hips down at the top of the arc, only what the legs need
+                w *= 1.0 - math.sin(math.pi * (t - sched["jump"]["lift"]) / sched["jump"]["flight"])
+                edge *= 1.0 - math.sin(math.pi * (t - sched["jump"]["lift"]) / sched["jump"]["flight"])
             # the smoothing must not lower the hips before anything moves (never below what the legs need)
             drop[i] = max(drop[i] * edge, need[i], crouch * w)
 
@@ -1172,7 +1192,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                                 "run_up_speed": round(plan.get("run_up_speed", 0.0) * scale, 5),
                                 "jump_distance": round(plan.get("jump_distance", plan["distance"]) * scale, 5),
                                 "landing_up": round(sched["jump"]["land_z"] * scale, 5),
-                                "apex": round(sched["jump"]["apex"] * scale, 5)}} if jumping else {}),
+                                "apex": round(sched["jump"]["apex"] * scale, 5),
+                                "hips_drop_at_top": round(min(drop[i] for i, t_ in enumerate(times) if abs(
+                                    t_ - (sched["jump"]["lift"] + sched["jump"]["land"]) / 2.0) <= 0.5 / rate + 1e-9)
+                                    * scale, 5) if any(abs(t_ - (sched["jump"]["lift"] + sched["jump"]["land"]) / 2.0)
+                                                       <= 0.5 / rate + 1e-9 for t_ in times) else None}}
+                    if jumping else {}),
                    "travel_bone": root or pelvis, "ramp_steps": plan.get("ramp", 0),
                    "legs_checked_on": "mesh" if skin is not None else "bones", "legs_skin_checks": skin_checks,
                    "max_flight_seconds": round(max([0.0] + flights), 4),

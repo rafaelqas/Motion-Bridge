@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.16.0"
+PLUGIN_VERSION = "0.17.0"
 """SemVer of the distributable extension."""
 
-ENGINE_VERSION = "0.11.0"
+ENGINE_VERSION = "0.12.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.13"
+SCHEMA_VERSION = "1.14"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 13
+SCHEMA_MINOR = 14
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -28,7 +28,8 @@ body cannot do instead) and adds run (a flight between footfalls).
 1.12 adds jump (both feet together, from standing) and run.ramp_steps (the run speeds up and slows down); the legs
 are checked against each other on the mesh.
 1.13 adds jump.run_up_steps (a running jump) and jump.ground 'surface' (onto a step, a box, down a drop); a swing
-detour may have several bumps."""
+detour may have several bumps.
+1.14 adds jump.run_up_direction_deg (a run-up that curves in) and jump.land_on (landing on one foot)."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""

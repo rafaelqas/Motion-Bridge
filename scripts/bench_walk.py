@@ -332,7 +332,7 @@ if args.op == "jump":  # the hips rise about the asked height above where they s
     z0 = pelvis_world().z
     top = max((set_frame(fr), pelvis_world().z)[1] for fr in range(math.ceil(frame_of(w0)), math.floor(frame_of(w1)) + 1))
     asked = info["report"].get("jump", {}).get("apex") or payload.get("height", 0.2) * leg_len  # above the take-off
-    check("jumped_as_high_as_asked", 0.75 * asked <= top - z0 <= 1.1 * asked,
+    check("jumped_as_high_as_asked", 0.95 * asked <= top - z0 <= 1.05 * asked,
           {"rise": round(top - z0, 5), "asked": round(asked, 5)})
 
 # uneven ground: the feet rest on it as they stood at the start, and never go into it (the foot's own mesh)

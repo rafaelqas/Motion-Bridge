@@ -313,8 +313,13 @@ Os dois pés saem e pousam juntos, a partir de parado.
   `contact_fraction` e `ramp_steps`.
 - **`ground: "surface"` com `ground_objects`:** pousa em cima de um degrau ou caixa, ou desce para um piso mais
   baixo. `height` conta acima da ponta mais alta.
-- **Leia:** `jump.report.jump`, com `run_up_speed`, `jump_distance`, `landing_up` e `apex`.
+- **Corrida em curva (1.14):** `run_up_direction_deg` diz para onde a corrida começa indo. Ela faz a curva até
+  `direction_deg` antes do impulso, com o corpo virando no máximo `max_turn_per_step_deg` (30) por passada.
+- **Pouso num pé (1.14):** `land_on` `left` ou `right`. O outro pé desce ao lado logo depois.
+- **Leia:** `jump.report.jump`, com `run_up_speed`, `jump_distance`, `landing_up`, `apex` e `hips_drop_at_top`. Este
+  último deve ficar perto de 0, porque no topo o quadril está na altura pedida.
 - **Recusas:**
+  - `run_up_too_short`: não há passadas suficientes para virar o corpo até a direção do pulo;
   - `jump_too_long`: a corrida teria de passar de 7,2 pernas/s. Peça uma distância menor, um pulo mais alto (voa
     mais tempo) ou mais passadas;
   - `jump_too_high`: o topo passaria de 0,6 perna acima da decolagem, contando o degrau;

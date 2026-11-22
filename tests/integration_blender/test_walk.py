@@ -259,6 +259,24 @@ class WalkInBlenderTests(BlenderTestCase):
         moved = self.world(end, "hips") - hips0
         self.assertAlmostEqual(Vector((moved.x, moved.y)).length, falls[-1]["at"]["forward"] - 0.0, delta=0.05 * L)
 
+    def test_curved_running_jump_lands_on_one_foot(self):  # schema 1.14
+        self.add_legs()
+        L = self.leg_len
+        resp = execute("jump", {"start_seconds": 0.5, "distance": 1.2 * L, "height": 0.2, "run_up_steps": 5,
+                                "run_up_direction_deg": -45, "land_on": "left", "output": "commit"},
+                       character_id="RigA", operation_id="jcurve")
+        data = self.assertOk(resp)
+        report, falls = data["jump"]["report"], data["jump"]["plan"]["footfalls"]
+        self.assertEqual(report["knee_reversed_keys"], 0)
+        self.assertLess(report["max_foot_error"], 1e-3 * L, report)
+        # the run-up goes off to the right (the same foot two strides later is well to the right) and turns into the
+        # jump: the push-off foot faces it
+        self.assertLess(falls[2]["at"]["left"], falls[0]["at"]["left"] - 0.1 * L)
+        self.assertLess(falls[0]["turn_deg"], -10.0)
+        self.assertAlmostEqual(falls[4]["turn_deg"], 0.0, delta=1.0)
+        self.assertEqual(falls[-2]["foot"], "left")
+        self.assertLess(falls[-2]["land_seconds"], falls[-1]["land_seconds"])  # one foot, then the other
+
     def test_impossible_jumps_are_refused(self):
         self.add_legs()
         L = self.leg_len

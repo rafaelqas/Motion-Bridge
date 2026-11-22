@@ -292,5 +292,33 @@ class GaitTests(unittest.TestCase):
             gait.plan_run_jump(12.0, 0.0, 0.0, 0.2, leg, 4, T, g)
         self.assertEqual(cm.exception.details["reason"], "jump_too_long")
 
+    # curved run-up and one-foot landing (schema 1.14)
+    def test_a_curved_run_up_turns_into_the_jump(self):
+        g, T = 10.0, 1 / 2.8
+        plan = gait.plan_run_jump(2.0, 0.0, 0.0, 0.25, 1.0, 5, T, g, run_up_direction_deg=-60)
+        f = plan["footfalls"]
+        self.assertLess(f[0]["y"], -0.1)  # it starts heading right
+        self.assertAlmostEqual(f[4]["yaw"], 0.0, delta=1.0)  # and faces the jump at the push-off
+        for a_, b_ in zip(f[:4], f[1:5]):
+            self.assertLessEqual(abs(b_["yaw"] - a_["yaw"]), 30.0 + 1e-6)
+        self.assertAlmostEqual(f[-1]["y"], f[4]["y"], delta=0.05)  # the jump itself goes straight ahead
+        self.assertAlmostEqual(plan["jump_distance_straight"], 2.0, delta=0.02)
+        with self.assertRaises(MBError) as cm:
+            gait.plan_run_jump(2.0, 0.0, 0.0, 0.25, 1.0, 2, T, g, run_up_direction_deg=-120)
+        self.assertEqual(cm.exception.details["reason"], "run_up_too_short")
+
+    def test_landing_on_one_foot(self):
+        g = 10.0
+        sched = gait.jump_schedule(gait.plan_jump(0.5, 0.0, 0.0, 0.2, 1.0, land_on="left"), 0.0, 0.4, 0.45, g, 0.15)
+        f = sched["footfalls"]
+        self.assertEqual([x["foot"] for x in f], ["left", "right"])
+        self.assertAlmostEqual(f[1]["land_seconds"] - f[0]["land_seconds"], gait.LATE_FOOT * 0.45, places=5)
+        plan = gait.plan_run_jump(1.5, 0.0, 0.0, 0.2, 1.0, 4, 1 / 2.8, g, land_on="right")
+        rs = gait.run_jump_schedule(plan, 0.0, 1 / 2.8, 0.4, g, 0.04, 0.15, 0.45)
+        self.assertEqual(rs["footfalls"][-2]["foot"], "right")
+        self.assertLess(rs["footfalls"][-2]["land_seconds"], rs["footfalls"][-1]["land_seconds"])
+        with self.assertRaises(MBError):
+            gait.plan_jump(0.5, 0.0, 0.0, 0.2, 1.0, land_on="hands")
+
 if __name__ == "__main__":
     unittest.main()

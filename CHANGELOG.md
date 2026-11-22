@@ -3,6 +3,30 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.17.0] — 2026-11-22 (ciclo 17: corrida em curva, pouso num pé, altura exata)
+
+### Adicionado
+- `jump.run_up_direction_deg` (contrato 1.14): a corrida de impulso começa indo para um lado e faz a curva até a
+  direção do pulo.
+  - O corpo vira no máximo `max_turn_per_step_deg` (30) por passada.
+  - O caminho segue para onde o corpo está virado, então ninguém corre de lado.
+  - Recusa nova: `run_up_too_short`, quando não dá tempo de virar.
+- `jump.land_on` (`both`/`left`/`right`): pousa num pé só, e o outro desce ao lado logo depois.
+
+  Veja o [ADR-022](docs/ADR/ADR-022-curva-pouso-e-altura.md).
+
+### Corrigido
+- O quadril agora chega à altura pedida no pulo: de 96,7% a 100% nos dez pulos do benchmark, contra 76% a 95%
+  antes.
+  - O agachamento constante do andar (0,02 perna, para o joelho não travar) também valia no ar, e era exatamente a
+    diferença que faltava. No voo, as pernas dobram, e esse agachamento e a suavização da decolagem saem.
+  - No ar, a perna dobra em direção ao quadril (medido no tornozelo), e a decolagem esticada não segura o quadril
+    embaixo.
+- O critério de altura do benchmark subiu de 75% para 95%.
+
+### Alterado
+- Versões: plugin 0.17.0, motor 0.12.0 e contrato 1.14. Comandos 1.0 a 1.13 continuam válidos.
+
 ## [0.16.0] — 2026-11-22 (ciclo 16: pulo com corrida, pulo em superfícies, desvio com vários picos)
 
 ### Adicionado

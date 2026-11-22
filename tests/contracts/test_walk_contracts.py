@@ -251,6 +251,13 @@ class WalkContractTests(ContractCase):
                             operation_id="j4")
         self.assertCode(resp, "INVALID_PARAMETER")
 
+    def test_jump_sends_the_curve_and_the_landing_foot(self):
+        self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0, "distance": 1.5, "run_up_steps": 5,
+                                                          "run_up_direction_deg": -45, "land_on": "left"},
+                                   character_id="R", operation_id="j5"))
+        req = self.backend.requests[0]
+        self.assertEqual((req["jump"]["run_up_direction_deg"], req["jump"]["land_on"]), (-45.0, "left"))
+
     def test_jump_straight_up_needs_no_distance(self):
         self.assertOk(self.run_cmd(self.engine, "jump", {"start_seconds": 1.0}, character_id="R", operation_id="j2"))
         self.assertEqual(self.backend.requests[0].get("distance", 0), 0)

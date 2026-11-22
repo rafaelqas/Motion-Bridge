@@ -3300,7 +3300,7 @@
       "required": [
         "start_seconds"
       ],
-      "description": "Schema 1.12 (run_up_steps, ground 1.13). Jump from standing or with a run-up: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide. With ground 'surface' also refused: a top higher than 0.6 legs above the take-off counting the step (jump_too_high), a landing more than a leg lower (drop_too_deep), no ground under the feet. With run_up_steps: a run-up faster than 7.2 legs per second (jump_too_long).",
+      "description": "Schema 1.12 (run_up_steps, ground 1.13; run_up_direction_deg, land_on 1.14). Jump from standing or with a run-up: both feet leave together and land together distance away toward direction_deg (0: straight up), turned turn_deg, the body rising height leg lengths. The hips sink and push, the body flies a ballistic arc (gravity scaled by the leg: a leg counts as 0.85 m), the feet come up under it, the landing is taken; feet planted, knees never reversed, legs never through each other. Refused, never written: higher than 0.6 legs (jump_too_high), farther than 3 legs (jump_too_long), farther than the height can carry (takeoff_too_flat: a take-off flatter than 20 degrees), feet landing too close or twisted, legs_collide. With ground 'surface' also refused: a top higher than 0.6 legs above the take-off counting the step (jump_too_high), a landing more than a leg lower (drop_too_deep), no ground under the feet. With run_up_steps: a run-up faster than 7.2 legs per second (jump_too_long).",
       "properties": {
         "start_seconds": {
           "$ref": "#/$defs/start_seconds"
@@ -3484,6 +3484,29 @@
             "maxLength": 255
           },
           "description": "With ground 'surface': the scene objects (meshes) the feet walk on, including the floor; a foot with none of them under it is refused."
+        },
+        "run_up_direction_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Schema 1.14. With run_up_steps: where the run-up starts heading (relative to the facing at the start); it curves to direction_deg by the push-off and the body turns with it (at most max_turn_per_step_deg a stride, 30 by default). Default: direction_deg (a straight run-up). Too few strides to turn: run_up_too_short."
+        },
+        "land_on": {
+          "type": "string",
+          "enum": [
+            "both",
+            "left",
+            "right"
+          ],
+          "default": "both",
+          "description": "Schema 1.14. Land on both feet together, or on one foot (the other comes down beside it a moment later)."
+        },
+        "max_turn_per_step_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 90,
+          "default": 30,
+          "description": "How much the body turns a stride on a curved run-up."
         }
       }
     }
