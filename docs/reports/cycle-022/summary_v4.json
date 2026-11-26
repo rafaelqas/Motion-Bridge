@@ -1,0 +1,18 @@
+{
+ "version": "v4",
+ "plugin": true,
+ "agent_seconds": 74.5,
+ "host_start_seconds": 4.5,
+ "exit_code": 0,
+ "output_exists": true,
+ "usage": {
+  "input_tokens": 574198,
+  "cached_input_tokens": 533120,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 2052,
+  "reasoning_output_tokens": 761
+ },
+ "turns": 1,
+ "rate_limits_event": null,
+ "result": "Animated and committed Mimic\u2019s four-step forward walk on frames **1\u201359** (about 2.4 seconds). The walk includes planted feet, hips that rise and shift side to side, opposing arm swing and torso rotation, and a steady forward gaze. MotionBridge validation passed."
+}

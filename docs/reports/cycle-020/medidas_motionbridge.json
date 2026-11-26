@@ -1,0 +1,48 @@
+{
+ "file": "mimic_show_redo.blend",
+ "knee_reversed_frames_l": 0,
+ "max_leg_extension_l": 0.985,
+ "max_foot_gap_l": 0.0,
+ "toe_below_ground_l": 0.0,
+ "ankle_below_ground_l": 0.0,
+ "knee_reversed_frames_r": 0,
+ "max_leg_extension_r": 0.994,
+ "max_foot_gap_r": 0.008,
+ "toe_below_ground_r": 0.0,
+ "ankle_below_ground_r": 0.0,
+ "frames_over_40deg": 0,
+ "frames_over_18deg": 46,
+ "worst_steps": [
+  [
+   33.9,
+   272,
+   "calf_l"
+  ],
+  [
+   32.3,
+   285,
+   "calf_r"
+  ],
+  [
+   30.0,
+   209,
+   "hand_r"
+  ],
+  [
+   27.9,
+   214,
+   "upperarm_r"
+  ],
+  [
+   27.7,
+   227,
+   "hand_l"
+  ],
+  [
+   27.7,
+   226,
+   "lowerarm_r"
+  ]
+ ],
+ "validate_violations": 0
+}

@@ -1,0 +1,66 @@
+{
+ "version": "c2",
+ "plugin": true,
+ "agent_seconds": 72.2,
+ "host_start_seconds": 18.5,
+ "exit_code": 0,
+ "output_exists": true,
+ "total_cost_usd": 0.5708304,
+ "num_turns": 8,
+ "duration_ms": 67302,
+ "duration_api_ms": 41523,
+ "is_error": false,
+ "usage": {
+  "input_tokens": 16,
+  "cache_creation_input_tokens": 51972,
+  "cache_read_input_tokens": 403452,
+  "output_tokens": 3715,
+  "output_tokens_details": {
+   "thinking_tokens": 1204
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 51972,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 502,
+    "cache_read_input_tokens": 78145,
+    "cache_creation_input_tokens": 1480,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1480
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "model_usage": {
+  "claude-opus-5-5": {
+   "inputTokens": 16,
+   "outputTokens": 3715,
+   "cacheReadInputTokens": 403452,
+   "cacheCreationInputTokens": 51972,
+   "webSearchRequests": 0,
+   "costUSD": 0.5708304,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "thinkingTokens": 1204,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 51972,
+   "canonicalModel": "claude-opus-5-5",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "result": "I animated and committed Mimic doing a cautious side-step to its own left along a ledge.\n\n- **Frame range:** frames 1\u201399 at 24 fps (0 to about 4.1 s). The first 0.4 s (frames 1\u201310) moves the upper body out of the T-pose into the balance pose. The stepping runs from 0.4 s to about 4.1 s, roughly 3.7 seconds.\n- **Steps:** 4 side steps. Each time the left foot reaches about 7 units out to the left and the right foot then closes in after it. The robot ends about 28 units to its left and still faces the same way.\n- **Feet:** foot placement error is effectively zero (4e-06), so the feet don't slide while on the ground. Each foot lifts only a little and the heel barely rolls, which keeps the steps careful.\n- **Body:** the hips are lowered by 16% of leg length and shift slightly over the supporting foot. At mid-walk the knees are bent about 63\u201378\u00b0. The torso stays upright with a 3\u00b0 lean and no forward lean from the walk.\n- **Arms:** held out from the body for balance (38\u00b0 out, 12\u00b0 forward, elbows bent 28\u00b0), with only a 4\u00b0 swing, so it isn't a T-pose.\n- **Head:** turned left toward the direction of travel, about 12\u00b0 at the head plus 8\u00b0 at the neck.\n\nI checked the joint values once at 2.3 s and they matched the plan. I didn't render a frame to look at it visually."
+}

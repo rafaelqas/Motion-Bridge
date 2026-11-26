@@ -1,0 +1,66 @@
+{
+ "version": "v2",
+ "plugin": true,
+ "agent_seconds": 67.6,
+ "host_start_seconds": 50.6,
+ "exit_code": 0,
+ "output_exists": true,
+ "total_cost_usd": 0.5689566,
+ "num_turns": 12,
+ "duration_ms": 64161,
+ "duration_api_ms": 41693,
+ "is_error": false,
+ "usage": {
+  "input_tokens": 24,
+  "cache_creation_input_tokens": 47732,
+  "cache_read_input_tokens": 567923,
+  "output_tokens": 3671,
+  "output_tokens_details": {
+   "thinking_tokens": 938
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 47732,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 486,
+    "cache_read_input_tokens": 77733,
+    "cache_creation_input_tokens": 375,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 375
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "model_usage": {
+  "claude-opus-5-5": {
+   "inputTokens": 24,
+   "outputTokens": 3671,
+   "cacheReadInputTokens": 567923,
+   "cacheCreationInputTokens": 47732,
+   "webSearchRequests": 0,
+   "costUSD": 0.5689566,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "thinkingTokens": 938,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 47732,
+   "canonicalModel": "claude-opus-5-5",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "result": "Mimic now walks forward and the animation is committed. It covers **frames 1\u201367 at 24 fps (about 2.8 s)**.\n\n- **Steps:** four full strides of about 15 units each (60 units in total), starting with the left foot. A fifth, short step brings the left foot level with the right so it ends standing with feet together. The feet stay planted while on the ground, and each heel rolls up before the foot lifts.\n- **Hips:** they drop and rise with each step (by up to about 1.4 units) and shift sideways over whichever foot is on the ground.\n- **Arms:** they swing about 22\u00b0 against the legs, and the body leans forward slightly.\n- **Torso:** the chest twists about 7\u00b0 the opposite way to the hips on each of the four strides, spread across the four spine bones.\n- **Head:** I didn't add anything to counter the chest twist, so the head turns a few degrees with it. It does stay level and doesn't bob on its own.\n\n**Check:** one validation run on the committed animation passed with no violations. The walk planner reported the planted feet stay within a tiny tolerance (about 0.00001 units) and no knees bend the wrong way. I didn't render any frames to look at it.\n\nThe keys are in the MotionBridge-owned actions `MB_Mimic` and `MB_reach_Mimic`."
+}

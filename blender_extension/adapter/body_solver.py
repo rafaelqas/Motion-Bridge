@@ -22,6 +22,7 @@ from mathutils import Matrix, Quaternion, Vector
 from ..vendor_core.motionbridge_core.errors import MBError
 from .grasp_solver import _two_bone
 from .look_solver import _basis_q, _set_rotation
+from .reach_layer import held_delta
 from .rig_inspector import armature_object
 
 LAYER = "MB_reach"
@@ -58,13 +59,15 @@ def solve_rotations(request: dict[str, Any]) -> dict[str, Any]:
     if missing:
         raise MBError("INVALID_PARAMETER", f"Bones not found: {', '.join(missing)}.", {"bones": missing})
     axes = _axes(arm, request["forward"])
-    muted = _mute(arm, chain)
+    keep = set(request.get("keep_layer_bones") or ()) & set(chain)  # schema 1.19: turn from the pose they hold
+    muted = _mute(arm, [b for b in chain if b not in keep])
     saved = scene.frame_current
     deltas, errors = [], []
     try:
         for k, t in enumerate(request["times"]):
             frame = scene.frame_start + t * scene.render.fps / scene.render.fps_base
             scene.frame_set(int(math.floor(frame)), subframe=frame - math.floor(frame))
+            held = {b: held_delta(arm, b, frame)[0] for b in keep}
             d: dict[str, list[float]] = {}
             expected = []
             for part in parts:
@@ -76,13 +79,17 @@ def solve_rotations(request: dict[str, Any]) -> dict[str, Any]:
                 for bone, share in zip(part["bones"], part["shares"]):
                     r = Quaternion(axis, angle * share) if angle > 1e-12 else Quaternion()
                     mq = _rot(pbs[bone].matrix)
-                    d[bone] = list(mq.inverted() @ rc.inverted() @ r @ rc @ mq)
+                    rel = mq.inverted() @ rc.inverted() @ r @ rc @ mq
+                    d[bone] = list(held[bone] @ rel) if bone in held else list(rel)  # the layer: the hold, then this
                     rc = r @ rc
                 top = part["bones"][-1]
                 expected.append((top, _rot(pbs[top].matrix), rc))
             # verify: apply for a moment, the top bone of each part must have turned by the composed rotation
             kept = {b: pbs[b].matrix_basis.copy() for b in chain}
+            held_cons = [pbs[b].constraints[LAYER] for b in keep if pbs[b].constraints.get(LAYER) is not None]
             try:
+                for con in held_cons:  # the whole layer value is applied below
+                    con.mute = True
                 for b in chain:
                     _set_rotation(pbs[b], _basis_q(pbs[b]) @ Quaternion(d[b]))
                 bpy.context.view_layer.update()
@@ -96,6 +103,8 @@ def solve_rotations(request: dict[str, Any]) -> dict[str, Any]:
             finally:
                 for b, m in kept.items():
                     pbs[b].matrix_basis = m
+                for con in held_cons:
+                    con.mute = False
                 bpy.context.view_layer.update()
             deltas.append(d)
     finally:
@@ -103,7 +112,8 @@ def solve_rotations(request: dict[str, Any]) -> dict[str, Any]:
             con.mute = False
         scene.frame_set(saved)
     return {"chain": chain, "rotation_modes": {b: pbs[b].rotation_mode for b in chain}, "deltas": deltas,
-            "report": {"max_error_deg": round(max(errors, default=0.0), 4), "measured_on": "evaluated_pose"}}
+            "report": {"max_error_deg": round(max(errors, default=0.0), 4), "measured_on": "evaluated_pose",
+                       "from_held_pose": sorted(keep)}}
 
 
 def solve_wave(request: dict[str, Any]) -> dict[str, Any]:

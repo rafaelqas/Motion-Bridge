@@ -40,6 +40,7 @@ from mathutils.bvhtree import BVHTree
 from .aim_solver import _deforming_meshes, _dominant_groups
 from .look_solver import _basis_q, _set_rotation
 from .rig_inspector import armature_object
+from .walk_solver import _seg_dist
 
 LAYER = "MB_reach"
 MAX_FLEX_DEG = 150.0  # the most an elbow folds
@@ -162,6 +163,150 @@ class HingeArm:
         return {up: q_u, lo: q_l, ha: q_h}
 
 
+ELBOW_TRY = ("out", "back", "down", "forward")  # the elbow directions offered as fixes, most useful first
+
+
+def _refusal(problems: list[dict[str, Any]]) -> MBError:
+    """One refusal with every problem (schema 1.18). The first problem's fields stay at the top level (as before);
+    ``problems`` lists them all, each with ``fixes``: changes to the payload that would solve it
+    ({"set": {"keys[2].palm": "down"}, "why": ...}), the most useful first."""
+    p0 = problems[0]
+    msg = p0["message"] + (f" ({len(problems)} problems in all: see details.problems)" if len(problems) > 1 else "")
+    details = {k: v for k, v in p0.items() if k != "message"}
+    details["problems"] = problems
+    return MBError("INVALID_PARAMETER", msg, details)
+
+
+def _hand_dict(v: Vector) -> dict[str, float]:
+    return {"forward": round(v.x, 4), "out": round(v.y, 4), "up": round(v.z, 4)}
+
+
+def _round_up(x: float, step: float = 0.05) -> float:
+    return math.ceil(x / step - 1e-9) * step
+
+
+def _same_dir(a, b) -> bool:
+    va, vb = Vector(a), Vector(b)
+    return va.length > 1e-9 and vb.length > 1e-9 and va.normalized().dot(vb.normalized()) > 0.999
+
+
+def _speed_fixes(seg: int, worst: float, flip: bool, ext: list, keys: list, first_real: int, has_out: bool,
+                 times: list) -> list[dict[str, Any]]:
+    """What would make a too fast segment readable. A flip (one frame swaps the elbow's side): another elbow at a
+    key around it. A quick move: more time, where there is room (a slower way in or out, a key later or earlier,
+    or the later keys shifted), scaled by how much too fast it is."""
+    ka, kb = seg - first_real, seg - first_real + 1  # the agent's keys around the segment
+    elbows: list[dict[str, Any]] = []
+    for k_ in (kb, ka):
+        if 0 <= k_ < len(keys):
+            for n_ in ELBOW_TRY:
+                if not _same_dir(armpose.ELBOWS[n_], keys[k_]["elbow"]):
+                    elbows.append({"set": {f"keys[{k_}].elbow": n_}, "why": f"elbow '{n_}' at key {k_}"})
+    timing = _time_fixes(seg, worst, ext, keys, first_real, has_out, times)
+    # opposite directions (straight down to straight up): the arc between them is undefined, no time or elbow helps:
+    # a key in between, the arm passing by the side
+    between = []
+    if 0 <= ka and kb < len(keys) and "hand" in keys[ka] and "hand" in keys[kb]:
+        da, db = Vector(keys[ka]["hand"]), Vector(keys[kb]["hand"])
+        if da.length > 1e-9 and db.length > 1e-9 and da.normalized().dot(db.normalized()) < math.cos(math.radians(150.0)):
+            side_ = _perp(Vector((0.25, 1.0, 0.0)), da.normalized()).normalized() * (0.5 * (da.length + db.length))
+            gap = keys[kb]["seconds"] - keys[ka]["seconds"]
+            need = max(gap, gap * worst / MAX_STEP_DEG * 0.6, 4.0 / 30.0)
+            t_mid = keys[ka]["seconds"] + 0.5 * need
+            new = [_payload_key(k_) for k_ in keys]
+            shift = need - gap
+            for j in range(kb, len(new)):
+                new[j]["seconds"] = round(new[j]["seconds"] + shift, 4)
+            mid = dict(_payload_key(keys[kb]), seconds=round(t_mid, 4), hand=_hand_dict(side_), elbow="down",
+                       palm="neutral")
+            new.insert(kb, mid)
+            between.append({"set": {"keys": new}, "why": f"a key at {t_mid:.2f} s with the arm out to the side "
+                                                        "(the two poses point opposite ways)"})
+    # the elbow swapping direction between two neighbouring keys (down then out) rolls the whole arm: the same
+    # elbow on both keys is the likeliest fix
+    match = []
+    if 0 <= ka and kb < len(keys):
+        ea, eb = Vector(keys[ka]["elbow"]), Vector(keys[kb]["elbow"])
+        if ea.length > 1e-9 and eb.length > 1e-9 and ea.normalized().dot(eb.normalized()) < 0.5:
+            name_a = next((n_ for n_, v_ in armpose.ELBOWS.items() if _same_dir(v_, ea)), None)
+            name_b = next((n_ for n_, v_ in armpose.ELBOWS.items() if _same_dir(v_, eb)), None)
+            if name_a:
+                match.append({"set": {f"keys[{kb}].elbow": name_a}, "why": f"the same elbow ('{name_a}') as key {ka}"})
+            if name_b:
+                match.append({"set": {f"keys[{ka}].elbow": name_b}, "why": f"the same elbow ('{name_b}') as key {kb}"})
+    # both kinds, the likelier first: a flip is fixed by the elbow, a quick move by time
+    return between + match + ((elbows[:4] + timing) if flip else (timing + elbows[:2]))
+
+
+def _payload_key(k: dict[str, Any]) -> dict[str, Any]:
+    """A checked key back in the payload's form (to send a whole new list of keys as a fix)."""
+    out = {"seconds": k["seconds"], "palm": k["palm"], "wrist_bend_deg": k["wrist_bend_deg"],
+           "wrist_side_deg": k["wrist_side_deg"], "pass_through": k["pass_through"],
+           "elbow": {"forward": k["elbow"][0], "out": k["elbow"][1], "up": k["elbow"][2]}}
+    if "hand" in k:
+        out["hand"] = _hand_dict(Vector(k["hand"]))
+    else:
+        out["point"] = list(k["point"])
+    return out
+
+
+def _time_fixes(seg: int, worst: float, ext: list, keys: list, first_real: int, has_out: bool,
+                times: list) -> list[dict[str, Any]]:
+    """More time for a too fast segment, where there is room, scaled by how much too fast it is."""
+    ka, kb = seg - first_real, seg - first_real + 1
+    fixes: list[dict[str, Any]] = []
+    f = worst / MAX_STEP_DEG * 1.35  # eased moves peak above their average speed
+    if first_real and seg == 0:
+        cur = keys[0]["seconds"] - times[0]
+        return [{"set": {"in_seconds": round(_round_up(cur * f), 4)}, "why": "a slower way in"}]
+    if has_out and seg == len(ext) - 2:
+        cur = times[-1] - keys[-1]["seconds"]
+        return [{"set": {"out_seconds": round(_round_up(cur * f), 4)}, "why": "a slower way out"}]
+    if 0 <= ka and kb < len(keys):
+        gap = keys[kb]["seconds"] - keys[ka]["seconds"]
+        extra = _round_up(gap * (f - 1.0), 1.0 / 60.0)
+        if kb == len(keys) - 1 or keys[kb + 1]["seconds"] - keys[kb]["seconds"] - extra >= 1.0 / 30.0:
+            fixes.append({"set": {f"keys[{kb}].seconds": round(keys[kb]["seconds"] + extra, 4)},
+                          "why": f"key {kb} {extra:.2f} s later"})
+        if ka > 0 and keys[ka]["seconds"] - extra - keys[ka - 1]["seconds"] >= 1.0 / 30.0:
+            fixes.append({"set": {f"keys[{ka}].seconds": round(keys[ka]["seconds"] - extra, 4)},
+                          "why": f"key {ka} {extra:.2f} s earlier"})
+        fixes.append({"set": {f"keys[{j}].seconds": round(keys[j]["seconds"] + extra, 4) for j in range(kb, len(keys))},
+                      "why": f"keys {kb} on {extra:.2f} s later"})
+    return fixes
+
+
+def _bone_seg(pose: dict[str, Matrix], bones, name: str) -> tuple[Vector, Vector]:
+    m = pose[name]
+    return m.translation.copy(), m @ Vector((0.0, bones[name].length, 0.0))
+
+
+def _bone_radii(arm, meshes, dominant) -> dict[str, float]:
+    """How far each bone's skin reaches from it, at rest (the 90th percentile: a capsule that holds its part). The
+    arm is only checked against the mesh where these capsules come close (schema 1.18)."""
+    from .walk_solver import _seg_dist  # noqa: F401  (the same capsule distance as the legs)
+    bones = arm.data.bones
+    to_arm = arm.matrix_world.inverted()
+    dists: dict[str, list[float]] = {}
+    for mo in meshes:
+        dom = dominant[mo.name]
+        m = to_arm @ mo.matrix_world
+        for v, g in zip(mo.data.vertices, dom):
+            if g is None or g not in bones:
+                continue
+            b = bones[g]
+            p = m @ v.co
+            h, tl = b.head_local, b.tail_local
+            ax = tl - h
+            u = max(0.0, min(1.0, (p - h).dot(ax) / ax.length_squared)) if ax.length_squared > 1e-12 else 0.0
+            dists.setdefault(g, []).append((p - (h + ax * u)).length)
+    out = {}
+    for g, ds in dists.items():
+        ds.sort()
+        out[g] = ds[min(len(ds) - 1, int(0.9 * len(ds)))]
+    return out
+
+
 def solve(request: dict[str, Any]) -> dict[str, Any]:
     arm = armature_object(request["character_id"])
     scene = bpy.context.scene
@@ -237,10 +382,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     # the parts that follow the arm by constraint (pistons) with what hangs from them
     hand_set = {hand} | {b.name for b in bones[hand].children_recursive}
     shoulder_set = ({clav.name} | {b.name for b in clav.children_recursive}) if clav is not None else set(subtree)
-    # helpers: bones driven by constraints (a robot's pistons), with what hangs from them, never flesh
+    # helpers: bones driven by constraints (a robot's pistons), with what hangs from them, never flesh. MotionBridge's
+    # own layer (MB_reach on an arm an earlier operation posed) does not make a bone a piston: counted so, the whole
+    # arm stopped being checked against the body as soon as it had a layer (fixed in schema 1.18)
     helpers = set()
     for pb in pbs:
-        if any(not c.mute and c.influence > 0 for c in pb.constraints):
+        if any(not c.mute and c.influence > 0 and not c.name.startswith("MB_") for c in pb.constraints):
             helpers.add(pb.name)
             helpers.update(b.name for b in bones[pb.name].children_recursive)
     segments = (subtree - hand_set - ({clav.name} if clav is not None else set())) - helpers
@@ -256,10 +403,16 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 not_body.update(b.name for b in bones[pb.name].children_recursive)
                 grown = True
     followers = not_body - set(subtree) - shoulder_set
+    # what hangs from the clavicle (a robot's shoulder bar, a shoulder pad) is body too, away from the shoulder joint
+    # itself: the arm may not cross it on its way past the chest or the head (schema 1.18)
+    shoulder_piece = shoulder_set - set(subtree)
+    joint_radius = 0.3 * reach
 
     def crossings() -> dict[str, set[str]]:
         """Per arm segment bone, the body bones whose surface it intersects at the current pose."""
         dg = bpy.context.evaluated_depsgraph_get()
+        joint = mw @ pbs[upper.name].head
+        joint_r = joint_radius * scale
         av, ap, aowner, bv, bp, bowner = [], [], [], [], [], []
         for mo in meshes:
             dom = dominant[mo.name]
@@ -277,7 +430,9 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                         idx = [amap.setdefault(i, len(av) + len(amap)) for i in poly.vertices]
                         ap.append(idx)
                         aowner.append(g)
-                    elif g is not None and g not in not_body and all(dom[i] not in not_body for i in poly.vertices):
+                    elif g is not None and ((g not in not_body and all(dom[i] not in not_body for i in poly.vertices))
+                                            or (g in shoulder_piece and all(dom[i] in shoulder_piece for i in poly.vertices)
+                                                and all((co[i] - joint).length > joint_r for i in poly.vertices))):
                         idx = [bmap.setdefault(i, len(bv) + len(bmap)) for i in poly.vertices]
                         bp.append(idx)
                         bowner.append(g)
@@ -301,15 +456,17 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     saved = scene.frame_current
     deltas, wrist_err, elbow_err, twists, checked = [], [], [], [], []
     max_step = {"deg": 0.0, "at": None}
+    problems: list[dict[str, Any]] = []  # schema 1.18: every problem at once, each with the fixes that would pass
     try:
         # 1. per key: the wrist offset (a point becomes an offset at its time) and the hand in the chest frame
         offsets, key_orient = [], []
         for i, k in enumerate(keys):
             field = f"payload.keys[{i}]"
+            n_before = len(problems)
 
-            def refuse(reason: str, message: str, action: str, **extra: Any) -> None:
-                raise MBError("INVALID_PARAMETER", message, dict({"field": field, "reason": reason, "key": i,
-                                                                  "seconds": k["seconds"], "action": action}, **extra))
+            def refuse(reason: str, message: str, action: str, fixes: list | None = None, **extra: Any) -> None:
+                problems.append(dict({"field": field, "reason": reason, "key": i, "seconds": k["seconds"],
+                                      "message": message, "action": action, "fixes": fixes or []}, **extra))
 
             _frame(scene, k["seconds"])
             f, o, u, B = chest_frame()
@@ -319,43 +476,75 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 off = Vector((rel.dot(f), rel.dot(o), rel.dot(u)))
             else:
                 off = Vector(k["hand"])
+            by_hand = "point" not in k
             d = off.length * reach
             if d > reach * 1.0005:
+                h_ = off.normalized() * 0.99
                 refuse("hand_out_of_reach", "The wrist would be farther than the arm reaches.",
-                       "bring the hand closer (|hand| <= 1 arm length)", distance=round(off.length, 4))
+                       "bring the hand closer (|hand| <= 1 arm length)",
+                       [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the same direction, within reach"}]
+                       if by_hand else [], distance=round(off.length, 4))
+                continue
             if d < min_d * 0.999:
+                h_ = off.normalized() * (min_d / reach * 1.03) if off.length > 1e-9 else Vector((min_d / reach * 1.03, 0, 0))
                 refuse("elbow_overfolded", "The wrist would be closer to the shoulder than the elbow can fold.",
-                       "move the hand farther from the shoulder", distance=round(off.length, 4),
-                       min_distance=round(min_d / reach, 4))
-            offsets.append(off)
+                       "move the hand farther from the shoulder",
+                       [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the same direction, as close as the elbow folds"}]
+                       if by_hand else [], distance=round(off.length, 4), min_distance=round(min_d / reach, 4))
+                continue
             wrist = sh + B @ off * reach
             axis = (wrist - sh).normalized()
             e = elbow_dir(axis, B, Vector(k["elbow"]), strict=True)
             if e is None:
+                alts = [n_ for n_ in ELBOW_TRY if elbow_dir(axis, B, Vector(armpose.ELBOWS[n_]), strict=True) is not None]
                 refuse("elbow_along_arm", "The elbow direction lies along the arm: it does not say where the elbow goes.",
-                       "point the elbow across the arm (for a raised arm: out or back)")
+                       "point the elbow across the arm (for a raised arm: out or back)",
+                       [{"set": {f"keys[{i}].elbow": n_}, "why": f"elbow '{n_}' is across the arm"} for n_ in alts[:3]])
+                continue
             dist = min(d, 0.999 * reach)
             cos_a = (len_u ** 2 + dist ** 2 - len_l ** 2) / (2 * len_u * dist)
             ang = math.acos(max(-1.0, min(1.0, cos_a)))
             elbow = sh + axis * (len_u * math.cos(ang)) + e * (len_u * math.sin(ang))
             up_dir = (elbow - sh).normalized()
             if up_dir.dot(-f) > math.cos(math.radians(BACK_CONE_DEG)):
+                h_ = (off.normalized() + Vector((0.6, 0.0, 0.0))).normalized() * off.length
                 refuse("shoulder_beyond_range", "The upper arm would point straight back, beyond the shoulder.",
-                       "bring the hand more forward or change elbow_deg")
+                       "bring the hand more forward or change elbow_deg",
+                       [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the hand more forward"}] if by_hand else [])
+                continue
             fa = (wrist - elbow).normalized()
             neutral = s * axis.cross(e)
             if neutral.length < 1e-6:
                 neutral = s * fa.cross(e)
+
+            def palm_twist(palm: str) -> float | None:
+                """The forearm twist this palm needs at this key (None: the palm faces along the forearm)."""
+                w_ = neutral if palm == "neutral" else palm_vec[palm](f, o, u)
+                if _perp(w_, fa).length < math.sin(math.radians(15.0)):
+                    return None
+                return s * _signed_angle(neutral, _perp(w_, fa).normalized(), fa)
+
+            def palm_fixes() -> list[dict[str, Any]]:
+                ok = sorted((abs(tw_), p_) for p_ in armpose.PALMS if p_ != k["palm"]
+                            for tw_ in [palm_twist(p_)] if tw_ is not None and abs(tw_) <= MAX_TWIST_DEG)
+                return [{"set": {f"keys[{i}].palm": p_}, "why": f"palm '{p_}' needs {tw_:.0f} degrees of forearm twist"}
+                        for tw_, p_ in ok[:3]]
+
             want = neutral if k["palm"] == "neutral" else palm_vec[k["palm"]](f, o, u)
             if _perp(want, fa).length < math.sin(math.radians(15.0)):
                 refuse("palm_along_forearm", "The palm would face along the forearm: no forearm twist does that.",
-                       "use another palm, or bend the wrist (wrist_bend_deg)")
+                       "use another palm, or bend the wrist (wrist_bend_deg)", palm_fixes())
+                continue
             n = _perp(want, fa).normalized()
             twist = s * _signed_angle(neutral, n, fa)
             if abs(twist) > MAX_TWIST_DEG:
                 refuse("forearm_twisted", f"That palm needs {abs(twist):.0f} degrees of forearm twist "
-                       f"(at most {MAX_TWIST_DEG:.0f} from thumb-up).", "change palm or elbow_deg",
+                       f"(at most {MAX_TWIST_DEG:.0f} from thumb-up).", "change palm or elbow_deg", palm_fixes(),
                        twist_deg=round(twist, 1), max_twist_deg=MAX_TWIST_DEG)
+                continue
+            if len(problems) > n_before:
+                continue
+            offsets.append(off)
             a = fa.copy()
             bend, side_ = k["wrist_bend_deg"], k["wrist_side_deg"]
             if abs(bend) > 1e-9:
@@ -366,6 +555,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 a = q @ a
             r_hand = _frame_of(a, n) @ rest_basis_inv @ rest_hand  # armature space
             key_orient.append((hinge.forearm_frame(sh, elbow, sh + axis * dist, e).inverted() @ r_hand).to_quaternion())
+        if problems:  # every key's problem at once (nothing heavy was computed yet)
+            raise _refusal(problems)
         # 2. the way in and out are keys too: the arm's own animation where the window starts and ends (so the arm
         #    leaves it and comes back to it along the same arcs, checked like the rest)
         def anim_key(t: float) -> dict[str, Any]:
@@ -408,6 +599,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                  "tu": [x["tw"][0] for x in ext], "tl": [x["tw"][1] for x in ext]}
         dirs = [x["off"].normalized() for x in ext]
         first_real = 1 if keys[0]["seconds"] - times[0] > 1e-6 else 0  # ext[0] is the way in
+        has_out = not hold and ext[-1]["seconds"] > keys[-1]["seconds"] + 1e-9
 
         def key_index(seg: int) -> list[int]:
             """The agent's keys around a segment of ext (for the refusal messages)."""
@@ -425,12 +617,18 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 out[b] = _rot3(m).to_quaternion()
             return out
 
-        def note_step(qs, prev, dt_frames, t):
+        seg_steps: dict[int, list[tuple[float, float, str]]] = {}  # per segment: (step per frame, seconds, bone)
+
+        def note_step(qs, prev, dt_frames, t, seg):
+            worst = (0.0, None)
             for b in chain:
                 step = math.degrees(qs[b].rotation_difference(prev[b]).angle)
                 step = min(step, 360.0 - step) / max(dt_frames, 1e-9)
+                if step > worst[0]:
+                    worst = (step, b)
                 if step > max_step["deg"]:
                     max_step.update(deg=step, at=(round(t, 4), b))
+            seg_steps.setdefault(seg, []).append((worst[0], round(t, 4), worst[1]))
 
         # without a way in, the first key must not jump from the frame before it as animated (with one, the window's
         # first sample is the animation itself, and the animation's own jumps are not this arm's)
@@ -438,8 +636,9 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if first_real == 0:
             _frame(scene, times[0] - 1.0 / rate)
             prev_q, prev_t = world_q(), times[0] - 1.0 / rate
-        # 3. per sample: the wrist along an arc about the shoulder (direction slerped, distance eased), the elbow and
-        #    the hand interpolated, solved, applied and measured
+        # 3a. per sample: the wrist along an arc about the shoulder (direction slerped, distance eased), the elbow and
+        #     the hand interpolated, solved, applied and measured (no mesh yet: the light checks first)
+        samples = []
         for t in times:
             _frame(scene, t)
             pose = {pb.name: pb.matrix.copy() for pb in pbs}
@@ -468,9 +667,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             if edge:  # the window's edges are the animation itself: exactly no change (no solver round-off)
                 d = {b: [1.0, 0.0, 0.0, 0.0] for b in chain}
             deltas.append(d)
+            samples.append({"t": t, "d": d, "edge": edge, "seg": seg, "pose": pose,
+                            "pts": (sh.copy(), elbow_pt.copy(), (sh + axis * dist).copy())})
             between = keys[0]["seconds"] - 1e-6 <= t <= keys[-1]["seconds"] + 1e-6
             kept = {b: pbs[b].matrix_basis.copy() for b in chain}
-            own = crossings() if meshes and not edge else None
             try:
                 for b in chain:
                     _set_rotation(pbs[b], _basis_q(pbs[b]) @ Quaternion(d[b]))
@@ -485,27 +685,15 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                     fa = (hh.head - hl.head).normalized()
                     palm_now = _rot3(hh.matrix) @ rest_hand.inverted() @ _frame_of(a0, n0).col[1]
                     twists.append(s * _signed_angle(s * axis.cross(e), palm_now, fa))
-                # the arm must stay outside the body: no deeper than its own animation already is here
-                if own is not None:
-                    new = {a_: sorted(b_ - own.get(a_, set())) for a_, b_ in crossings().items()}
-                    new = {a_: b_ for a_, b_ in new.items() if b_}
-                    checked.append(t)
-                    if new:
-                        seg_bone = next(iter(new))
-                        raise MBError("INVALID_PARAMETER", "The arm would pass through the body.",
-                                      {"field": "payload.keys", "reason": "arm_into_body", "seconds": round(t, 4),
-                                       "arm_part": seg_bone, "body_parts": new[seg_bone][:6],
-                                       "between_keys": key_index(seg),
-                                       "action": "move the hand or the elbow away from the body (more out or "
-                                                 "forward), or add a key that goes around it"})
                 qs = world_q()
                 if prev_q is not None and t > prev_t:
-                    note_step(qs, prev_q, (t - prev_t) * rate, t)
+                    # the turn between two samples belongs to the segment between them (one ending on a key is the
+                    # move arriving at that key, not the next one)
+                    seg_mid, _u = armpose.orientation_u(ext, 0.5 * (t + prev_t))
+                    note_step(qs, prev_q, (t - prev_t) * rate, t, seg_mid)
                 if TRACE:
                     print("ARMDBG", round(t, 4), "tw", round(math.degrees(c["tu"]), 1), round(math.degrees(c["tl"]), 1),
-                          "e", [round(x_, 2) for x_ in e], "seg", seg, round(ou, 3), "steps",
-                          None if prev_q is None else {b: round(math.degrees(qs[b].rotation_difference(prev_q[b]).angle), 1)
-                                                       for b in chain})
+                          "e", [round(x_, 2) for x_ in e], "seg", seg, round(ou, 3))
                 prev_q, prev_t = qs, t
             finally:
                 for b, m in kept.items():
@@ -513,16 +701,84 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 bpy.context.view_layer.update()
         if not hold and ext[-1]["seconds"] <= keys[-1]["seconds"]:  # no way out: the frame after must not jump
             _frame(scene, times[-1] + 1.0 / rate)
-            note_step(world_q(), prev_q, 1.0, times[-1] + 1.0 / rate)
-        if max_step["deg"] > MAX_STEP_DEG:
-            t_at, bone = max_step["at"]
-            seg, _u = armpose.orientation_u(ext, min(t_at, times[-1]))
-            raise MBError("INVALID_PARAMETER", f"The arm would turn {max_step['deg']:.0f} degrees in one frame "
-                          f"(at most {MAX_STEP_DEG:.0f}): too fast to read, it would pop.",
-                          {"field": "payload.keys", "reason": "too_fast", "seconds": t_at, "bone": bone,
-                           "step_deg": round(max_step["deg"], 1), "max_step_deg": MAX_STEP_DEG,
-                           "between_keys": key_index(seg),
-                           "action": "give that move more time (keys farther apart, or longer in_seconds/out_seconds)"})
+            note_step(world_q(), prev_q, 1.0, times[-1] + 1.0 / rate, len(ext) - 1)
+        # every segment that turns too fast, with what would fix it: more time when the turn is just quick, another
+        # elbow direction when one frame flips (a flip does not get slower with more time)
+        for seg in sorted(seg_steps):
+            steps = seg_steps[seg]
+            worst, t_at, bone = max(steps)
+            if worst <= MAX_STEP_DEG:
+                continue
+            typical = sorted(x[0] for x in steps)[len(steps) // 2]
+            # a flip: one frame far above the rest of a segment long enough to tell (a 1-2 frame move is just quick)
+            flip = len(steps) >= 4 and worst > 45.0 and worst > 3.0 * max(typical, 1.0)
+            problems.append(dict({"field": "payload.keys", "reason": "too_fast",
+                                  "message": f"The arm would turn {worst:.0f} degrees in one frame (at most "
+                                             f"{MAX_STEP_DEG:.0f}): too fast to read, it would pop.",
+                                  "seconds": t_at, "bone": bone, "step_deg": round(worst, 1),
+                                  "max_step_deg": MAX_STEP_DEG, "between_keys": key_index(seg),
+                                  "kind": "flip" if flip else "speed",
+                                  "action": ("one frame flips (the elbow swaps sides): change the elbow of a key "
+                                             "around it" if flip else
+                                             "give that move more time (keys farther apart, or longer in_seconds/"
+                                             "out_seconds)")},
+                                 fixes=_speed_fixes(seg, worst, flip, ext, keys, first_real, has_out, times)))
+        if problems:
+            raise _refusal(problems)
+        # 3b. the body, only where the arm comes close to it (bones as capsules first, the mesh there)
+        if meshes:
+            radius = _bone_radii(arm, meshes, dominant)
+            body_bones = [b for b in radius if b not in not_body and b in pbs]
+            r_arm = max([radius[b] for b in radius if b in segments], default=0.15 * reach)
+            margin = 0.05 * reach
+            hits_by_seg: dict[int, dict[str, Any]] = {}
+            for smp in samples:
+                if smp["edge"]:
+                    continue
+                pose = smp["pose"]
+                sh, el, wr = smp["pts"]
+                near = False
+                # the upper arm (past the shoulder joint, which always touches the chest) and the forearm as they will be
+                for a0_, a1_ in ((sh.lerp(el, 0.3), el), (el, wr)):
+                    for bb in body_bones:
+                        b0_, b1_ = _bone_seg(pose, bones, bb)
+                        if _seg_dist(a0_, a1_, b0_, b1_) < r_arm + radius[bb] + margin:
+                            near = True
+                            break
+                    if near:
+                        break
+                if not near:
+                    continue
+                t = smp["t"]
+                _frame(scene, t)
+                kept = {b: pbs[b].matrix_basis.copy() for b in chain}
+                try:
+                    own = crossings()
+                    for b in chain:
+                        _set_rotation(pbs[b], _basis_q(pbs[b]) @ Quaternion(smp["d"][b]))
+                    bpy.context.view_layer.update()
+                    checked.append(t)
+                    new = {a_: sorted(b_ - own.get(a_, set())) for a_, b_ in crossings().items()}
+                    new = {a_: b_ for a_, b_ in new.items() if b_}
+                    if new and smp["seg"] not in hits_by_seg:
+                        seg_bone = next(iter(new))
+                        ki = key_index(smp["seg"])
+                        kfix = ki[1] if smp["seg"] + 1 - first_real < len(keys) else ki[0]
+                        hits_by_seg[smp["seg"]] = {
+                            "field": "payload.keys", "reason": "arm_into_body", "message": "The arm would pass through the body.",
+                            "seconds": round(t, 4), "arm_part": seg_bone, "body_parts": new[seg_bone][:6],
+                            "between_keys": ki,
+                            "action": "move the hand or the elbow away from the body (more out or forward), or add a "
+                                      "key that goes around it",
+                            "fixes": [{"set": {f"keys[{kfix}].elbow": n_}, "why": f"elbow '{n_}' keeps the arm off the body"}
+                                      for n_ in ("out", "back") if armpose.ELBOWS[n_] != tuple(keys[kfix]["elbow"])]}
+                finally:
+                    for b, m in kept.items():
+                        pbs[b].matrix_basis = m
+                    bpy.context.view_layer.update()
+            problems.extend(hits_by_seg[s_] for s_ in sorted(hits_by_seg))
+            if problems:
+                raise _refusal(problems)
     finally:
         for con in muted:
             con.mute = False
@@ -532,6 +788,6 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                        "max_elbow_error_deg": round(max(elbow_err, default=0.0), 3),
                        "forearm_twist_deg": [round(min(twists, default=0.0), 1), round(max(twists, default=0.0), 1)],
                        "max_step_deg_per_frame": round(max_step["deg"], 2),
-                       "body_checked_samples": len(checked), "chest": chest.name if chest else None,
+                       "body_checked_samples": len(checked), "samples": len(times), "chest": chest.name if chest else None,
                        "followers_not_body": sorted(followers)[:20], "measured_on": "evaluated_pose",
                        "forward_world": [round(c, 6) for c in (mw.to_3x3() @ fwd0).normalized()]}}

@@ -1,0 +1,48 @@
+{
+ "file": "mimic_show_naive.blend",
+ "knee_reversed_frames_l": 0,
+ "max_leg_extension_l": 0.985,
+ "max_foot_gap_l": 0.0,
+ "toe_below_ground_l": 0.0,
+ "ankle_below_ground_l": 0.0,
+ "knee_reversed_frames_r": 0,
+ "max_leg_extension_r": 0.994,
+ "max_foot_gap_r": 0.008,
+ "toe_below_ground_r": 0.0,
+ "ankle_below_ground_r": 0.0,
+ "frames_over_40deg": 1,
+ "frames_over_18deg": 76,
+ "worst_steps": [
+  [
+   43.3,
+   396,
+   "hand_l"
+  ],
+  [
+   39.5,
+   39,
+   "lowerarm_r"
+  ],
+  [
+   39.4,
+   397,
+   "hand_l"
+  ],
+  [
+   38.1,
+   38,
+   "lowerarm_r"
+  ],
+  [
+   36.7,
+   439,
+   "hand_l"
+  ],
+  [
+   35.7,
+   438,
+   "hand_l"
+  ]
+ ],
+ "validate_violations": 0
+}

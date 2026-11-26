@@ -47,6 +47,8 @@
         "move_arm",
         "run",
         "jump",
+        "pose_joints",
+        "read_joints",
         "import_visemes",
         "animate_target"
       ]
@@ -604,6 +606,50 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_jump"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "pose_joints"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_pose_joints"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "read_joints"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_read_joints"
           }
         }
       }
@@ -1280,6 +1326,9 @@
         "placement": {
           "$ref": "#/$defs/placement",
           "default": "auto"
+        },
+        "on_impossible": {
+          "$ref": "#/$defs/on_impossible"
         }
       }
     },
@@ -2638,8 +2687,8 @@
           "type": "number",
           "minimum": 0.1,
           "maximum": 1.6,
-          "default": 0.8,
-          "description": "Leg lengths."
+          "default": 0.65,
+          "description": "Leg lengths (schema 1.19: 0.65; it was 0.8, a stride that overreached)."
         },
         "steps_per_second": {
           "type": "number",
@@ -2762,6 +2811,12 @@
         "on_modified": {
           "$ref": "#/$defs/on_modified",
           "default": "error"
+        },
+        "lean_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Schema 1.19. How far the body leans forward from the hips at full walking speed (default 4)."
         }
       }
     },
@@ -2948,6 +3003,9 @@
         "on_modified": {
           "$ref": "#/$defs/on_modified",
           "default": "error"
+        },
+        "on_impossible": {
+          "$ref": "#/$defs/on_impossible"
         }
       }
     },
@@ -3537,6 +3595,206 @@
           "maximum": 1.0,
           "default": 0.5,
           "description": "Schema 1.16. take_off 'both' after a run-up: of the run's speed, how much the body keeps through the gather and the flight (the rest turns into height). The run-up runs faster for a smaller keep."
+        }
+      }
+    },
+    "on_impossible": {
+      "enum": [
+        "refuse",
+        "adjust"
+      ],
+      "default": "refuse",
+      "description": "Schema 1.18. refuse (default): what cannot be done is refused with every problem in details.problems, each with fixes, and details.suggested_changes (verified: with them it passes). adjust: those changes are applied and reported (report.adjusted / warning ADJUSTED)."
+    },
+    "payload_pose_joints": {
+      "type": "object",
+      "description": "Schema 1.19. The body as sliders: keys of joint angles measured from a neutral body (standing straight, arms and legs hanging, feet forward), the same values on any rig (a T-pose arm reads upper_arm out 90). Joints: pelvis (forward, side, twist, shift_forward, shift_left, shift_up), spine / neck / head (forward, side + left, twist + left), clavicle_<side> (up, forward), upper_arm_<side> / thigh_<side> / hand_<side> (forward, out + away from the body, twist + outward), forearm_<side> (bend, twist), shin_<side> (bend), foot_<side> (up + toes up, out). An axis a key leaves out follows the keys that give it, else the animation underneath. Layered over the animation: eased in over in_seconds, held after the last key (or returned over out_seconds). contacts pin a foot where it is when the contact starts: the leg is solved to keep it there. Verified on every sample: a slipping contact or a leg that cannot reach it, a foot under the ground, a knee bending backwards, the hips farther than 0.3 leg from the feet that carry the body, an arm or a leg inside the body (capsules, then the mesh), a bone turning more than 30 degrees in a frame, a value past the joint's limits; refused with fixes (on_impossible).",
+      "required": [
+        "keys"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 400,
+          "items": {
+            "type": "object",
+            "required": [
+              "seconds",
+              "joints"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "joints": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "minimum": -1000,
+                    "maximum": 1000
+                  },
+                  "minProperties": 1,
+                  "description": "Slider values of one joint (axis -> degrees; pelvis shift_* in leg lengths). read_joints lists every joint's axes and limits."
+                }
+              }
+            }
+          }
+        },
+        "mode": {
+          "enum": [
+            "absolute",
+            "add"
+          ],
+          "default": "absolute",
+          "description": "absolute: the values are the pose; add: they are added to the animation underneath (lean a walk's torso, lower its arms)."
+        },
+        "interpolation": {
+          "enum": [
+            "smooth",
+            "ease",
+            "linear"
+          ],
+          "default": "smooth",
+          "description": "smooth: through every key without overshoot; ease: stops at every key; linear."
+        },
+        "in_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 0.3
+        },
+        "out_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 0.3
+        },
+        "after": {
+          "enum": [
+            "hold",
+            "return"
+          ],
+          "default": "hold"
+        },
+        "contacts": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": [
+              "foot",
+              "from_seconds",
+              "to_seconds"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "foot": {
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "from_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "to_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600
+              }
+            }
+          },
+          "description": "Feet on the ground: pinned where they are at from_seconds until to_seconds."
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "description": "This rig's own range per joint (or family: 'upper_arm') and axis: [min, max]."
+        },
+        "check_body": {
+          "type": "boolean",
+          "default": true
+        },
+        "sample_step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "on_impossible": {
+          "$ref": "#/$defs/on_impossible"
+        }
+      }
+    },
+    "payload_read_joints": {
+      "type": "object",
+      "description": "Schema 1.19. The joints' slider values as the scene shows them: at times, or every step_frames from from_seconds to to_seconds; keys ready to edit and send to pose_joints. Also each joint's bones, axes and limits.",
+      "additionalProperties": false,
+      "properties": {
+        "times": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "minItems": 1,
+          "maxItems": 400
+        },
+        "from_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600,
+          "default": 0
+        },
+        "to_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "step_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "default": 4
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 40
         }
       }
     }

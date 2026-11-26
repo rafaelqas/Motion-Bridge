@@ -1,0 +1,66 @@
+{
+ "version": "v2",
+ "plugin": true,
+ "agent_seconds": 72.5,
+ "host_start_seconds": 6.0,
+ "exit_code": 0,
+ "output_exists": true,
+ "total_cost_usd": 0.574554,
+ "num_turns": 12,
+ "duration_ms": 69475,
+ "duration_api_ms": 45191,
+ "is_error": false,
+ "usage": {
+  "input_tokens": 22,
+  "cache_creation_input_tokens": 49604,
+  "cache_read_input_tokens": 492070,
+  "output_tokens": 3961,
+  "output_tokens_details": {
+   "thinking_tokens": 1020
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 49604,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 588,
+    "cache_read_input_tokens": 76811,
+    "cache_creation_input_tokens": 446,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 446
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "model_usage": {
+  "claude-opus-5-5": {
+   "inputTokens": 22,
+   "outputTokens": 3961,
+   "cacheReadInputTokens": 492070,
+   "cacheCreationInputTokens": 49604,
+   "webSearchRequests": 0,
+   "costUSD": 0.574554,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "thinkingTokens": 1020,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 49604,
+   "canonicalModel": "claude-opus-5-5",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "result": "Mimic now walks forward about 60 units (~2.6 m at the rig's scale; its leg is 23.1 units) over **frames 1\u201371** at 24 fps, roughly 2.9 seconds. The animation is committed to the scene.\n\n- **Steps:** four full steps, left foot first, landing at 0.65 s, 1.15 s, 1.65 s and 2.15 s. A fifth half-step at 2.65 s brings the feet back together. Each foot stays planted while it's on the ground (foot error is effectively zero), with heel roll before it lifts and about 2.8 units of clearance in the air.\n- **Hips:** they drop and rise with each step (up to ~1.8 units) and shift over the foot that carries the weight.\n- **Arms:** they swing \u00b122\u00b0 from the shoulders, opposite to the legs.\n- **Torso:** I added a \u00b17\u00b0 chest twist through the four spine bones, peaking as each foot lands, so the chest also turns against the legs.\n- **Head:** I didn't animate it separately, so it rides the 7\u00b0 chest twist rather than being held still. That's a small amount, but it isn't fully locked.\n\nI checked the result once:\n- **Walk solver:** no knees bending backwards, no positions the feet couldn't reach, and no shins passing through each other.\n- **Validator:** it passed, but it sampled 0 frames, so its pass doesn't really confirm much. The walk solver's checks are the meaningful ones.\n- **Not viewed:** I didn't render or watch the motion."
+}

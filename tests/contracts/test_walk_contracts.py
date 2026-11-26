@@ -76,7 +76,8 @@ class WalkContractTests(ContractCase):
         data = self.assertOk(self.walk())
         req = self.backend.requests[0]
         self.assertEqual((req["root"], req["pelvis"], req["legs"]), ("root", "hips", LEGS))
-        self.assertEqual((req["step_length"], req["steps_per_second"]), (0.8, 1.8))  # defaults filled in
+        self.assertEqual((req["step_length"], req["steps_per_second"]), (0.65, 1.8))  # defaults filled in (1.19)
+        self.assertEqual(req["lean_deg"], 4.0)  # schema 1.19: the walk leans a little
         reach = data["plan"]["reaches"][0]
         self.assertEqual(reach["side"], "body")
         self.assertEqual(data["walk"]["end_seconds"], 2.0)
@@ -101,9 +102,33 @@ class WalkContractTests(ContractCase):
         self.assertOk(self.walk(arm_swing_deg=0))
         self.assertEqual(self.backend.swings, [])
 
-    def test_the_travel_stays_so_later_hips_conflict(self):
+    def test_later_hips_continue_from_the_travel(self):  # schema 1.17
+        self.assertOk(self.walk(output="commit"))  # held after 2.0 s (the canned solver's window is 1-2 s)
+        hips = {}
+
+        def solve_hips(request):
+            hips.update(request)
+            chain = [request["pelvis"]]
+            return {"chain": chain, "rotation_modes": {"hips": "QUATERNION"},
+                    "deltas": [{"hips": [1.0, 0.0, 0.0, 0.0]} for _t in request["times"]],
+                    "locations": [{"hips": [0.0, 0.0, -0.1]} for _t in request["times"]], "report": {}}
+        self.backend.solve_hips = solve_hips
+        self.assertOk(self.run_cmd(self.engine, "move_hips", {"offset": {"down": 0.1}, "start_seconds": 5.0,
+                                                               "duration_seconds": 1.0, "output": "commit"},
+                                   character_id="R", operation_id="h"))
+        self.assertIn("hips", hips["keep_layer_bones"])  # solved over the walk's hold
+        resp = self.run_cmd(self.engine, "remove_animation", {"confirm": True}, character_id="R", operation_id="w1")
+        self.assertCode(resp, "INVALID_PARAMETER")
+        self.assertEqual(resp["error"]["details"]["reason"], "has_dependents")
+        self.assertEqual(resp["error"]["details"]["dependents"], ["h"])
+        self.assertOk(self.run_cmd(self.engine, "remove_animation", {"confirm": True}, character_id="R",
+                                   operation_id="h"))
+        self.assertOk(self.run_cmd(self.engine, "remove_animation", {"confirm": True}, character_id="R",
+                                   operation_id="w1"))
+
+    def test_hips_during_the_walk_still_conflict(self):
         self.assertOk(self.walk(output="commit"))
-        resp = self.run_cmd(self.engine, "move_hips", {"offset": {"down": 0.1}, "start_seconds": 5.0,
+        resp = self.run_cmd(self.engine, "move_hips", {"offset": {"down": 0.1}, "start_seconds": 1.5,
                                                         "duration_seconds": 1.0, "output": "commit"},
                             character_id="R", operation_id="h")
         self.assertCode(resp, "CHANNEL_CONFLICT")

@@ -23,6 +23,7 @@ from ..vendor_core.motionbridge_core.errors import MBError
 from . import limb
 from .grasp_solver import _two_bone
 from .look_solver import _basis_q, _set_rotation
+from .reach_layer import held_delta
 from .rig_inspector import armature_object
 
 LAYER = "MB_reach"
@@ -65,9 +66,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     pelvis_tree = {pelvis} | {b.name for b in bones[pelvis].children_recursive}
     mw = arm.matrix_world
     muted = []
+    keep = set(request.get("keep_layer_bones") or ())  # schema 1.17: what earlier walks hold stays on
     for b in chain:
         con = pbs[b].constraints.get(LAYER)
-        if con is not None and not con.mute:
+        if con is not None and not con.mute and b not in keep:
             con.mute = True
             muted.append(con)
     saved = scene.frame_current
@@ -83,14 +85,16 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         for t, w in zip(request["times"], weights):
             frame = scene.frame_start + t * scene.render.fps / scene.render.fps_base
             scene.frame_set(int(math.floor(frame)), subframe=frame - math.floor(frame))
-            if w <= 1e-9:  # outside the move: exactly the animation
-                deltas.append({b: [1.0, 0.0, 0.0, 0.0] for b in chain})
-                locations.append({pelvis: [0.0, 0.0, 0.0]})
+            fnow = scene.frame_current + scene.frame_subframe
+            held = {b: held_delta(arm, b, fnow) if b in keep else (Quaternion(), Vector()) for b in chain}
+            if w <= 1e-9:  # outside the move: exactly the animation (and what earlier walks hold)
+                deltas.append({b: list(held[b][0]) for b in chain})
+                locations.append({pelvis: [float(c) for c in held[pelvis][1]]})
                 continue
             v = full_v * w  # the hips' offset at this key; the legs are solved for it
             pose = {pb.name: pb.matrix.copy() for pb in pbs}
             d_local = pose[pelvis].to_3x3().inverted() @ v
-            d: dict[str, list[float]] = {pelvis: [1.0, 0.0, 0.0, 0.0]}
+            d: dict[str, list[float]] = {pelvis: list(held[pelvis][0])}
             shifted = {n: (Matrix.Translation(v) @ m if n in pelvis_tree else m) for n, m in pose.items()}
             model = SimpleNamespace(rest={b.name: b.matrix_local.copy() for b in bones}, pose=shifted,
                                     rest_inv={b.name: b.matrix_local.inverted() for b in bones})
@@ -113,8 +117,15 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             feet_before = {side: mw @ pbs[leg[2]].head for side, leg in legs.items()}
             pelvis_before = mw @ pbs[pelvis].head
             kept = {b: (pbs[b].matrix_basis.copy()) for b in chain}
+            # the deltas replace what earlier walks hold (schema 1.17): measure without that layer, or it counts twice
+            held_off = [pbs[b].constraints[LAYER] for b in chain if b in keep and pbs[b].constraints.get(LAYER) is not None
+                        and not pbs[b].constraints[LAYER].mute]
+            for con in held_off:
+                con.mute = True
             try:
-                pbs[pelvis].matrix_basis = pbs[pelvis].matrix_basis @ Matrix.Translation(d_local)
+                hq, hl = held[pelvis]
+                pbs[pelvis].matrix_basis = (pbs[pelvis].matrix_basis @ Matrix.Translation(hl + hq @ d_local)
+                                            @ hq.to_matrix().to_4x4())
                 for b in chain[1:]:
                     _set_rotation(pbs[b], _basis_q(pbs[b]) @ Quaternion(d[b]))
                 bpy.context.view_layer.update()
@@ -128,9 +139,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             finally:
                 for b, m in kept.items():
                     pbs[b].matrix_basis = m
+                for con in held_off:
+                    con.mute = False
                 bpy.context.view_layer.update()
             deltas.append(d)
-            locations.append({pelvis: [float(c) for c in d_local]})
+            # over a held layer M = T(l) R(q): M @ T(d) = T(l + R d) R(q)
+            locations.append({pelvis: [float(c) for c in (held[pelvis][1] + held[pelvis][0] @ d_local)]})
     finally:
         for con in muted:
             con.mute = False

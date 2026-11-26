@@ -52,6 +52,36 @@ def set_muted(obj: bpy.types.Object, muted: bool) -> list[str]:
     return names
 
 
+def held_delta(obj: bpy.types.Object, bone: str, frame: float):
+    """The layer's delta of a bone at a frame (Quaternion, Vector): what earlier operations add to its own
+    animation there (identity without a layer). An operation that continues from a walk's hold (schema 1.17) writes
+    this where it changes nothing, instead of identity."""
+    from mathutils import Euler, Quaternion, Vector
+    pb = obj.pose.bones[bone]
+    con = pb.constraints.get(CONSTRAINT)
+    q, loc = Quaternion(), Vector()
+    if con is None or con.action is None:
+        return q, loc
+    path = f'pose.bones["{escape_identifier(bone)}"]'
+    curves = {}
+    for layer in con.action.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                for fc in bag.fcurves:
+                    if fc.data_path.startswith(path + "."):
+                        curves[(fc.data_path[len(path) + 1:], fc.array_index)] = fc
+    if ("rotation_quaternion", 0) in curves:
+        q = Quaternion([curves[("rotation_quaternion", i)].evaluate(frame) if ("rotation_quaternion", i) in curves
+                        else (1.0 if i == 0 else 0.0) for i in range(4)]).normalized()
+    elif ("rotation_euler", 0) in curves:
+        q = Euler([curves[("rotation_euler", i)].evaluate(frame) if ("rotation_euler", i) in curves else 0.0
+                   for i in range(3)], pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX")
+                  else "XYZ").to_quaternion()
+    if ("location", 0) in curves:
+        loc = Vector([curves[("location", i)].evaluate(frame) if ("location", i) in curves else 0.0 for i in range(3)])
+    return q, loc
+
+
 def remove_layers(obj: bpy.types.Object) -> list[dict[str, Any]]:
     artifacts: list[dict[str, Any]] = []
     for pb in obj.pose.bones:

@@ -1,0 +1,66 @@
+{
+ "version": "c1",
+ "plugin": false,
+ "agent_seconds": 301.4,
+ "host_start_seconds": 0.0,
+ "exit_code": 0,
+ "output_exists": true,
+ "total_cost_usd": 0.6460534,
+ "num_turns": 8,
+ "duration_ms": 299110,
+ "duration_api_ms": 141578,
+ "is_error": false,
+ "usage": {
+  "input_tokens": 14,
+  "cache_creation_input_tokens": 37960,
+  "cache_read_input_tokens": 363887,
+  "output_tokens": 13477,
+  "output_tokens_details": {
+   "thinking_tokens": 7048
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 37960,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 781,
+    "cache_read_input_tokens": 64107,
+    "cache_creation_input_tokens": 1506,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1506
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "model_usage": {
+  "claude-opus-5-5": {
+   "inputTokens": 14,
+   "outputTokens": 13477,
+   "cacheReadInputTokens": 363887,
+   "cacheCreationInputTokens": 37960,
+   "webSearchRequests": 0,
+   "costUSD": 0.6460534,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "thinkingTokens": 7048,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 37960,
+   "canonicalModel": "claude-opus-5-5",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "result": "I animated Mimic doing a cautious sideways walk along a ledge, four steps to its own left, and saved it to `E:\\MB_walk_test\\c1\\output.blend`. I checked it with numbers from the saved file, not by looking at a render, so I haven't seen how it actually looks.\n\n**Frame range:** 1\u201391 at 24 fps, about 3.8 seconds. I set the scene range to match.\n- Frames 1\u20134: it starts already crouched.\n- Frames 5\u201384: four steps of 20 frames each. Each step moves it about 6.6 units to its left (+X).\n- Frames 85\u201391: it settles and holds the final pose.\n\n**What it does:**\n- **Each step:** the left foot lifts, reaches out and lands (about 8 frames). The weight then moves onto it, and the right foot closes in after it.\n- **Legs:** the knees stay bent the whole time, with the hips about 2.9 units lower than standing. The hips also drop a little more when the feet are wide apart.\n- **Hips and weight:** the hips sway smoothly from side to side, moving the weight onto whichever foot is supporting.\n- **Torso:** upright, with a very slight forward lean.\n- **Arms:** lowered from the T-pose to about 42\u00b0 below horizontal, slightly forward, elbows a little bent. They make small balancing movements, with the arm on the side of the lifted foot rising a bit.\n- **Head:** turned about 22\u00b0 toward the direction of travel and tilted slightly down, as if watching the ledge.\n\n**Check results:**\n- **No sliding:** feet don't move at all while on the ground (largest movement 0.0).\n- **Leg setup:** the leg controls stay exac"
+}

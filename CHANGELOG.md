@@ -3,6 +3,114 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.22.0] — 2026-11-23 (ciclo 22: o corpo como sliders, junto com as operações prontas)
+
+### Adicionado
+- **`pose_joints`** (contrato 1.19): o corpo inteiro como sliders. Chaves com ângulos por junta, medidos a partir de um
+  corpo neutro (braços e pernas pendurados), os mesmos valores em qualquer rig. As juntas são quadril, coluna,
+  pescoço, cabeça, clavículas, braços, antebraços, mãos, coxas, canelas e pés.
+  - Valores absolutos ou somados à animação de baixo (`mode: "add"`).
+  - Interpolação que não passa do valor das chaves.
+  - Entrada e saída suaves; `after` `hold` ou `return`.
+- **Contatos declarados:** `contacts` prende um pé onde ele está quando o contato começa. Uma perna não citada fica
+  com o pé onde a animação de baixo o tem. Pernas com IK (o Mimic) têm o alvo e o polo movidos.
+- **Garantias em cada amostra, recusadas com correções verificadas:**
+  - limite da junta e mais de 30° num quadro;
+  - perna que não alcança o pé preso, pé abaixo do chão e joelho dobrando para trás;
+  - quadril a mais de 0,3 perna dos pés apoiados;
+  - braço no tronco ou uma perna na outra (cápsulas, confirmado na malha).
+- **`read_joints`:** os valores atuais dos sliders, no formato das chaves, e os ossos, eixos e limites de cada junta.
+- **O `walk` devolve `contacts`**, para revisar a caminhada com sliders.
+
+  Veja o [ADR-025](docs/ADR/ADR-025-corpo-como-sliders.md).
+
+### Alterado
+- **O balanço dos braços do `walk` sai da pose segurada** por uma operação anterior (`walk.arms.<lado>.from`). Antes
+  partia da pose de repouso, e no Mimic os braços ficavam abertos em T. Quando os braços começam erguidos mais de 60°,
+  o `walk` avisa (`ARMS_RAISED`, em `report.arms_raised`) e diz como abaixá-los com `pose_joints`.
+- **O joelho não estala mais no `walk`:**
+  - **o defeito:** nas pernas com IK do Mimic, o joelho ia de 34° dobrado a reto num quadro, a cada pouso;
+  - **as causas:** o alcance de uma perna de IK era medido até a cabeça do pé, 1,2 unidade abaixo da ponta da canela
+    que o IK leva ao alvo; e a perna podia ficar tão reta quanto de pé parado;
+  - **a correção:** o alcance agora é o comprimento dos ossos; no meio da caminhada a perna estica no máximo 97,5% (o
+    joelho fica dobrado uns 20° no pouso); no começo e no fim, parado, a perna fica como o rig tem;
+  - **a garantia:** o `walk` mede o giro do joelho em cada quadro (`report.max_knee_step_deg`) e recusa acima de 30°
+    (`knee_too_fast`). Na corrida e no pulo o limite é 45°, porque ali a perna dobra rápido sem estalar.
+- **O andar padrão:** o passo cai de 0,8 para 0,65 perna; o corpo inclina 4° à frente em torno das articulações do
+  quadril (`lean_deg`, novo no `walk`); e o corpo segue os pés um pouco à frente no tempo.
+- Versões: plugin 0.22.0, motor 0.17.0 e contrato 1.19. Comandos 1.0 a 1.18 continuam válidos. O passo padrão do
+  `walk` mudou, então quem não passar `step_length` anda com passos menores.
+
+## [0.21.0] — 2026-11-22 (ciclo 21: recusas que ensinam e a checagem do corpo que estava cega)
+
+### Adicionado
+- **Recusa com tudo de uma vez** (contrato 1.18): quando `move_arm` ou `grasp_object` recusa, a recusa traz todos
+  os problemas em `details.problems`, e não só o primeiro.
+- **Correções em cada problema** (`fixes`):
+  - a palma que cabe na torção;
+  - o tempo mínimo de entrada ou entre chaves;
+  - a direção do cotovelo que não vira;
+  - uma chave no meio quando duas poses apontam para lados opostos;
+  - o pulso dentro do alcance.
+- **Correções verificadas:** o plugin aplica as correções e resolve de novo, até 8 rodadas. `suggested_changes`
+  traz as que passaram, com `verified: true`.
+- **`on_impossible: "adjust"`:** aplica essas correções em vez de recusar e diz o que mudou (`report.adjusted` e o
+  aviso `ADJUSTED`). O padrão continua sendo recusar.
+- **`grasp_object` recusa a troca antecipada** (`object_handed_off_early`): quando a animação do próprio objeto o
+  entrega à mão antes de os dedos chegarem, o objeto seguia a mão com o deslocamento antigo e teleportava. Era o
+  chapéu do show. A correção sugerida é pegar no momento da troca.
+- **O braço do `grasp_object` não atravessa o corpo no caminho:** o caminho do braço até o objeto é conferido contra
+  o corpo. Quando o caminho reto cruza o corpo, o plugin procura uma pose no meio do caminho que contorna o corpo
+  (`waypoint`, na ida e na volta). Se nenhuma servir, recusa com `arm_through_body`.
+- **Velocidade do `grasp_object`:** um giro de mais de 30° num quadro, na ida ou na volta, é recusado, com a correção
+  em `reach_seconds` ou `return_seconds`.
+- **O lado da mão em `report.hand_side`** (frente, trás ou lado do objeto). A frente é preferida quando passa nas
+  checagens.
+
+  Veja o [ADR-024](docs/ADR/ADR-024-recusas-que-ensinam.md).
+
+### Corrigido
+- **A checagem do braço contra o corpo estava cega no `move_arm`.** O plugin trata como peça mecânica (pistão)
+  todo osso com constraint, e a camada do próprio MotionBridge (`MB_reach`) é uma constraint. Assim, depois da
+  primeira operação de braço, o braço inteiro deixava de ser checado. O benchmark tinha a mesma regra e não pegava
+  o erro. Agora as constraints `MB_*` não contam.
+- **A peça do ombro conta como corpo longe da junta.** O que pende da clavícula (a barra de ombro do robô) era
+  ignorado. Agora conta como corpo a mais de 30% do alcance da junta do ombro.
+- **Correções de tempo respeitam as outras operações:** uma correção que empurraria a janela para cima de outra
+  operação do mesmo braço não é aplicada.
+
+### Alterado
+- **`move_arm` só confere a malha onde o braço chega perto do corpo.** Os ossos viram cápsulas com a grossura medida
+  na malha, e a malha só é medida nesses quadros. As checagens leves (velocidade, viradas) vêm antes, sem malha. Com
+  a checagem do corpo funcionando de verdade, os quatro casos do benchmark levam 4,1/50,0/11,3/41,2 s (antes
+  45,6/82,7/58,7/507,7 s) e passam com zero quadros do braço dentro do corpo, numa medida independente.
+
+  A primeira medida deste ciclo (3,9/46,9/10,7/39,3 s) saiu com a checagem cega, veja "Corrigido".
+- Versões: plugin 0.21.0, motor 0.16.0 e contrato 1.18. Comandos 1.0 a 1.17 continuam válidos, e a recusa mantém
+  os campos de antes no topo de `details`.
+
+## [0.20.0] — 2026-11-22 (ciclo 20: o show do Mimic refeito com o plugin)
+
+### Adicionado
+- `scripts/demo_mimic_show.py`: refaz o show *Mimic Broadway* numa cópia, uma operação do MotionBridge por batida
+  da música. Também retoma a partir de um ponto salvo (`--checkpoint`, `--from-step`).
+- `scripts/render_show_video.py`: renderiza a animação quadro a quadro, com retomada, e junta os quadros com o som
+  da cena num MP4.
+
+### Corrigido
+- **Caminhadas em sequência** (contrato 1.17): uma caminhada segurava o personagem no lugar para sempre, e qualquer
+  `walk`, `run`, `jump` ou `move_hips` depois dela era recusado com `CHANNEL_CONFLICT`. Agora uma operação que
+  começa depois que a caminhada terminou continua de onde ela deixou o personagem.
+  - A operação é calculada sobre a camada da caminhada e registra `continues_from`.
+  - Remover a caminhada antes dela é recusado (`has_dependents`).
+- **Erro do pé:** a verificação dos pés contava duas vezes a camada que ficou segura e acusava um erro que não
+  existia, de até 48 unidades no show.
+- **Mensagem de conflito:** dizia "grasp" para qualquer operação.
+
+### Alterado
+- Versões: plugin 0.20.0, motor 0.15.0 e contrato 1.17. Comandos 1.0 a 1.16 continuam válidos. A diferença é que
+  sequências antes recusadas agora passam.
+
 ## [0.19.0] — 2026-11-22 (ciclo 19: o passo de junta controlado)
 
 ### Adicionado

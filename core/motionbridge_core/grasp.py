@@ -41,6 +41,19 @@ def reach_window(record: dict[str, Any]) -> tuple[float, float]:
     return min(times), max(times)
 
 
+def held_before(existing: Sequence[dict[str, Any]], start: float) -> tuple[set[str], list[str]]:
+    """Bones that earlier operations hold (a walk's root, pelvis and feet keep their last value) and that have
+    finished by ``start``: an operation starting then continues from them (schema 1.17). Returns (bones, operation
+    ids)."""
+    bones: set[str] = set()
+    ops: list[str] = []
+    for r in existing:
+        if r.get("hold_bones") and reach_window(r)[1] <= start + 1e-9:
+            bones |= set(r["hold_bones"])
+            ops.append(r["operation_id"])
+    return bones, ops
+
+
 def _bone_windows(record: dict[str, Any]) -> dict[str, tuple[float, float]]:
     """Per bone, when the record drives it. ``hold_bones`` (a walk's root and legs) keep their last value after the
     record ends: they are taken until the end of time."""
@@ -50,7 +63,11 @@ def _bone_windows(record: dict[str, Any]) -> dict[str, tuple[float, float]]:
 
 
 def reach_conflicts(new: Sequence[dict[str, Any]], existing: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Reaches that would fight: same side with overlapping windows, or a bone both drive at the same time."""
+    """Reaches that would fight: same side with overlapping windows, or a bone both drive at the same time.
+
+    A held bone (a walk's) is taken until the end of time, except by an operation that starts once the holding one
+    has finished: that one continues from the hold (schema 1.17: it is solved over it and records
+    ``continues_from``)."""
     out = []
     for a in new:
         a0, a1 = reach_window(a)
@@ -61,7 +78,10 @@ def reach_conflicts(new: Sequence[dict[str, Any]], existing: Sequence[dict[str, 
                 continue
             b0, b1 = reach_window(b)
             wb = _bone_windows(b)
-            b_end = math.inf if b.get("hold_bones") else b1
+            after = a0 >= b1 - 1e-9  # the new one starts once the old one has finished: it continues from the hold
+            if after:
+                wb = {n: (w0, b1) for n, (w0, _w1) in wb.items()}
+            b_end = math.inf if (b.get("hold_bones") and not after) else b1
             shared = sorted(n for n in set(wa) & set(wb)
                             if wa[n][0] < wb[n][1] - 1e-9 and wb[n][0] < wa[n][1] - 1e-9)
             if (b["side"] == a["side"] and a0 < b_end - 1e-9 and b0 < a_end - 1e-9) or shared:
@@ -216,5 +236,5 @@ def snapshot_values(snapshot: dict[str, Any]) -> list[float]:
     return [float(v) for v in snapshot["rotation_euler"]]
 
 
-__all__ = ["GRIPS", "is_layer", "reach_hash", "reach_window", "reach_conflicts", "reach_values_at", "reach_fcurves",
+__all__ = ["GRIPS", "is_layer", "reach_hash", "reach_window", "reach_conflicts", "held_before", "reach_values_at", "reach_fcurves",
            "reach_data_paths", "chain_data_paths", "layer_delta", "identity_values", "snapshot_values"]

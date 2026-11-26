@@ -49,10 +49,12 @@ from . import ground as gnd_mod
 from . import limb
 from .hips_solver import _leg_mode
 from .look_solver import _basis_q, _target_world
+from .reach_layer import held_delta
 from .rig_inspector import armature_object
 
 LAYER = "MB_reach"
 REACH_MARGIN = 0.985
+KNEE_SOFT = 0.975  # schema 1.19: mid-walk, a leg reaches at most this much of its length (the knee never locks)
 MAX_STRIDE = 1.6  # leg lengths between the ankles when a foot lands
 MAX_RUN_STRIDE = 2.4  # leg lengths: running, the feet land farther apart
 MIN_GAP = 0.5  # of the ankles' distance at the start: closer than this, the feet collide
@@ -542,6 +544,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     chain += [b for b in toe_bones.values() if b not in chain]
     reach = {side: (bones[s].head_local - bones[t].head_local).length + (bones[f].head_local - bones[s].head_local).length
              for side, (t, s, f) in legs.items()}
+    for side, (t_, s_, f_) in legs.items():  # schema 1.19: an IK leg reaches with the shin's tail
+        con_ = _ik_of(arm, s_)
+        if con_ is not None and con_.use_tail and side not in solved:
+            reach[side] = min(reach[side], (bones[s_].head_local - bones[t_].head_local).length + bones[s_].length)
     leg_len = sum(reach.values()) / 2
     up = (mw.inverted().to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
     fwd = Vector(request["forward"])
@@ -549,9 +555,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     left = up.cross(fwd)
 
     muted = []
+    keep = set(request.get("keep_layer_bones") or ())  # schema 1.17: what earlier walks hold stays on
     for b in chain:
         con = pbs[b].constraints.get(LAYER)
-        if con is not None and not con.mute:
+        if con is not None and not con.mute and b not in keep:
             con.mute = True
             muted.append(con)
     saved = scene.frame_current
@@ -559,6 +566,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         start = float(request["start_seconds"])
         _frame(scene, start)
         pivot = pbs[pelvis].head.copy()
+        # the lean turns the body about the hip joints, so the hips stay over the feet (schema 1.19)
+        hip_pivot = sum((pbs[leg[0]].head for leg in legs.values()), Vector()) / len(legs)
         rate = scene.render.fps / scene.render.fps_base
         swing_fraction = float(request["swing_fraction"])
         given = request.get("footfalls")
@@ -965,7 +974,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             sw = next(sw for sw in sched["swings"][side] if sw["to"] == f["to"])
             return swing_m(side, sw, f["u"], sw["clear"], roll)
 
-        lean = math.radians(float(request["run"]["lean_deg"])) if running else 0.0
+        lean = math.radians(float(request["run"]["lean_deg"]) if running else float(request.get("lean_deg", 0.0)))
         full_speed = plan["advance"] / T if plan["advance"] > 1e-9 else 0.0
 
         def speed_w(t: float) -> float:
@@ -982,9 +991,9 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             cb = C(b["x"], b["y"], b["yaw"], b.get("z", 0.0))
             side_v = Quaternion(up, math.radians(b["yaw"])) @ left
             xp = Matrix.Translation(side_v * (sway_h * b["sway"]) - up * drop) @ cb
-            if lean > 0.0:  # running: the body leans forward from the hips, as much as it is going at full speed
+            if lean > 0.0:  # the body leans forward from the hips, as much as it is going at full speed
                 w = gait._smooth(speed_w(g["t"])) * gait._smooth((g["t"] - start) / (0.5 * T)) * gait._smooth((end - g["t"]) / (0.5 * T))
-                hp = xp @ pivot
+                hp = xp @ hip_pivot
                 xp = (Matrix.Translation(hp) @ Quaternion(side_v, lean * w).to_matrix().to_4x4()
                       @ Matrix.Translation(-hp) @ xp)
             return cb, xp
@@ -996,11 +1005,14 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             pose = {n: pbs[n].matrix.copy() for n in {pelvis, *effector.values()} | {x for leg in legs.values() for x in leg}}
             _cb, xp = body_x(g, 0.0)
             worst = 0.0
+            mid = gait._smooth((g["t"] - start) / (0.5 * T)) * gait._smooth((end - g["t"]) / (0.5 * T))
             for side, (thigh, _shin, foot) in legs.items():
                 et = effector_target(side, g)
                 foot_t = (et @ pose[effector[side]].inverted() @ pose[foot]).translation
+                standing = (pose[thigh].translation - pose[foot].translation).length
+                soft = min(standing, KNEE_SOFT * reach[side])
                 d, bad = _drop_needed((xp @ pose[thigh]).translation, foot_t, reach[side], up,
-                                      (pose[thigh].translation - pose[foot].translation).length)
+                                      standing * (1.0 - mid) + soft * mid)
                 impossible += bad
                 worst = max(worst, d)
             need.append(worst)
@@ -1021,6 +1033,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         model_rest_inv = {b.name: b.matrix_local.inverted() for b in bones}
         deltas, locations = [], []
         foot_err, pelvis_err, reversed_at = [], [], []
+        knee_prev: dict[str, Any] = {}
+        knee_step: list[tuple[float, float, str]] = []
         for g, dz in zip(samples, drop):
             _frame(scene, g["t"])
             pose = {pb.name: pb.matrix.copy() for pb in pbs}
@@ -1068,7 +1082,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                         and ets[side].to_3x3().normalized().to_quaternion().rotation_difference(
                             pose[foot].to_3x3().normalized().to_quaternion()).angle < 1e-6):
                     for b in (thigh, shin, foot):  # nothing moved: exactly the animation (no solver round-off)
-                        d[b] = [1.0, 0.0, 0.0, 0.0]
+                        d[b] = list(held_delta(arm, b, scene.frame_current + scene.frame_subframe)[0]) if b in keep \
+                            else [1.0, 0.0, 0.0, 0.0]
                     continue
                 q = _two_bone(arm, model, [thigh, shin, foot], ets[side], hint)
                 for b in (thigh, shin, foot):
@@ -1095,6 +1110,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                          for side in legs}
             gap0 = {s: (pbs[legs[s][1]].tail - pbs[legs[s][2]].head).length for s in legs if s not in solved}
             kept = {b: pbs[b].matrix_basis.copy() for b in chain}
+            # the deltas replace what earlier walks hold (schema 1.17): measure without that layer, or it counts twice
+            held_off = [pbs[b].constraints[LAYER] for b in chain if b in keep and pbs[b].constraints.get(LAYER) is not None
+                        and not pbs[b].constraints[LAYER].mute]
+            for con in held_off:
+                con.mute = True
             try:
                 for b in chain:
                     m = _basis(pbs[b]) @ Matrix.Translation(Vector(loc.get(b, (0.0, 0.0, 0.0)))) @ Quaternion(d[b]).to_matrix().to_4x4()
@@ -1132,6 +1152,13 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                         if deep - skin0.get((ia, ib), 0.0) > limit:
                             collide(ia, ib, depth=round(deep * scale, 5), max_depth=round(limit * scale, 5),
                                     measured_on="mesh")
+                for s, (thigh, shin, foot) in legs.items():  # the knee's turn per frame, relative to the thigh
+                    rel_q = pbs[thigh].matrix.to_quaternion().inverted() @ pbs[shin].matrix.to_quaternion()
+                    if s in knee_prev:
+                        dq = knee_prev[s][1].rotation_difference(rel_q).angle
+                        frames_ = max(1.0, (g["t"] - knee_prev[s][0]) * rate)
+                        knee_step.append((math.degrees(min(dq, 2 * math.pi - dq)) / frames_, round(g["t"], 4), s))
+                    knee_prev[s] = (g["t"], rel_q)
                 for s, (thigh, shin, foot) in legs.items():  # the knee must never bend the other way
                     ff = limb.front(pbs[foot].head, toe_pos(s, None), up, body_fwd)
                     if limb.reversed_knee(pbs[thigh].head, pbs[shin].head, pbs[foot].head, ff, knee_sign[s], thigh_len[s]):
@@ -1140,6 +1167,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             finally:
                 for b, m in kept.items():
                     pbs[b].matrix_basis = m
+                for con in held_off:
+                    con.mute = False
                 bpy.context.view_layer.update()
             deltas.append(d)
             locations.append(loc)
@@ -1211,6 +1240,9 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                    "toe_points": {s: list(v) for s, v in toes.items()}, "foot_roll_deg": round(math.degrees(roll_max), 2),
                    "foot_roll_limit_deg": {s_: round(math.degrees(v_), 2) for s_, v_ in roll_cap.items()},
                    "leg_length": round(leg_len * scale, 5), "max_foot_error": round(max(foot_err, default=0.0), 6),
+                   "max_knee_step_deg": round(max((k[0] for k in knee_step), default=0.0), 2),
+                   "knee_fast_at": [{"seconds": k[1], "leg": k[2], "deg_per_frame": round(k[0], 1)}
+                                    for k in sorted(knee_step, reverse=True)[:5]],
                    "max_pelvis_error": round(max(pelvis_err, default=0.0), 6), "unreachable_keys": impossible,
                    "max_hips_drop": round(max(drop, default=0.0) * scale, 5),
                    "knee_reversed_keys": len(reversed_at), "knee_reversed_at": reversed_at[:10],

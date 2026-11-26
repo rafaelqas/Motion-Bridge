@@ -348,6 +348,42 @@ sempre no meio do passo. Desde a 1.13, há uma lombada para cada lugar em que o 
 (`report.swing_bulge_peaks`). O rolamento do calcanhar para antes de a pele do pé entrar no chão, medido nos pesos
 da malha (`report.foot_roll_limit_deg`).
 
+## Quando o plugin recusa: correções prontas (contrato 1.18)
+
+Em `move_arm`, `grasp_object` e `pose_joints` (1.19), uma recusa traz:
+- **`details.problems`:** todos os problemas, cada um com `reason`, onde ocorre (chave, segundos, osso) e `fixes`.
+  Cada `fix` é uma mudança no payload (`{"set": {"keys[2].palm": "down"}, "why": "..."}`), da mais útil para a
+  menos útil;
+- **`details.suggested_changes`:** as mudanças que o plugin aplicou e com as quais resolveu de novo. Com
+  `verified: true`, elas passam. Aplique e mande de novo;
+- **o resto como antes:** os campos do primeiro problema no topo (`reason`, `seconds`...).
+
+Para não ter de reenviar, mande `on_impossible: "adjust"`. O plugin aplica essas mudanças e diz o que mudou
+(`report.adjusted` e o aviso `ADJUSTED`). Use quando o tempo ou a pose exata não forem sagrados. Quando forem (um
+golpe na batida da música), deixe recusar e escolha entre as correções.
+
+Tipos de correção:
+- palma que cabe na torção do antebraço;
+- mais tempo de entrada (`in_seconds`) ou entre chaves;
+- outra direção do cotovelo quando um quadro vira;
+- uma chave intermediária quando duas poses apontam para lados opostos (de reto para baixo a reto para cima);
+- pulso dentro do alcance;
+- no `grasp_object`, pegar no momento em que a animação do objeto o entrega à mão (`object_handed_off_early`).
+
+Desde a 1.19, um joelho que giraria mais de 30° num quadro numa caminhada (45° na corrida e no pulo) também é
+recusado (`knee_too_fast`, com `at` e `max_knee_step_deg`): dê passos mais curtos ou mais lentos.
+
+## Encadear caminhadas (contrato 1.17)
+
+Depois de um `walk`, `run` ou `jump`, o personagem fica onde parou. Um `walk`, `run`, `jump` ou `move_hips` que
+começa depois que essa caminhada terminou continua de onde ela o deixou.
+
+- Exemplo: virar no alto da escada, abrir os pés, descer a escada e bater o pé lá embaixo.
+- A operação registra `continues_from`.
+- Para remover a caminhada anterior, remova antes as que dependem dela, da última para a primeira. Senão, vem
+  `has_dependents`.
+- Uma operação que começa no meio da caminhada continua sendo `CHANNEL_CONFLICT`.
+
 ## Posar o braço (`move_arm`, contrato 1.10)
 
 Diga, em cada chave, onde o pulso vai, para onde o cotovelo aponta e para onde vira a palma. O plugin calcula as
@@ -385,6 +421,66 @@ rotações exatas e recusa o que um braço não faz. É preciso ter a mão calib
   - `forearm_twisted` (troque `palm` ou `elbow`), `palm_along_forearm`;
   - `arm_into_body` (o braço atravessaria uma parte do corpo);
   - `too_fast` (mais de 30° num quadro: dê mais tempo ao movimento).
+
+## O corpo como sliders (`pose_joints` e `read_joints`, contrato 1.19)
+
+Para o que as operações prontas não cobrem: uma pose do corpo inteiro, braços abaixados sobre uma caminhada, um
+andar cauteloso, de lado ou encostado na parede. Cada junta tem alguns sliders em graus, medidos a partir de um
+corpo neutro: em pé, reto, braços e pernas pendurados, pés para a frente. O neutro vem do próprio rig, então os
+mesmos valores dão a mesma pose em qualquer modelo. Um braço em T lê `upper_arm out 90`.
+
+```json
+{"schema_version": "1.19", "command_id": "p1", "operation": "pose_joints", "character_id": "Mimic", "operation_id": "bracos",
+ "payload": {"in_seconds": 0.0, "after": "hold", "output": "commit", "keys": [
+   {"seconds": 0.0, "joints": {"upper_arm_left": {"out": 8}, "upper_arm_right": {"out": 8},
+                               "forearm_left": {"bend": 20}, "forearm_right": {"bend": 20}}}]}}
+```
+
+- **Juntas e sliders:**
+
+  | Junta | Sliders |
+  |---|---|
+  | `pelvis` | `forward`, `side`, `twist`, `shift_forward`, `shift_left`, `shift_up` (deslocamentos em comprimentos de perna, a partir da pose de repouso; os deslocamentos também fazem o corpo andar) |
+  | `spine`, `neck`, `head` | `forward`, `side` (+ esquerda), `twist` (+ esquerda), divididos pela cadeia |
+  | `clavicle_<lado>` | `up`, `forward` |
+  | `upper_arm_<lado>`, `thigh_<lado>`, `hand_<lado>` | `forward`, `out` (+ para longe do corpo), `twist` (+ para fora) |
+  | `forearm_<lado>` | `bend` (0 reto, dobra para a frente), `twist` |
+  | `shin_<lado>` | `bend` (dobra para trás) |
+  | `foot_<lado>` | `up` (+ pontas para cima), `out` (+ pontas para fora) |
+
+  `forward` e `out` juntos inclinam na diagonal. Cada junta gira no referencial que o pai carrega: o `bend` do
+  antebraço acompanha o braço.
+- **Leia antes de escrever:** `read_joints` (`times` ou `from_seconds`/`to_seconds`/`step_frames`) devolve os valores
+  atuais no mesmo formato das chaves, e os ossos, eixos e limites de cada junta.
+- **Chaves:** um eixo que a chave não traz segue as outras chaves que o trazem; sem nenhuma, segue a animação de baixo.
+  Entre chaves, `interpolation` `smooth` (padrão: passa por todas, sem passar do valor), `ease` (para em cada uma)
+  ou `linear`. Antes da primeira, entra em `in_seconds`; depois da última, fica (`after: "hold"`) ou volta em
+  `out_seconds` (`"return"`).
+- **`mode: "add"`:** soma à animação de baixo, para corrigir algo por cima, por exemplo inclinar o tronco de uma
+  caminhada.
+- **Contatos:** `contacts: [{foot, from_seconds, to_seconds}]` prende o pé onde ele está quando o contato começa; o
+  plugin resolve a perna para mantê-lo lá. Uma perna que nenhuma chave cita e sem contato fica com o pé onde a
+  animação de baixo o tem, mesmo que o quadril se mova. Pernas com IK (como as do Mimic) têm o alvo e o polo
+  movidos para o IK cair na mesma pose.
+- **Garantias, conferidas em cada amostra** (recusa com correções; `on_impossible: "adjust"` aplica):
+  - `joint_limit`: um valor além do limite da junta (os limites humanos; o rig pode dar os seus em `limits`);
+  - `too_fast`: mais de 30° num quadro;
+  - `leg_out_of_reach`: a perna não alcança o pé preso;
+  - `foot_below_ground`: um pé abaixo de onde fica em repouso;
+  - `knee_reversed`: o joelho dobrando para trás;
+  - `body_off_support`: o quadril a mais de 0,3 perna dos pés apoiados (cairia);
+  - `limb_into_body`: braço no tronco ou uma perna na outra (cápsulas da pele, confirmado na malha).
+
+### Operações prontas e sliders juntos
+
+- **Braços abaixados numa caminhada:** poste os braços com `pose_joints` (`after: "hold"`) e comece o `walk` dali.
+  O balanço sai da pose dos braços (`walk.arms.<lado>.from: "held_pose"`). Se os braços começarem erguidos (um rig
+  em T), o `walk` avisa com `ARMS_RAISED` e diz como abaixá-los.
+- **Corrigir uma caminhada:** por cima, `pose_joints` com `mode: "add"` no tronco, na cabeça e nos braços. Para mexer
+  nas pernas, leia a caminhada com `read_joints` (`from_seconds`, `to_seconds`), remova o `walk` e mande as chaves
+  editadas com `contacts` iguais a `walk.contacts`.
+- **Um andar que não existe pronto** (cauteloso, de lado, de bebê): chaves de `pelvis` (deslocamentos e alturas) e
+  das pernas que se movem, com `contacts` nos pés apoiados. O plugin mantém os pés presos e recusa o que cairia.
 
 ## Via MCP, no Blender aberto (recomendado)
 

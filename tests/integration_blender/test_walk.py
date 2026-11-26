@@ -112,12 +112,36 @@ class WalkInBlenderTests(BlenderTestCase):
         turn = math.degrees(math.atan2(x0.cross(x1).z, x0.dot(x1)))
         self.assertAlmostEqual(turn, 90.0, delta=1.0)
 
-    def test_later_hips_conflict_with_the_travel(self):
+    def test_later_operations_continue_from_the_travel(self):  # schema 1.17
         self.add_legs()
-        self.assertOk(self.walk(distance=self.leg_len))
-        resp = execute("move_hips", {"offset": {"down": 0.1}, "start_seconds": 3.0, "duration_seconds": 0.5,
+        L = self.leg_len
+        data = self.assertOk(self.walk(distance=L))
+        end = frame_of(data["walk"]["end_seconds"])
+        hips_end = self.world(end + 2, "hips")
+        feet_end = {s: self.world(end + 2, f"foot.{s}") for s in "LR"}
+        t0 = data["walk"]["end_seconds"] + 0.3
+        resp = execute("move_hips", {"offset": {"down": 0.1}, "start_seconds": t0, "duration_seconds": 0.6,
                                      "output": "commit"}, character_id="RigA", operation_id="h")
-        self.assertCode(resp, "CHANNEL_CONFLICT")
+        self.assertOk(resp)
+        mid = frame_of(t0 + 0.3)
+        low = self.world(mid, "hips")
+        # it crouches where the walk left it (not back at the start), the feet stay planted there
+        self.assertAlmostEqual(Vector((low.x - hips_end.x, low.y - hips_end.y)).length, 0.0, delta=0.01 * L)
+        self.assertLess(low.z, hips_end.z - 0.05 * L)
+        for s in "LR":
+            self.assertLess((self.world(mid, f"foot.{s}") - feet_end[s]).length, 0.01 * L)
+        after = self.world(frame_of(t0 + 1.0), "hips")
+        self.assertLess((after - hips_end).length, 0.01 * L)  # and stays there afterwards
+        # a second walk continues from there too; removing the first one alone is refused
+        data2 = self.assertOk(self.walk(op="w2", start_seconds=t0 + 1.2, distance=L))
+        moved = self.world(frame_of(data2["walk"]["end_seconds"]) + 2, "hips") - hips_end
+        self.assertAlmostEqual(Vector((moved.x, moved.y)).length, L, delta=0.05 * L)
+        resp = execute("remove_animation", {"confirm": True}, character_id="RigA", operation_id="w")
+        self.assertCode(resp, "INVALID_PARAMETER")
+        self.assertEqual(resp["error"]["details"]["reason"], "has_dependents")
+        resp = execute("move_hips", {"offset": {"down": 0.1}, "start_seconds": 1.0, "duration_seconds": 0.5,
+                                     "output": "commit"}, character_id="RigA", operation_id="h_during")
+        self.assertCode(resp, "CHANNEL_CONFLICT")  # during the walk it still conflicts
 
     # footfalls placed by the agent (schema 1.8); fixture A faces -Y, so its left is +X
     def rel(self, frame, bone, origin):

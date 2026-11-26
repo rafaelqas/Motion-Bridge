@@ -132,6 +132,16 @@ class BlenderBackend(SceneBackend):
 
         return body_solver.solve_rotations(request)
 
+    def solve_joints(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import joint_solver
+
+        return joint_solver.solve(request)
+
+    def read_joints(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import joint_solver
+
+        return joint_solver.read(request)
+
     def solve_wave(self, request: dict[str, Any]) -> dict[str, Any]:
         from . import body_solver
 

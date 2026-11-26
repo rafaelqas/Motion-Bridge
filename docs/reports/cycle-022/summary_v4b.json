@@ -1,0 +1,18 @@
+{
+ "version": "v4",
+ "plugin": true,
+ "agent_seconds": 74.7,
+ "host_start_seconds": 4.5,
+ "exit_code": 0,
+ "output_exists": true,
+ "usage": {
+  "input_tokens": 396242,
+  "cached_input_tokens": 363392,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 1660,
+  "reasoning_output_tokens": 310
+ },
+ "turns": 1,
+ "rate_limits_event": null,
+ "result": "Committed Mimic\u2019s four-step forward walk on frames 1\u201366 at 24 fps. The feet plant as the hips rise, dip, and shift side to side. The torso and arms counter-swing while the head stays steady. I checked the committed motion in MotionBridge."
+}

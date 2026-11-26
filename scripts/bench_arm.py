@@ -155,8 +155,8 @@ def arm_sets(chain):
     sub = {up.name} | {b.name for b in up.children_recursive}
     hand = {chain[2]} | {b.name for b in bones_[chain[2]].children_recursive}
     helpers = set()
-    for pb in pbs:
-        if any(not c.mute and c.influence > 0 for c in pb.constraints):
+    for pb in pbs:  # MotionBridge's own layer does not make a bone a piston
+        if any(not c.mute and c.influence > 0 and not c.name.startswith("MB_") for c in pb.constraints):
             helpers.add(pb.name)
             helpers.update(b.name for b in bones_[pb.name].children_recursive)
     segs = sub - hand - helpers
@@ -174,8 +174,22 @@ def arm_sets(chain):
     return segs, nb
 
 
-def crossings_now(segs, nb):
-    """Pairs (arm bone, body bone) whose surfaces intersect at the current frame."""
+SHOULDER = {}  # chain -> (the shoulder piece: what hangs from the clavicle, the joint's bone)
+
+
+def crossings_now(segs, nb, chain=None):
+    """Pairs (arm bone, body bone) whose surfaces intersect at the current frame. What hangs from the clavicle (a
+    robot's shoulder bar) is body too, away from the shoulder joint."""
+    piece, joint, jr = set(), None, 0.0
+    if chain is not None:
+        up = arm.data.bones[chain[0]]
+        clav = up.parent
+        if clav is not None:
+            sub = {up.name} | {b.name for b in up.children_recursive}
+            piece = ({clav.name} | {b.name for b in clav.children_recursive}) - sub
+        joint = mw @ pbs[chain[0]].head
+        reach_ = (arm.data.bones[chain[1]].head_local - up.head_local).length +             (arm.data.bones[chain[2]].head_local - arm.data.bones[chain[1]].head_local).length
+        jr = 0.3 * reach_ * mw.to_scale()[0]
     dg = bpy.context.evaluated_depsgraph_get()
     av, ap, ao, bv, bp, bo = [], [], [], [], [], []
     for mo in meshes:
@@ -190,7 +204,8 @@ def crossings_now(segs, nb):
                     ap.append(list(range(len(av), len(av) + len(g))))
                     av.extend(co[i] for i in poly.vertices)
                     ao.append(g[0])
-                elif all(x is not None and x not in nb for x in g):
+                elif all(x is not None and x not in nb for x in g) or (
+                        piece and all(x in piece for x in g) and all((co[i] - joint).length > jr for i in poly.vertices)):
                     bp.append(list(range(len(bv), len(bv) + len(g))))
                     bv.extend(co[i] for i in poly.vertices)
                     bo.append(g[0])
@@ -249,9 +264,9 @@ for cmd, info in infos:
                     worst["elbow_snap"], where["elbow_snap"] = snap, {"frame": fr, "side": cmd["side"]}
         prev = (qs, edir, inner)
         if (fr - math.ceil(frame_of(w0))) % 2 == 0:
-            now = crossings_now(segs, nb)
+            now = crossings_now(segs, nb, chain)
             layer_muted(chain, True)
-            own = crossings_now(segs, nb)
+            own = crossings_now(segs, nb, chain)
             layer_muted(chain, False)
             extra = sorted(now - own)
             if extra:

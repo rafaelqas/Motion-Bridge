@@ -23,6 +23,7 @@ from .backend import PoseSnapshot, SceneBackend
 from .curves import EASINGS
 from .errors import MBError
 from .grasp import (
+    held_before,
     chain_data_paths,
     identity_values,
     is_layer,
@@ -49,6 +50,7 @@ from .bodygest import (
     envelope,
     gesture_angles,
 )
+from . import joints as jnt
 from .look import DEFAULT_LIMITS_DEG, LOOK_SIDE, build_layer_record, build_look_record, detect_head_chain, key_times, look_weights, parse_forward
 from .gestures import GESTURES, Beat, HandPose, count_beats, describe_gestures, gesture_pose, wave_beats
 from .hands import FingerControl, channels_to_quaternion, pose_channel_values, quaternion_to_channels
@@ -87,7 +89,9 @@ AVAILABLE_OPERATIONS = (
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
     "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run", "jump",
+    "pose_joints", "read_joints",
 )
+KNEE_STEP_LIMIT_DEG = {"walk": 30.0, "fast": 45.0}  # schema 1.19: per frame, relative to the thigh
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
 MAX_PLANS = 64
 MAX_CLIPS_PER_PLAN = 256
@@ -682,7 +686,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -937,9 +941,6 @@ class Engine:
         if rt.finger(side, "thumb").opposition is None:
             raise MBError("RIG_NOT_CALIBRATED", "The thumb has no opposition calibration (profile 1.0).",
                           {"side": side, "action": "calibrate_rig with mode 'extend_saved'"})
-        t_grasp = float(payload["grasp_seconds"])
-        t_reach = max(0.0, t_grasp - float(payload["reach_seconds"]))
-        close = min(float(payload["close_seconds"]), t_grasp) or min(0.05, float(payload["close_seconds"]))
         side_doc = profile["sides"][side]
         fingers = {f: list(side_doc["fingers"][f]["joints"]) for f in mapped}
 
@@ -949,11 +950,23 @@ class Engine:
             controls["thumb"] = FingerControl(thumb.curl, 0.0, float(opposition))
             return {v.bone: list(v.values) for v in pose_channel_values(rt, side, controls)}
 
-        request = {"character_id": cid, "side": side, "object": payload["object"], "seconds": t_grasp,
-                   "grip": payload["grip"], "hand_bone": side_doc["hand_bone"], "fingers": fingers,
-                   "contacts": side_doc.get("contacts", {}), "palm_normal_armature": side_doc.get("palm_normal_armature"),
-                   "attach": bool(payload["attach"]), "finger_pose": finger_pose}
-        solution = self.backend.solve_grasp(request)
+        def solve(p: dict[str, Any]) -> dict[str, Any]:
+            t_g = float(p["grasp_seconds"])
+            sol = self.backend.solve_grasp({
+                "character_id": cid, "side": side, "object": p["object"], "seconds": t_g, "grip": p["grip"],
+                "hand_bone": side_doc["hand_bone"], "fingers": fingers, "contacts": side_doc.get("contacts", {}),
+                "palm_normal_armature": side_doc.get("palm_normal_armature"), "attach": bool(p["attach"]),
+                "finger_pose": finger_pose, "reach_start_seconds": max(0.0, t_g - float(p["reach_seconds"])),
+                "forward": self._forward_of(cid)})
+            self._check_grasp_speed(cid, sol, p)
+            return sol
+
+        solution, payload, changes = self._solve_fixing(ctx, payload, solve)
+        t_grasp = float(payload["grasp_seconds"])
+        t_reach = max(0.0, t_grasp - float(payload["reach_seconds"]))
+        close = min(float(payload["close_seconds"]), t_grasp) or min(0.05, float(payload["close_seconds"]))
+        if changes:
+            ctx.warn("ADJUSTED", f"{len(changes)} change(s) made so the grasp can be done.", {"adjusted": changes})
         op = ctx.operation_id or f"grasp_{side}_" + hashlib.sha256(payload["object"].encode("utf-8")).hexdigest()[:8]
         curls = {f: round(float(c), 4) for f, c in solution["fingers"]["curls"].items() if f in fingers}
         opposition = round(float(solution["fingers"]["opposition"]), 4)
@@ -993,9 +1006,21 @@ class Engine:
             start_values = {b: snapshot_values(dict(start[b], rotation_mode=modes[b])) for b in chain}
         keys = [{"seconds": round(t_reach, 6), "bones": start_values}, {"seconds": round(t_grasp, 6), "bones": target_values}]
         hold, back = float(payload["hold_seconds"]), float(payload["return_seconds"])
+        way = solution.get("waypoint")  # schema 1.18: around the body, through a pose halfway
+        way_values = None
+        if way is not None:
+            t_mid = t_reach + way["u"] * (t_grasp - t_reach)
+            way_values = {b: [round(float(v), 7) for v in way["arm"][b]["values"]] for b in chain}
+            if layer:
+                base_mid = self.backend.read_pose_at(cid, chain, t_mid)
+                way_values = {b: [round(float(v), 7) for v in layer_delta(
+                    snapshot_values(dict(base_mid[b], rotation_mode=modes[b])), way_values[b], modes[b])] for b in chain}
+            keys.insert(1, {"seconds": round(t_mid, 6), "bones": way_values})
         if back > 0:
             if hold > 0:
                 keys.append({"seconds": round(t_grasp + hold, 6), "bones": target_values})
+            if way_values is not None:
+                keys.append({"seconds": round(t_grasp + hold + back * (1.0 - way["u"]), 6), "bones": way_values})
             keys.append({"seconds": round(t_grasp + hold + back, 6), "bones": start_values})
         attach = None
         if payload["attach"]:
@@ -1017,7 +1042,59 @@ class Engine:
                            "report": reach["report"]}
         if layer:
             result["grasp"]["layered_over"] = reach["layered_over"]
+        if changes:
+            result["grasp"]["adjusted"] = changes
         return result
+
+    MAX_ARM_STEP_DEG = 30.0  # per frame, as move_arm and validate_animation
+
+    def _check_grasp_speed(self, cid: str, sol: dict[str, Any], p: dict[str, Any]) -> None:
+        """The reach and the return are eased moves between poses (the arm as animated, the way around the body, the
+        hold): each bone peaks at 1.5 times its average turn. A move that would turn a bone more than MAX_ARM_STEP_DEG
+        in one frame is refused, with the reach or return time that would do (schema 1.18)."""
+        chain = list(sol["chain"])
+        t_g = float(p["grasp_seconds"])
+        t_r = max(0.0, t_g - float(p["reach_seconds"]))
+        rate = self.backend.time_map().rate
+        start = self.backend.read_pose_at(cid, chain, t_r)
+        q0 = {b: channels_to_quaternion(snapshot_values(dict(start[b], rotation_mode=sol["arm"][b]["rotation_mode"])),
+                                        sol["arm"][b]["rotation_mode"]) for b in chain}
+        qt = {b: channels_to_quaternion(sol["arm"][b]["values"], sol["arm"][b]["rotation_mode"]) for b in chain}
+        poses = [q0]
+        way = sol.get("waypoint")
+        u = float(way["u"]) if way else 1.0
+        if way:
+            poses.append({b: channels_to_quaternion(way["arm"][b]["values"], way["arm"][b]["rotation_mode"]) for b in chain})
+        poses.append(qt)
+
+        def peak(seconds: float) -> float:
+            """The fastest bone turn per frame over a way through ``poses`` taking ``seconds``."""
+            worst = 0.0
+            for i, (a_, b_) in enumerate(zip(poses, poses[1:])):
+                share = (u if i == 0 else 1.0 - u) if way else 1.0
+                frames = max(seconds * share * rate, 1e-6)
+                for bone in chain:
+                    worst = max(worst, 1.5 * math.degrees(mu.q_angle(a_[bone], b_[bone])) / frames)
+            return worst
+
+        problems = []
+        for field, seconds in (("reach_seconds", float(p["reach_seconds"])), ("return_seconds", float(p["return_seconds"]))):
+            if seconds <= 0:
+                continue
+            w = peak(seconds)
+            if w > self.MAX_ARM_STEP_DEG:
+                need = math.ceil(seconds * w / self.MAX_ARM_STEP_DEG * 20.0) / 20.0
+                problems.append({"field": f"payload.{field}", "reason": "too_fast",
+                                 "message": f"The arm would turn {w:.0f} degrees in one frame (at most "
+                                            f"{self.MAX_ARM_STEP_DEG:.0f}) on its way {'to' if field == 'reach_seconds' else 'back from'} "
+                                            "the object: it would pop.",
+                                 "step_deg": round(w, 1), "max_step_deg": self.MAX_ARM_STEP_DEG,
+                                 "action": f"a longer {field}",
+                                 "fixes": [{"set": {field: need}, "why": f"{field} {need:.2f} s"}]})
+        if problems:
+            p0 = problems[0]
+            raise MBError("INVALID_PARAMETER", p0["message"], dict({k: v for k, v in p0.items() if k != "message"},
+                                                                   problems=problems))
 
     def _op_look_at(self, ctx: Ctx) -> dict[str, Any]:
         """Eyes, head and neck turn toward a target over a time window (schema 1.3).
@@ -1178,6 +1255,105 @@ class Engine:
                         "full_seconds": [round(full_from, 6), round(full_until, 6)], "report": report}
         return result
 
+    MAX_FIX_ROUNDS = 8
+
+    @staticmethod
+    def _set_path(payload: dict[str, Any], path: str, value: Any) -> None:
+        """Set ``keys[2].palm`` / ``in_seconds`` in a payload (the paths the solvers' fixes use)."""
+        node: Any = payload
+        parts = [x for x in path.replace("]", "").replace("[", ".").split(".") if x]
+        for i, part in enumerate(parts):
+            last = i == len(parts) - 1
+            key: Any = int(part) if part.isdigit() else part
+            if last:
+                if key in ("hand",) and isinstance(node, dict):
+                    node.pop("point", None)
+                node[key] = value
+            elif isinstance(node, dict) and key not in node:
+                node = node.setdefault(key, {})
+            else:
+                node = node[key]
+
+    def _solve_fixing(self, ctx: Ctx, payload: dict[str, Any], solve: Any,
+                      fits: Any = None) -> tuple[Any, dict[str, Any], list]:
+        """Solve; when it is refused with fixes, apply them and solve again (at most MAX_FIX_ROUNDS), so the answer
+        to the agent is a change that is known to pass (schema 1.18).
+
+        ``payload["on_impossible"]``: "refuse" (default) refuses with every problem and ``suggested_changes`` (the
+        changes that made it pass, verified, or the first fixes when none passed: ``verified`` false); "adjust" applies
+        them and reports them in ``adjusted``. Returns (solution, the payload used, the changes)."""
+        mode = payload.get("on_impossible", "refuse")
+        work = json.loads(json.dumps(payload))
+        changes: list[dict[str, Any]] = []
+        tried: set[str] = set()
+        first: MBError | None = None
+        for _round in range(self.MAX_FIX_ROUNDS + 1):
+            try:
+                solution = solve(work)
+                break
+            except MBError as err:
+                if err.code != "INVALID_PARAMETER" or not isinstance(err.details, dict):
+                    raise
+                first = first or err
+                picked: dict[str, Any] = {}
+                whys = []
+                # key times computed from the same old values must not touch the same keys in one round (they would
+                # undo each other); changes on different keys go together
+                used_keys: set[int] = set()
+                whole = False
+
+                def touched(fix_set: dict[str, Any]) -> set[int] | None:
+                    """The keys whose time a fix changes (None: the whole list or the window)."""
+                    out = set()
+                    for k_ in fix_set:
+                        if k_ in ("keys", "in_seconds", "out_seconds"):
+                            return None
+                        if k_.endswith(".seconds") and k_.startswith("keys["):
+                            out.add(int(k_[5:k_.index("]")]))
+                    return out
+
+                for prob in err.details.get("problems", []):
+                    for fix in prob.get("fixes", []):
+                        sig = json.dumps(fix["set"], sort_keys=True)
+                        if sig in tried:
+                            continue
+                        keys_ = touched(fix["set"])
+                        if keys_ is None or keys_:
+                            near = set() if keys_ is None else {j for i in keys_ for j in (i - 1, i, i + 1)}
+                            if whole or (keys_ is None and used_keys) or (near & used_keys):
+                                break  # this problem waits for the next round
+                            if keys_ is None:
+                                whole = True
+                            else:
+                                used_keys |= keys_
+                        tried.add(sig)
+                        picked.update(fix["set"])
+                        whys.append({"reason": prob.get("reason"), "set": json.loads(json.dumps(fix["set"])),
+                                     "why": fix.get("why")})
+                        break
+                if not picked or _round == self.MAX_FIX_ROUNDS:
+                    if changes or whys:  # what was tried: it did not pass (yet)
+                        first.details["suggested_changes"] = changes + whys
+                        first.details["verified"] = False
+                    raise first
+                before = json.loads(json.dumps(work))
+                for path, value in picked.items():  # a copy: the record of the change must not move with the payload
+                    self._set_path(work, path, json.loads(json.dumps(value)))
+                if fits is not None and not fits(work):
+                    # the change would push the window onto another operation of the same bones: not that one
+                    # (it stays tried), the next alternative instead
+                    work = before
+                    continue
+                changes.extend(whys)
+        if changes and mode != "adjust":
+            assert first is not None
+            first.details["suggested_changes"] = changes
+            first.details["verified"] = True
+            first.details["action"] = ("apply suggested_changes (verified: with them it passes), or send "
+                                       "on_impossible 'adjust' to have them applied")
+            raise first
+        return solution, work, changes
+
     def _op_move_arm(self, ctx: Ctx) -> dict[str, Any]:
         """Pose an arm with keys over time (schema 1.10): where the wrist goes (relative to the shoulder, in the chest
         frame), where the elbow points, which way the palm faces and how the wrist bends.
@@ -1186,29 +1362,54 @@ class Engine:
         over ``out_seconds`` after the last (or holds the last pose), along arcs the host solves like the keys; the host solves every sample on the evaluated scene and refuses what an arm cannot do (out of
         reach, an elbow folded past its limit, a forearm twisted past pronation/supination, the arm inside the body,
         a turn faster than a frame can show)."""
-        payload = ctx.payload
         cid = self._rig(ctx.character_id).character_id
-        side = payload["side"]
+        side = ctx.payload["side"]
         profile, rt, _origin = self._profile(ctx, cid, "saved", (side,))
         side_doc = profile["sides"][side]
-        keys = armpose.check_keys(payload["keys"])
-        hold = payload.get("after", "return") == "hold"
-        start, full_from, full_until, end = armpose.window(keys, float(payload["in_seconds"]),
-                                                           float(payload["out_seconds"]), hold)
         tm = self.backend.time_map()
-        times = key_times(start, max(end, start + 1e-6), tm.rate, int(payload["sample_step_frames"]))
-        times = sorted({round(t, 6) for t in list(times) + [k["seconds"] for k in keys]})
-        weights = [1.0] * len(times)  # the window's edges are the animation itself (the solver's way in / out)
         bases = [rt.finger(side, f).joints[0].bone for f in FINGERS if f != "thumb" and rt.finger(side, f) is not None]
         op = ctx.operation_id or f"arm_{side}_" + hashlib.sha256(
-            json.dumps(payload["keys"], sort_keys=True).encode("utf-8")).hexdigest()[:8]
+            json.dumps(ctx.payload["keys"], sort_keys=True).encode("utf-8")).hexdigest()[:8]
         self._cancel_character_preview(ctx, cid)
-        solution = self.backend.solve_arm_pose({
-            "character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "finger_bases": bases,
-            "palm_normal": side_doc.get("palm_normal_armature"), "keys": keys, "times": times,
-            "after": "hold" if hold else "return", "forward": self._forward_of(cid)})
+        frame: dict[str, Any] = {}
+
+        def solve(p: dict[str, Any]) -> dict[str, Any]:
+            keys = armpose.check_keys(p["keys"])
+            hold = p.get("after", "return") == "hold"
+            start, full_from, full_until, end = armpose.window(keys, float(p["in_seconds"]), float(p["out_seconds"]),
+                                                               hold)
+            times = key_times(start, max(end, start + 1e-6), tm.rate, int(p["sample_step_frames"]))
+            times = sorted({round(t, 6) for t in list(times) + [k["seconds"] for k in keys]})
+            frame.update(keys=keys, hold=hold, start=start, full_from=full_from, full_until=full_until, end=end,
+                         times=times)
+            return self.backend.solve_arm_pose({
+                "character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "finger_bases": bases,
+                "palm_normal": side_doc.get("palm_normal_armature"), "keys": keys, "times": times,
+                "after": "hold" if hold else "return", "forward": self._forward_of(cid)})
+
+        state0, _c0 = self._committed(cid)
+        others = [r for r in self._state_reaches(state0) if r["operation_id"] != op and r["side"] == side]
+
+        def fits(p: dict[str, Any]) -> bool:
+            """The window of these keys does not run into another operation of this arm (a fix lengthening the way
+            in or out must not)."""
+            try:
+                ks = armpose.check_keys(p["keys"])
+            except MBError:
+                return True
+            s0, _f, _u, s1 = armpose.window(ks, float(p["in_seconds"]), float(p["out_seconds"]),
+                                            p.get("after", "return") == "hold")
+            return not any(s0 < reach_window(r)[1] - 1e-9 and reach_window(r)[0] < s1 - 1e-9 for r in others)
+
+        solution, payload, changes = self._solve_fixing(ctx, ctx.payload, solve, fits)
+        keys, hold, times = frame["keys"], frame["hold"], frame["times"]
+        start, full_from, full_until, end = frame["start"], frame["full_from"], frame["full_until"], frame["end"]
+        weights = [1.0] * len(times)  # the window's edges are the animation itself (the solver's way in / out)
         chain = list(solution["chain"])
         report = dict(solution.get("report", {}))
+        if changes:  # on_impossible 'adjust': what was changed so it could be done
+            report["adjusted"] = changes
+            ctx.warn("ADJUSTED", f"{len(changes)} change(s) made so the arm can do it.", {"adjusted": changes})
         record = build_layer_record(op, "arm", side, "move_arm", chain, solution["rotation_modes"], times,
                                     solution["deltas"], weights, report)
         record["grasp_seconds"] = round(full_from, 6)
@@ -1245,9 +1446,11 @@ class Engine:
         # The legs are solved for the hips' actual offset at each key (offset x weight): a leg solution for half the
         # offset is not half the full solution, so easing the deltas afterwards would make the feet slide.
         weights = window_weights(times, start, start + ease_in, end - ease_out, end)
+        held_bones, held_ops = held_before(self._state_reaches(_state), start)
         solution = self.backend.solve_hips({
             "character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "offset": offset,
             "forward": self._forward_of(cid), "times": times, "weights": weights, "plant_feet": bool(payload["plant_feet"]),
+            "keep_layer_bones": sorted(held_bones),  # schema 1.17: over what an earlier walk holds
         })
         self._refuse_reversed_knees(solution.get("report", {}))
         report = dict(solution.get("report", {}))
@@ -1258,6 +1461,7 @@ class Engine:
         full = [t for t, w in zip(times, weights) if w >= 1.0 - 1e-9]
         record["grasp_seconds"] = full[0] if full else round(start + ease_in, 6)  # first key at full strength
         record["offset"] = offset
+        record["continues_from"] = held_ops if held_bones & set(solution["chain"]) else []
         record["hash"] = reach_hash(record)
         if report.get("stretched_keys"):
             ctx.warn("LEG_OUT_OF_REACH", f"A leg cannot reach its planted foot at {report['stretched_keys']} key(s); "
@@ -1324,6 +1528,158 @@ class Engine:
         return self._rotation_layer(ctx, cid, "torso", "spine", "torso", times, parts,
                                     {"spine": spine, "applied_deg": wanted, "clamped": clamped},
                                     profile, rt, [], start + ease_in)
+
+    def _joint_table(self, rig: Any) -> list[dict[str, Any]]:
+        """The joints this rig has (schema 1.19), parents first."""
+        try:
+            body = detect_body(rig)
+            pelvis, legs = body["pelvis"], {s: l for s, l in body["legs"].items() if len(l) == 3}
+        except MBError:
+            pelvis, legs = None, {}
+        try:
+            head = detect_head_chain(rig)
+            neck, head_b = list(head["neck"]), head["head"]
+        except MBError:
+            neck, head_b = [], None
+        try:
+            spine = detect_spine(rig)
+        except MBError:
+            spine = []
+        arms: dict[str, dict[str, str | None]] = {}
+        for side in ("left", "right"):
+            upper = self._upper_arm(rig, side)
+            if not upper:
+                continue
+            fore = self._forearm(rig, side, upper)
+            hand = None
+            if fore:
+                kids = [c for c in rig.bone(fore).children if "twist" not in c.lower() and "roll" not in c.lower()]
+                named = [c for c in kids if "hand" in c.lower() or "wrist" in c.lower()]
+                hand = sorted(named or kids, key=len)[0] if (named or kids) else None
+            arms[side] = {"upper": upper, "fore": fore, "hand": hand, "clavicle": clavicle_of(rig, upper)}
+        return jnt.joint_table(pelvis, legs, spine, neck, head_b, arms)
+
+    def _op_pose_joints(self, ctx: Ctx) -> dict[str, Any]:
+        """The body as sliders (schema 1.19): keys of joint angles measured from a neutral body (standing, arms and
+        legs hanging), on any joint, eased in from the animation underneath and held (or returned). Contacts pin a
+        foot; the host verifies every sample (contacts, ground, knees, the hips over the feet, limbs out of the body,
+        30 degrees per frame) and what fails comes back with verified fixes."""
+        payload = ctx.payload
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        state, committed = self._committed(cid)
+        profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+        table = self._joint_table(rig)
+        by = {j["name"]: j for j in table}
+        legs = {side: [by[f"{n}_{side}"]["bones"][0] for n in ("thigh", "shin", "foot")]
+                for side in ("left", "right") if f"thigh_{side}" in by}
+        arms = {side: [by[n]["bones"][0] for n in (f"upper_arm_{side}", f"forearm_{side}", f"hand_{side}") if n in by]
+                for side in ("left", "right") if f"upper_arm_{side}" in by}
+        torso = [b for n in ("pelvis", "spine", "neck", "head") if n in by for b in by[n]["bones"]]
+        tm = self.backend.time_map()
+        mode = payload.get("mode", "absolute")
+        how = payload.get("interpolation", "smooth")
+        op = ctx.operation_id or "pose_" + hashlib.sha256(json.dumps(
+            {k: payload.get(k) for k in sorted(payload) if k not in ("output", "on_conflict", "on_modified")},
+            sort_keys=True, default=str).encode("utf-8")).hexdigest()[:8]
+        self._cancel_character_preview(ctx, cid)
+        frame: dict[str, Any] = {}
+
+        def solve(p: dict[str, Any]) -> dict[str, Any]:
+            keys = p["keys"]
+            contacts = p.get("contacts") or []
+            jnt.check_names(keys, table, contacts)
+            limits = jnt.limits_for(table, p.get("limits"))
+            static = jnt.limit_problems(keys, limits)
+            if static:
+                raise jnt.refusal(static)
+            hold = p.get("after", "hold") == "hold"
+            start, first, last, end = jnt.window(keys, float(p["in_seconds"]), float(p["out_seconds"]), hold)
+            span = max([end] + [float(c["to_seconds"]) for c in contacts])  # the contacts are checked to their end
+            # one key, nothing to ease in from: a pose at an instant (an operation starting then continues from it)
+            times = key_times(start, span, tm.rate, int(p["sample_step_frames"])) if span > start + 1e-6 else [start]
+            extra = [float(k["seconds"]) for k in keys] + [float(c[x]) for c in contacts
+                                                          for x in ("from_seconds", "to_seconds") if start <= c[x] <= span]
+            times = sorted({round(t, 6) for t in list(times) + extra})
+            names = {n for k in keys for n in (k.get("joints") or {})}
+            for c in contacts:
+                names |= {f"thigh_{c['foot']}", f"shin_{c['foot']}", f"foot_{c['foot']}"}
+            involved = [j for j in table if j["name"] in names]
+            tr = jnt.tracks(keys)
+            values = []
+            for t in times:
+                row: dict[str, dict[str, float]] = {}
+                for (name, axis), (ts, vs) in tr.items():
+                    row.setdefault(name, {})[axis] = jnt.value_at(ts, vs, t, how)
+                values.append(row)
+            weights = [jnt.weight(t, start, first, last, end, hold) for t in times]
+            held_bones, held_ops = held_before(self._state_reaches(state), start)
+            request = {"character_id": cid, "forward": self._forward_of(cid), "table": table, "joints": involved,
+                       "legs": legs, "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": times,
+                       "values": values, "weights": weights, "mode": mode, "contacts": contacts,
+                       "keep_layer_bones": sorted(held_bones), "arms": arms, "torso_bones": torso,
+                       "check_body": bool(p.get("check_body", True))}
+            solution = self.backend.solve_joints(request)
+            if solution.get("problems"):
+                raise jnt.refusal(jnt.fixes_for(solution["problems"], p, limits))
+            frame.update(times=times, start=start, first=first, end=span, hold=hold, held=(held_bones, held_ops),
+                         involved=involved)
+            return solution
+
+        solution, payload, changes = self._solve_fixing(ctx, payload, solve)
+        times = frame["times"]
+        report = dict(solution.get("report", {}))
+        if changes:
+            report["adjusted"] = changes
+            ctx.warn("ADJUSTED", f"{len(changes)} change(s) made so the pose can be done.", {"adjusted": changes})
+        chain = list(solution["chain"])
+        record = build_layer_record(op, "pose", f"pose:{op}", "pose_joints", chain, solution["rotation_modes"], times,
+                                    solution["deltas"], [1.0] * len(times), report,
+                                    solution["locations"] if solution.get("located") else None)
+        record["grasp_seconds"] = round(frame["first"], 6)
+        if frame["hold"]:
+            record["hold_bones"] = chain
+        held_bones, held_ops = frame["held"]
+        record["continues_from"] = held_ops if held_bones & set(chain) else []
+        record["hash"] = reach_hash(record)
+        result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result["pose_joints"] = {"operation_id": op, "window_seconds": [round(frame["start"], 6), round(frame["end"], 6)],
+                                 "joints": {j["name"]: j["bones"] for j in frame["involved"]},
+                                 "after": "hold" if frame["hold"] else "return", "chain": chain, "report": report}
+        return result
+
+    def _op_read_joints(self, ctx: Ctx) -> dict[str, Any]:
+        """The joints' slider values at times, as the scene shows them (schema 1.19): what the rig's rest pose, an
+        animation or a walk is, in the sliders pose_joints takes (``as_keys``: ready to edit and send back)."""
+        payload = ctx.payload
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        table = self._joint_table(rig)
+        wanted = payload.get("joints")
+        if wanted:
+            unknown = [n for n in wanted if n not in {j["name"] for j in table}]
+            if unknown:
+                raise MBError("INVALID_PARAMETER", f"This rig has no joint {unknown[0]!r}.",
+                              {"field": "payload.joints", "joints": [j["name"] for j in table]})
+        rate = self.backend.time_map().rate
+        if payload.get("times") is not None:
+            times = [float(t) for t in payload["times"]]
+        else:
+            a, b = float(payload.get("from_seconds", 0.0)), float(payload.get("to_seconds", payload.get("from_seconds", 0.0)))
+            times = key_times(a, max(b, a), rate, int(payload.get("step_frames", 4))) if b > a else [a]
+        by = {j["name"]: j for j in table}
+        legs = {side: [by[f"{n}_{side}"]["bones"][0] for n in ("thigh", "shin", "foot")]
+                for side in ("left", "right") if f"thigh_{side}" in by}
+        joints = [j for j in table if not wanted or j["name"] in wanted]
+        out = self.backend.read_joints({"character_id": cid, "forward": self._forward_of(cid), "table": table,
+                                        "joints": joints, "legs": legs,
+                                        "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": times})
+        limits = jnt.limits_for(table, None)
+        return {"read_joints": {"keys": out["keys"], "leg_length": out.get("leg_length"), "legs_mode": out.get("legs_mode"),
+                                "joints": {j["name"]: {"bones": j["bones"], "axes": list(jnt.joint_axes(j)),
+                                                       "limits": {a: list(v) for a, v in limits[j["name"]].items()}}
+                                           for j in joints}}}
 
     def _op_body_gesture(self, ctx: Ctx) -> dict[str, Any]:
         """A whole-body gesture by intent (schema 1.6): nod, shake, tilt, shrug, wave."""
@@ -1482,6 +1838,8 @@ class Engine:
                         ("step_length", "steps_per_second", "swing_fraction", "lift", "sway", "crouch",
                          "max_turn_per_step_deg", "foot_roll_deg")})
         request["gait"] = gait_name
+        if not running and not jumping:
+            request["lean_deg"] = float(payload.get("lean_deg", WALK_DEFAULTS["lean_deg"]))
         if running:
             contact = float(payload.get("contact_fraction", RUN_DEFAULTS["contact_fraction"]))
             request["swing_fraction"] = 2.0 - contact  # each foot is in the air the rest of its two steps
@@ -1514,8 +1872,21 @@ class Engine:
                                   {"field": "payload.distance"})
         request.update({"character_id": cid, "pelvis": body["pelvis"], "legs": body["legs"], "root": root,
                         "forward": self._forward_of(cid), "sample_step_frames": int(payload["sample_step_frames"])})
+        held_bones, held_ops = held_before(self._state_reaches(state), float(payload["start_seconds"]))
+        request["keep_layer_bones"] = sorted(held_bones)  # schema 1.17: it starts where an earlier walk left it
         solution = self.backend.solve_walk(request)
         self._refuse_reversed_knees(solution.get("report", {}))
+        # schema 1.19: a knee turning faster than a frame can show is not written either (a walk's knees are slow;
+        # running and jumping legs fold fast, smoothly)
+        knee_limit = KNEE_STEP_LIMIT_DEG["walk" if gait_name == "walk" else "fast"]
+        fast = [k for k in solution.get("report", {}).get("knee_fast_at") or [] if k["deg_per_frame"] > knee_limit]
+        solution.setdefault("report", {})["knee_fast_at"] = fast
+        if fast:
+            raise MBError("SOLVER_FAILED", f"A knee would turn {fast[0]['deg_per_frame']:g} degrees in one frame "
+                          f"(at most {knee_limit:g} for a {gait_name}); nothing was written.",
+                          {"reason": "knee_too_fast", "at": fast, "max_knee_step_deg":
+                           solution["report"].get("max_knee_step_deg"),
+                           "action": "slower or shorter steps (steps_per_second, step_length), or more crouch"})
         if solution.get("report", {}).get("unreachable_keys"):
             raise MBError("SOLVER_FAILED", "A leg cannot reach its foot even with the hips lowered; nothing was written.",
                           {"reason": "leg_out_of_reach", "keys": solution["report"]["unreachable_keys"],
@@ -1547,7 +1918,8 @@ class Engine:
                     continue
                 parts.append({"bones": [upper], "shares": [1.0],
                               "components": [{"axis": "left", "angles": [-amp * v for v in solution["arms"][side]]}]})
-                arms[side] = {"swing": True, "bone": upper, "amplitude_deg": amp}
+                arms[side] = {"swing": True, "bone": upper, "amplitude_deg": amp,
+                              "from": "held_pose" if upper in held_bones else "animation"}
                 fore = self._forearm(rig, side, upper)
                 if bend > 0 and fore:  # running: the elbows bend (the forearm comes forward), in and out over a step
                     ease = float(solution["plan"].get("step_seconds", 0.3))
@@ -1559,9 +1931,16 @@ class Engine:
                     parts.append({"bones": [fore], "shares": [1.0],
                                   "components": [{"axis": "left", "angles": [-bend * w(t) for t in times]}]})
                     arms[side]["elbow_bend_deg"] = bend
+        raised = self._raised_arms(rig, cid, [s for s, a in arms.items() if a.get("swing") and a.get("from") == "animation"],
+                                   times[0])
+        if raised:  # schema 1.19: a T-pose arm would swing out to the side; say so and how to put it down
+            report["arms_raised"] = raised
+            ctx.warn("ARMS_RAISED", "The arms are raised (" + ", ".join(f"{s} upper_arm out {v:g}" for s, v in raised.items())
+                     + "): they swing from there. To walk with the arms down, pose them first with pose_joints "
+                     "(e.g. upper_arm out 8, forearm bend 20, after 'hold') and start the walk then.", {"arms": raised})
         if parts:
             swing = self.backend.solve_rotations({"character_id": cid, "times": times, "forward": self._forward_of(cid),
-                                                  "parts": parts})
+                                                  "parts": parts, "keep_layer_bones": sorted(held_bones)})
             for b in swing["chain"]:
                 if b not in chain:
                     chain.append(b)
@@ -1572,14 +1951,58 @@ class Engine:
         record = build_layer_record(op, gait_name, "body", solution["plan"].get("target") or gait_name, chain, modes, times,
                                     deltas, [1.0] * len(times), report, solution["locations"])
         record["hold_bones"] = list(solution["chain"])  # the travel stays after the walk; the arms come back
+        record["continues_from"] = held_ops if held_bones & set(solution["chain"]) else []
         record["grasp_seconds"] = round(solution["end_seconds"], 6)
         record["hash"] = reach_hash(record)
         result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
                                       [record])
         result[gait_name] = {"operation_id": op, "window_seconds": [round(times[0], 6), round(times[-1], 6)],
                           "end_seconds": round(solution["end_seconds"], 6), "plan": solution["plan"], "arms": arms,
-                          "chain": chain, "report": report}
+                          "chain": chain, "report": report,
+                          "contacts": self._gait_contacts(solution["plan"], times[0], solution["end_seconds"])}
         return result
+
+    def _raised_arms(self, rig: Any, cid: str, sides: list[str], t: float) -> dict[str, float]:
+        """The arms that start a walk raised more than 60 degrees out (a T-pose rig), {side: out}."""
+        if not sides:
+            return {}
+        table = self._joint_table(rig)
+        wanted = [j for j in table if j["name"] in {f"upper_arm_{s}" for s in sides}]
+        if not wanted:
+            return {}
+        by = {j["name"]: j for j in table}
+        legs = {side: [by[f"{n}_{side}"]["bones"][0] for n in ("thigh", "shin", "foot")]
+                for side in ("left", "right") if f"thigh_{side}" in by}
+        try:
+            out = self.backend.read_joints({"character_id": cid, "forward": self._forward_of(cid), "table": table,
+                                            "joints": wanted, "legs": legs,
+                                            "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": [t]})
+        except MBError:
+            return {}
+        vals = out["keys"][0]["joints"]
+        return {j["side"]: round(vals[j["name"]].get("out", 0.0), 1) for j in wanted
+                if vals.get(j["name"], {}).get("out", 0.0) > 60.0}
+
+    @staticmethod
+    def _gait_contacts(plan: dict[str, Any], t0: float, t1: float) -> list[dict[str, Any]]:
+        """When each foot is on the ground during a walk / run / jump, in pose_joints' ``contacts`` form (schema
+        1.19): from the start (or a landing) to the next lift (or the end)."""
+        out = []
+        falls = plan.get("footfalls") or []
+        for side in ("left", "right"):
+            mine = sorted((f for f in falls if f.get("foot") == side), key=lambda f: f.get("land_seconds", 0.0))
+            down = t0
+            for f in mine:
+                land = f.get("land_seconds")
+                if land is None:
+                    continue
+                lift = f.get("lift_seconds", land - float(f.get("swing_seconds") or 0.0))
+                if lift > down + 1e-6:
+                    out.append({"foot": side, "from_seconds": round(down, 4), "to_seconds": round(lift, 4)})
+                down = land
+            if t1 > down + 1e-6:
+                out.append({"foot": side, "from_seconds": round(down, 4), "to_seconds": round(t1, 4)})
+        return sorted(out, key=lambda c: (c["from_seconds"], c["foot"]))
 
     @staticmethod
     def _refuse_reversed_knees(report: dict[str, Any]) -> None:
@@ -1844,7 +2267,7 @@ class Engine:
         if changed_reaches and on_conflict != "replace_owned":
             clash = [r["operation_id"] for r in changed_reaches if r["operation_id"] in old_reaches]
             if clash:
-                raise MBError("OPERATION_EXISTS_WITH_DIFFERENT_HASH", f"Grasp {clash[0]!r} already exists with different parameters.",
+                raise MBError("OPERATION_EXISTS_WITH_DIFFERENT_HASH", f"Operation {clash[0]!r} already exists with different parameters.",
                               {"operation_id": clash[0], "action": "use a new operation_id or on_conflict='replace_owned'"})
         kept_reaches = [r for op_id, r in old_reaches.items() if op_id not in plan_reach_ops]
         overlaps = reach_conflicts(plan.reaches, kept_reaches)
@@ -1853,9 +2276,10 @@ class Engine:
                 dropped = {oid for c in overlaps for oid in c["operation_ids"]} - plan_reach_ops
                 kept_reaches = [r for r in kept_reaches if r["operation_id"] not in dropped]
                 committed = [c for c in committed if c.operation_id not in dropped]
-                ctx.warn("CLIPS_REPLACED", f"Removed {len(dropped)} overlapping grasp(s).", {"operation_ids": sorted(dropped)})
+                ctx.warn("CLIPS_REPLACED", f"Removed {len(dropped)} overlapping operation(s).", {"operation_ids": sorted(dropped)})
             else:
-                raise MBError("CHANNEL_CONFLICT", "This grasp overlaps another grasp of the same arm.",
+                raise MBError("CHANNEL_CONFLICT", "This operation overlaps another one on the same bones (arm, legs, head "
+                              "or spine) in the same time window.",
                               {"conflicts": overlaps, "action": "choose other times or on_conflict 'replace_owned'"})
         all_reaches = kept_reaches + [dict(r) for r in plan.reaches]
         old_groups = group_by_operation(committed)
@@ -1987,6 +2411,12 @@ class Engine:
             raise MBError("INVALID_PARAMETER", f"No committed operation {ctx.operation_id!r}.",
                           {"field": "operation_id", "reason": "operation_not_found"})
         self._check_modified(ctx, cid, state, ctx.payload["on_modified"])
+        dependents = sorted(r["operation_id"] for r in reaches if ctx.operation_id in (r.get("continues_from") or []))
+        if dependents:
+            raise MBError("INVALID_PARAMETER", f"Later operations start where {ctx.operation_id!r} leaves the "
+                          "character; removing it alone would make them jump.",
+                          {"field": "operation_id", "reason": "has_dependents", "dependents": dependents,
+                           "action": "remove the dependents first (latest first), then this one"})
         remaining = [c for c in committed if c.operation_id != ctx.operation_id]
         remaining_reaches = [r for r in reaches if r["operation_id"] != ctx.operation_id]
         if ctx.dry_run:

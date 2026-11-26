@@ -92,6 +92,21 @@ class GraspInBlenderTests(BlenderTestCase):
         bpy.context.view_layer.update()
         self.assertCode(self.grasp("plan"), "UNREACHABLE_TARGET")
 
+    def test_an_early_hand_off_is_refused_with_its_fix(self):  # schema 1.18
+        # the animator hands the disc over (it starts moving) 6 frames before the fingers arrive
+        g = frame_of(1.0)
+        self.disc.keyframe_insert("location", frame=1)
+        self.disc.keyframe_insert("location", frame=int(g) - 7)
+        self.disc.location = self.disc.location + Vector((0.0, 0.0, 0.5))
+        self.disc.keyframe_insert("location", frame=int(g) - 6)
+        resp = self.grasp("plan")
+        self.assertCode(resp, "INVALID_PARAMETER")
+        det = resp["error"]["details"]
+        self.assertEqual(det["reason"], "object_handed_off_early")
+        self.assertAlmostEqual(frame_of(det["problems"][0]["fixes"][0]["set"]["grasp_seconds"]), int(g) - 6, places=3)
+        data = self.assertOk(self.grasp("plan", on_impossible="adjust"))
+        self.assertAlmostEqual(frame_of(data["grasp"]["adjusted"][0]["set"]["grasp_seconds"]), int(g) - 6, places=3)
+
     def test_object_with_its_own_animation_gets_an_overlay(self):
         # the animator keeps the disc still until frame 80, then sends it flying at 81
         scene = bpy.context.scene

@@ -37,7 +37,7 @@ from .errors import MBError
 
 SIDES = ("left", "right")
 WALK_DEFAULTS = {
-    "step_length": 0.8,  # leg lengths, distance between successive footfalls
+    "step_length": 0.65,  # leg lengths, distance between successive footfalls (schema 1.19: 0.8 overreached)
     "steps_per_second": 1.8,
     "swing_fraction": 0.8,
     "lift": 0.12,  # leg lengths, foot clearance at the middle of the swing
@@ -46,7 +46,9 @@ WALK_DEFAULTS = {
     "arm_swing_deg": 14.0,
     "foot_roll_deg": 25.0,  # heel-off before the foot lifts
     "max_turn_per_step_deg": 45.0,
+    "lean_deg": 4.0,  # schema 1.19: the body leans forward from the hips at full walking speed
 }
+BODY_LEAD = 0.08  # of a step: how far ahead in time the body follows the feet (schema 1.19)
 MIN_SWING_SECONDS = 0.12  # a foot cannot leave the ground and land again faster than this
 # run (schema 1.11): the same footfalls, with a flight phase (both feet in the air) between them
 RUN_DEFAULTS = {
@@ -813,8 +815,13 @@ def _body_feet(sched: dict[str, Any], t: float) -> dict[str, float]:
     T = sched["step_seconds"]
     n = 12
     x = y = yaw = z = 0.0
+    # the body goes a little ahead of where the feet have been (schema 1.19): over the new foot as it lands
+    lead = 0.0
+    if not sched.get("jump"):  # none at the very start and end: the body leaves and settles exactly where it stands
+        t0, t1 = sched.get("start_seconds", t), sched.get("end_seconds", t)
+        lead = BODY_LEAD * T * _smooth((t - t0) / T) * _smooth((t1 - t) / T)
     for i in range(n + 1):
-        ti = t - T / 2 + T * i / n
+        ti = t + lead - T / 2 + T * i / n
         w = 0.5 if i in (0, n) else 1.0  # trapezoid
         for side in SIDES:
             fx, fy, fyaw, fz = _foot_xy(sched, side, ti)

@@ -22,6 +22,7 @@ must meet it; see ``attach.plan``).
 from __future__ import annotations
 
 import math
+import os
 import time
 from typing import Any, Callable, Sequence
 
@@ -271,6 +272,75 @@ def _first_contact(shape: ObjectShape, inv: Matrix, sweep: list[list[Vector]], e
     return None
 
 
+def _arm_path_hits_body(arm: bpy.types.Object, chain: list[str], arm_q: dict[str, Quaternion], body: "BodyShape",
+                        steps: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0),
+                        from_q: dict[str, Quaternion] | None = None) -> float | None:
+    """Where on its way from the pose it has now to the grasp the arm (the upper arm past the shoulder joint and the
+    forearm, as bone lines) crosses the body (a robot's shoulder bar, the head under a hat), as 0..1; None: clear.
+    The layer interpolates each bone's rotation, as here (schema 1.18)."""
+    pbs = arm.pose.bones
+    saved = {n: pbs[n].matrix_basis.copy() for n in chain}
+
+    def segments() -> list[tuple[Vector, Vector]]:
+        sh, el, wr = (pbs[n].head.copy() for n in chain)
+        return [(sh.lerp(el, 0.3), el), (el, wr)]
+
+    try:
+        # what the arm already crosses as animated (a robot's upper arm runs inside its shoulder pistons) is its own
+        own = [body.crossed(a, b) for a, b in segments()]
+        start = dict(from_q) if from_q is not None else {n: saved[n].to_quaternion() for n in chain}
+        for u in steps:
+            for n in chain:
+                loc, _r, scl = saved[n].decompose()
+                q = start[n].slerp(arm_q[n], u) if start[n].dot(arm_q[n]) >= 0 else start[n].slerp(-arm_q[n], u)
+                pbs[n].matrix_basis = Matrix.LocRotScale(loc, q, scl)
+            bpy.context.view_layer.update()
+            for idx, ((a, b), mine) in enumerate(zip(segments(), own)):
+                if not mine and body.crossed(a, b):
+                    if os.environ.get("MB_TRACE_GRASP"):
+                        print("GRASPDBG seg", idx, "u", u, "own", own, "a", [round(x, 2) for x in a], "b", [round(x, 2) for x in b])
+                    return u
+        return None
+    finally:
+        for n, m in saved.items():
+            pbs[n].matrix_basis = m
+        bpy.context.view_layer.update()
+
+
+def _waypoint(arm: bpy.types.Object, model: "HandModel", chain: list[str], target: Matrix,
+              arm_q: dict[str, Quaternion], body: "BodyShape") -> dict[str, Quaternion] | None:
+    """A pose halfway that takes the arm around the body when the straight way (each bone's rotation interpolated)
+    goes through it: the hand halfway in direction and turn, pushed out from the chest (then also up), as far as it
+    takes for both halves of the way to be clear (schema 1.18). None: no such pose."""
+    upper, lower, hand = chain
+    pbs = arm.pose.bones
+    sh = pbs[upper].head.copy()
+    p0, p1 = pbs[hand].head.copy(), target.translation.copy()
+    reach = (model.rest[lower].translation - model.rest[upper].translation).length + \
+        (model.rest[hand].translation - model.rest[lower].translation).length
+    d0, d1 = (p0 - sh), (p1 - sh)
+    if d0.length < 1e-9 or d1.length < 1e-9:
+        return None
+    mid = d0.normalized().slerp(d1.normalized(), 0.5, d0.normalized().orthogonal())
+    clav = pbs[upper].parent
+    chest = clav.parent if clav is not None and clav.parent is not None else clav
+    out = (sh - chest.head) if chest is not None else mid.orthogonal()
+    up = (pbs[upper].head - (chest.head if chest is not None else sh))
+    out = out.normalized() if out.length > 1e-9 else mid.orthogonal().normalized()
+    q0 = (arm.pose.bones[hand].matrix).to_quaternion()
+    qm = q0.slerp(target.to_quaternion(), 0.5)
+    _l, _r, scl = target.decompose()
+    for extra in (Vector(), up.normalized() * 0.4 if up.length > 1e-9 else Vector()):
+        for k in (0.3, 0.6, 1.0):
+            d = (mid * (0.5 * (d0.length + d1.length)) + (out + extra) * (k * reach))
+            pos = sh + d.normalized() * min(d.length, 0.95 * reach)
+            q_wp = _two_bone(arm, model, chain, Matrix.LocRotScale(pos, qm, scl))
+            if (_arm_path_hits_body(arm, chain, q_wp, body) is None
+                    and _arm_path_hits_body(arm, chain, arm_q, body, from_q=q_wp) is None):
+                return q_wp
+    return None
+
+
 def _two_bone(arm: bpy.types.Object, model: HandModel, chain: list[str], target: Matrix,
               pole_hint: Vector | None = None) -> dict[str, Quaternion]:
     """Basis rotations of upper/lower/hand putting the hand bone matrix at ``target`` (armature space).
@@ -347,7 +417,22 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     muted_layers = reach_layer.set_muted(arm, True)
     attach_mod.set_muted(request["character_id"], True)
     try:
-        attach_plan = attach_mod.plan(obj, frame) if request.get("attach", True) else {"mode": "parent"}
+        since = None
+        if request.get("reach_start_seconds") is not None:
+            since = scene.frame_start + float(request["reach_start_seconds"]) * scene.render.fps / scene.render.fps_base
+        attach_plan = attach_mod.plan(obj, frame, since) if request.get("attach", True) else {"mode": "parent"}
+        if attach_plan.get("handoff_frame") is not None:
+            hf = attach_plan["handoff_frame"]
+            t_h = round((hf - scene.frame_start) * scene.render.fps_base / scene.render.fps, 6)
+            prob = {"field": "payload.grasp_seconds", "reason": "object_handed_off_early",
+                    "message": f"The object's own animation hands it over at frame {hf:g}, before the fingers arrive: "
+                               "from there it would follow the hand with a stale offset (it would teleport).",
+                    "handoff_seconds": t_h, "grasp_seconds": request["seconds"],
+                    "action": "grasp when the object's own animation hands it over (or remove that hand-off)",
+                    "fixes": [{"set": {"grasp_seconds": t_h},
+                               "why": "the fingers arrive when the object's own animation hands it over"}]}
+            raise MBError("INVALID_PARAMETER", prob["message"], dict({k: v for k, v in prob.items() if k != "message"},
+                                                                     problems=[prob]))
         world = None
         if attach_plan["mode"] == "overlay" and abs(attach_plan["reference_frame"] - frame) > 1e-6:
             ref = attach_plan["reference_frame"]
@@ -430,6 +515,12 @@ def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Obj
     rim = {id(s): radius[id(s)] / r_max for s in sites}
 
     hand_now = model.pose[request["hand_bone"]]
+    fwd = None
+    if request.get("forward"):  # the character's front (armature space), flat
+        up_ = (arm.matrix_world.inverted().to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
+        f_ = Vector(request["forward"])
+        f_ = f_ - up_ * f_.dot(up_)
+        fwd = f_.normalized() if f_.length > 1e-9 else None
     shoulder = model.pose[chain[0]].translation
     reach_max = 0.995 * ((model.rest[chain[1]].translation - model.rest[chain[0]].translation).length +
                          (model.rest[chain[2]].translation - model.rest[chain[1]].translation).length)
@@ -514,6 +605,8 @@ def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Obj
                   for f, hit in others.items()}
         support = sum(1 for v in others.values() if v and not v.get("start_inside"))
         score = cost + 0.15 * (len(longs) - 1 - support) + 0.02 * first["step"] + 0.6 * (1 + thumb[2])
+        if fwd is not None:  # schema 1.18: among the holds that work, a hand behind the shoulder (behind the head) last
+            score += 2.0 * max(0.0, -(target.translation - shoulder).dot(fwd)) / reach_max
         valid.append((score, cost, in_hand, target, info, first, thumb, others))
     if not valid:
         raise MBError("SOLVER_FAILED", f"No placement lets the thumb and the {pinch_finger} hold {obj.name!r} from opposite sides.",
@@ -522,7 +615,26 @@ def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Obj
                        "rejections": why, "hand_aperture": round(aperture, 4), "thin_sites": len(sites),
                        "action": "choose another grasp_seconds or bring a thin edge of the object nearer the hand"})
     valid.sort(key=lambda v: v[0])
-    score, cost, in_hand, target, info, first, (opp, thumb_hit, opposed), others = valid[0]
+    # the arm itself must get there without going through the body (schema 1.18): the best placement whose way is
+    # clear (a brim behind the head is reached through the shoulder; the one in front is not)
+    chosen, arm_q, blocked_arm, waypoint = None, None, [], None
+    for cand in valid:
+        q_ = _two_bone(arm, model, chain, cand[3])
+        hit_u = _arm_path_hits_body(arm, chain, q_, body)
+        if hit_u is None:
+            chosen, arm_q = cand, q_
+            break
+        wp = _waypoint(arm, model, chain, cand[3], q_, body)  # around the body instead of through it
+        if wp is not None:
+            chosen, arm_q, waypoint = cand, q_, wp
+            break
+        blocked_arm.append(round(hit_u, 2))
+    if chosen is None:
+        raise MBError("SOLVER_FAILED", f"Every way to hold {obj.name!r} takes the arm through the body.",
+                      {"object": obj.name, "reason": "arm_through_body", "valid_candidates": len(valid),
+                       "blocked_at": blocked_arm[:12],
+                       "action": "choose another grasp_seconds (the object elsewhere), or move the body first"})
+    score, cost, in_hand, target, info, first, (opp, thumb_hit, opposed), others = chosen
     inv = in_hand.inverted()
 
     def refine(finger: str, step: int) -> float:
@@ -541,23 +653,32 @@ def _solve_at(request: dict[str, Any], arm: bpy.types.Object, obj: bpy.types.Obj
     curls = {pinch_finger: refine(pinch_finger, first["step"]), "thumb": refine("thumb", thumb_hit["step"])}
     for f, hit in others.items():
         curls[f] = refine(f, hit["step"]) if hit and not hit.get("start_inside") else SUPPORT_CURL
-    arm_q = _two_bone(arm, model, chain, target)
     site = info.pop("_site")
     report = _verify(arm, obj, model, shape, chain, arm_q, curls, opp, eps, pinch_finger, site, world)
     report.update({
         "grip": request["grip"], "pinch_finger": pinch_finger, "opposition_normals_dot": round(opposed, 3),
         "hand_rotation_deg": info.get("turn_deg"), "placement": info,
         "candidates": len(candidates), "valid_candidates": len(valid), "blocked_by_body": rejected_body,
-        "elapsed_s": round(time.time() - started, 3),
+        "arm_blocked_by_body": len(blocked_arm), "elapsed_s": round(time.time() - started, 3),
+        # which side of the body the hand takes it from (behind: the only hold that works there is behind the head)
+        "hand_side": (None if fwd is None else ("behind" if (target.translation - shoulder).dot(fwd) < 0 else "front")),
     })
     pbs = arm.pose.bones
-    arm_out = {}
-    for name, q in arm_q.items():
-        pb = pbs[name]
-        current = (list(pb.rotation_quaternion) if pb.rotation_mode == "QUATERNION" else
-                   list(pb.rotation_axis_angle) if pb.rotation_mode == "AXIS_ANGLE" else list(pb.rotation_euler))
-        arm_out[name] = {"rotation_mode": pb.rotation_mode, "values": _values(q, pb.rotation_mode, current)}
-    return {"chain": chain, "arm": arm_out, "fingers": {"curls": curls, "opposition": opp}, "report": report}
+
+    def channels(qs: dict[str, Quaternion]) -> dict[str, Any]:
+        out = {}
+        for name, q in qs.items():
+            pb = pbs[name]
+            current = (list(pb.rotation_quaternion) if pb.rotation_mode == "QUATERNION" else
+                       list(pb.rotation_axis_angle) if pb.rotation_mode == "AXIS_ANGLE" else list(pb.rotation_euler))
+            out[name] = {"rotation_mode": pb.rotation_mode, "values": _values(q, pb.rotation_mode, current)}
+        return out
+
+    result = {"chain": chain, "arm": channels(arm_q), "fingers": {"curls": curls, "opposition": opp}, "report": report}
+    if waypoint is not None:  # schema 1.18: the arm goes around the body, through this pose halfway (and back)
+        result["waypoint"] = {"u": 0.5, "arm": channels(waypoint)}
+        report["way_around_body"] = True
+    return result
 
 
 def _verify(arm, obj, model: HandModel, shape: ObjectShape, chain, arm_q, curls, opp, eps, pinch_finger,

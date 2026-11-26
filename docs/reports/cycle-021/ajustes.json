@@ -1,0 +1,49 @@
+[
+ [
+  "take_hat",
+  5.6,
+  [
+   "the fingers arrive when the object's own animation hands it over"
+  ]
+ ],
+ [
+  "arms_show_right",
+  19.8,
+  [
+   "a slower way in",
+   "the same elbow ('down') as key 4",
+   "the same elbow ('down') as key 5",
+   "key 8 0.07 s later",
+   "the same elbow ('down') as key 8",
+   "the same elbow ('down') as key 9"
+  ]
+ ],
+ [
+  "arms_show_left",
+  12.7,
+  [
+   "a slower way in",
+   "key 8 0.07 s later",
+   "key 10 0.28 s later"
+  ]
+ ],
+ [
+  "yeah_right",
+  8.4,
+  [
+   "palm 'neutral' needs 0 degrees of forearm twist",
+   "the same elbow ('back') as key 0",
+   "key 1 0.08 s later",
+   "the same elbow ('back') as key 1"
+  ]
+ ],
+ [
+  "yeah_left",
+  6.0,
+  [
+   "elbow 'back' at key 0",
+   "elbow 'back' at key 1",
+   "a slower way in"
+  ]
+ ]
+]

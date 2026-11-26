@@ -35,6 +35,40 @@ class ArmContractTests(ContractCase):
                                                     "elbow": "out"}]}, **payload)
         return self.run_cmd(self.engine, "move_arm", payload, character_id="RigA", operation_id=op)
 
+    # schema 1.18: every problem at once, fixes verified by solving again, on_impossible 'adjust'
+    def slow_entry_solver(self):
+        solve = self.backend.solve_arm_pose
+
+        def picky(request):
+            way_in = request["keys"][0]["seconds"] - request["times"][0]
+            if way_in < 0.55:
+                from motionbridge_core.errors import MBError
+                prob = {"field": "payload.keys", "reason": "too_fast", "message": "too fast", "seconds": 0.8,
+                        "kind": "speed", "fixes": [{"set": {"in_seconds": 0.6}, "why": "a slower way in"}]}
+                raise MBError("INVALID_PARAMETER", "too fast", dict({k: v for k, v in prob.items() if k != "message"},
+                                                                    problems=[prob, dict(prob, seconds=1.2, fixes=[])]))
+            return solve(request)
+        self.backend.solve_arm_pose = picky
+
+    def test_a_refusal_comes_with_a_verified_fix(self):
+        self.calibrate()
+        self.slow_entry_solver()
+        resp = self.arm()
+        self.assertCode(resp, "INVALID_PARAMETER")
+        det = resp["error"]["details"]
+        self.assertEqual(len(det["problems"]), 2)  # every problem, not only the first
+        self.assertTrue(det["verified"])  # solved again with the change: it passes
+        self.assertEqual(det["suggested_changes"][0]["set"], {"in_seconds": 0.6})
+        self.assertEqual(self.backend.layer_calls if hasattr(self.backend, "layer_calls") else [], [])
+
+    def test_adjust_applies_the_fix_and_says_so(self):
+        self.calibrate()
+        self.slow_entry_solver()
+        data = self.assertOk(self.arm(on_impossible="adjust"))
+        self.assertEqual(data["move_arm"]["report"]["adjusted"][0]["set"], {"in_seconds": 0.6})
+        self.assertAlmostEqual(data["move_arm"]["window_seconds"][0], 0.4)  # 1.0 - 0.6
+        self.assertAlmostEqual(self.backend.arm_requests[-1]["times"][0], 0.4)
+
     def test_needs_the_hand_calibrated(self):
         self.assertCode(self.arm(), "RIG_NOT_CALIBRATED")
 

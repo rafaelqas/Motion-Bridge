@@ -41,9 +41,16 @@ def _m(matrix: Matrix) -> list[list[float]]:
     return [list(row) for row in matrix]
 
 
+def _snap(frame: float) -> float:
+    """A frame within 1/100 of a whole frame is that frame (times in seconds are rounded: 1.0333 s is frame 32, not
+    31.999, and a key on frame 32 is then at the grasp, not after it)."""
+    whole = round(frame)
+    return float(whole) if abs(frame - whole) < 0.01 else frame
+
+
 def _frame(seconds: float) -> float:
     scene = bpy.context.scene
-    return scene.frame_start + seconds * scene.render.fps / scene.render.fps_base
+    return _snap(scene.frame_start + seconds * scene.render.fps / scene.render.fps_base)
 
 
 def _set_frame(frame: float) -> None:
@@ -73,7 +80,7 @@ def _foreign_fcurves(obj: bpy.types.Object) -> list[bpy.types.FCurve]:
     return out
 
 
-def plan(obj: bpy.types.Object, grasp_frame: float) -> dict[str, Any]:
+def plan(obj: bpy.types.Object, grasp_frame: float, since_frame: float | None = None) -> dict[str, Any]:
     """How the object will be attached at ``grasp_frame``.
 
     ``parent``: no animation or constraints of its own; the parenting is swapped (reversible).
@@ -81,6 +88,7 @@ def plan(obj: bpy.types.Object, grasp_frame: float) -> dict[str, Any]:
     frame without editing them. ``reference_frame`` is where the object's pose is read for the grasp: the
     frame before when its own animation changes at the grasp frame (an animator's hand-off), so the hand
     meets the object where it was, not where the hand-off would teleport it."""
+    grasp_frame = _snap(grasp_frame)
     own_constraints = [c.name for c in obj.constraints if c.name not in OWN_NAMES]
     curves = _foreign_fcurves(obj)
     if not own_constraints and not curves:
@@ -100,8 +108,19 @@ def plan(obj: bpy.types.Object, grasp_frame: float) -> dict[str, Any]:
                 release = at if release is None else min(release, at)
                 break
             previous = k
+    # schema 1.18: the object's own animation changes before the grasp, while the hand is still on its way (a
+    # hand-off keyed earlier than the fingers arrive): from there to the grasp the object would follow its new owner
+    # with a stale offset (it teleports)
+    handoff = None
+    if since_frame is not None:
+        for fc in curves:
+            before = fc.evaluate(since_frame)
+            for k in sorted(float(kp.co[0]) for kp in fc.keyframe_points):
+                if since_frame < k <= grasp_frame - 1.0 + 1e-6 and abs(fc.evaluate(k) - before) > 1e-6:
+                    handoff = k if handoff is None else min(handoff, k)
+                    break
     out = {"mode": "overlay", "reference_frame": reference, "release_frame": release,
-           "own_constraints": own_constraints[:10], "own_animation": bool(curves)}
+           "own_constraints": own_constraints[:10], "own_animation": bool(curves), "handoff_frame": handoff}
     return out
 
 

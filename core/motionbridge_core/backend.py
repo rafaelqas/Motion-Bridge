@@ -174,6 +174,14 @@ class SceneBackend(ABC):
         "report"}``."""
         raise MBError("SOLVER_FAILED", "This host cannot rotate chains (no scene evaluation).", {"reason": "host_unsupported"})
 
+    def solve_joints(self, request: dict[str, Any]) -> dict[str, Any]:
+        """pose_joints (schema 1.19): slider values per time -> layer deltas, verified; ``problems`` for what fails."""
+        raise MBError("SOLVER_FAILED", "This host cannot pose joints (no scene evaluation).", {"reason": "host_unsupported"})
+
+    def read_joints(self, request: dict[str, Any]) -> dict[str, Any]:
+        """read_joints (schema 1.19): slider values of the joints at times."""
+        raise MBError("SOLVER_FAILED", "This host cannot read joints (no scene evaluation).", {"reason": "host_unsupported"})
+
     def solve_wave(self, request: dict[str, Any]) -> dict[str, Any]:
         """body_gesture 'wave' (schema 1.6): the arm raised beside the head with the hand swinging, full strength."""
         raise MBError("SOLVER_FAILED", "This host cannot raise the arm (no scene evaluation).", {"reason": "host_unsupported"})

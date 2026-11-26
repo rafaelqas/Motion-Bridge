@@ -104,5 +104,72 @@ class ArmInBlenderTests(BlenderTestCase):
         self.assertGreater(d["step_deg"], 30)
 
 
+    def skin_box(self, name, bone, center, size):
+        """A box skinned to one bone (the fixture has no mesh): torso and arm surfaces for the body check."""
+        import bmesh
+        me = bpy.data.meshes.new(name)
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        for v in bm.verts:
+            v.co = Vector((center[0] + v.co.x * size[0], center[1] + v.co.y * size[1], center[2] + v.co.z * size[2]))
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        g = ob.vertex_groups.new(name=bone)
+        g.add(list(range(len(me.vertices))), 1.0, "REPLACE")
+        mod = ob.modifiers.new("Armature", "ARMATURE")
+        mod.object = self.arm
+        return ob
+
+    def build_body(self):
+        """A torso box in front of the spine and boxes along the right upper arm and forearm (world space)."""
+        bpy.context.scene.frame_set(1)
+        mw = self.arm.matrix_world
+        pbs = self.arm.pose.bones
+        chest = next(n for n in ("chest", "spine.003", "spine_03", "spine") if n in pbs)
+        top, low = mw @ pbs[chest].tail, mw @ pbs[chest].head
+        width = abs((mw @ pbs["upper_arm.R"].head).x - (mw @ pbs["upper_arm.L"].head).x) if "upper_arm.L" in pbs else 0.3
+        mid = (top + low) / 2
+        self.skin_box("Torso", chest, mid, (width * 0.35, width * 0.25, max(0.05, (top - low).length * 0.6)))
+        for bone in ("upper_arm.R", "forearm.R"):
+            h, t = mw @ pbs[bone].head, mw @ pbs[bone].tail
+            c = (h + t) / 2
+            d = t - h
+            self.skin_box(f"Skin_{bone}", bone, c, (max(abs(d.x) / 2, 0.02), max(abs(d.y) / 2, 0.02), max(abs(d.z) / 2, 0.02)))
+        bpy.context.view_layer.update()
+
+    def test_the_arm_never_goes_into_the_body(self):
+        self.build_body()
+        across = [{"seconds": 1.5, "hand": {"forward": 0.05, "out": -0.75, "up": -0.1}, "elbow": "down"}]
+        self.refused(across, "arm_into_body", in_seconds=1.0, out_seconds=1.0)
+        # an arm that already has a layer (an earlier operation posed it) is checked too: MotionBridge's own layer
+        # made it look like a robot's piston, and the check saw no arm at all (fixed in schema 1.18)
+        self.assertOk(self.move(op="first", keys=[{"seconds": 0.6, "hand": {"out": 0.95, "up": 0.1}, "elbow": "down"}]))
+        resp = self.move(op="later", keys=[dict(across[0], seconds=2.5)], in_seconds=1.0, out_seconds=1.0)
+        self.assertCode(resp, "INVALID_PARAMETER")
+        self.assertEqual(resp["error"]["details"]["reason"], "arm_into_body", resp["error"])
+
+    # schema 1.18: every problem at once, each with fixes; the suggested changes are verified; adjust applies them
+    def test_every_problem_comes_with_a_verified_fix(self):
+        keys = [{"seconds": 1.0, "hand": {"forward": 0.6, "up": -0.3}, "elbow": "down", "palm": "out"},
+                {"seconds": 1.6, "hand": {"forward": 0.9, "out": 0.9}}]
+        d = self.refused(keys, "forearm_twisted")
+        self.assertEqual(sorted(p["reason"] for p in d["problems"]), ["forearm_twisted", "hand_out_of_reach"])
+        self.assertTrue(all(p["fixes"] for p in d["problems"]))
+        self.assertTrue(d["verified"], d.get("suggested_changes"))
+        paths = sorted(path for c in d["suggested_changes"] for path in c["set"])
+        self.assertEqual(paths, ["keys[0].palm", "keys[1].hand"])
+        data = self.assertOk(self.move(op="adjusted", keys=keys, on_impossible="adjust"))
+        self.assertEqual(len(data["move_arm"]["report"]["adjusted"]), 2)
+
+    def test_adjust_slows_a_move_that_would_pop(self):
+        keys = [{"seconds": 1.0, "hand": {"up": -0.95}}, {"seconds": 1.04, "hand": {"up": 0.95}}]
+        data = self.assertOk(self.move(op="slow", keys=keys, in_seconds=0.5, on_impossible="adjust"))
+        report = data["move_arm"]["report"]
+        self.assertTrue(report["adjusted"])
+        self.assertLessEqual(report["max_step_deg_per_frame"], 30.0 + 1e-6)
+
+
 if __name__ == "__main__":
     mbtest.main()

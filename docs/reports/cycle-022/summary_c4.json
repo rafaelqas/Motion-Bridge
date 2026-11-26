@@ -1,0 +1,18 @@
+{
+ "version": "c4",
+ "plugin": true,
+ "agent_seconds": 83.5,
+ "host_start_seconds": 4.5,
+ "exit_code": 0,
+ "output_exists": true,
+ "usage": {
+  "input_tokens": 573945,
+  "cached_input_tokens": 530432,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 2084,
+  "reasoning_output_tokens": 260
+ },
+ "turns": 1,
+ "rate_limits_event": null,
+ "result": "Animated and committed Mimic\u2019s four cautious side steps to its left on frames **1\u201393** (about 3.8 seconds at 24 fps). Mimic stays low with bent knees, reaches with the left foot, then brings the right foot in. The arms stay slightly out for balance, and the head turns toward travel. MotionBridge validation passed."
+}

@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.19.0"
+PLUGIN_VERSION = "0.22.0"
 """SemVer of the distributable extension."""
 
-ENGINE_VERSION = "0.14.0"
+ENGINE_VERSION = "0.17.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.16"
+SCHEMA_VERSION = "1.19"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 16
+SCHEMA_MINOR = 19
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -32,7 +32,16 @@ detour may have several bumps.
 1.14 adds jump.run_up_direction_deg (a run-up that curves in) and jump.land_on (landing on one foot).
 1.15 adds jump.take_off (from one chosen foot, standing or running; from both feet after a run-up).
 1.16 adds jump.gather_seconds, gather_stance_seconds and gather_keep (the two-foot take-off's gather,
-controlled)."""
+controlled).
+1.17: an operation that starts after a walk has finished continues from where the walk left the character
+(walk, run, jump, move_hips), instead of a CHANNEL_CONFLICT; removing an operation others continue from is refused
+(has_dependents).
+1.18: refusals of move_arm and grasp_object list every problem (details.problems), each with fixes, and
+details.suggested_changes verified to pass; on_impossible "adjust" applies them; grasp_object refuses an object
+handed off by its own animation before the fingers arrive (object_handed_off_early).
+1.19 adds pose_joints and read_joints: the body as sliders (joint angles from a neutral body: arms and legs hanging),
+with declared contacts that pin a foot, verified per sample and refused with fixes; the walk reports its contacts,
+its arms swing from a pose an earlier operation holds, and it leans forward a little (lean_deg, step_length 0.65)."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""
