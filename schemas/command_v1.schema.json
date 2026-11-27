@@ -3726,7 +3726,7 @@
     },
     "payload_pose_joints": {
       "type": "object",
-      "description": "Schema 1.19. The body as sliders: keys of joint angles measured from a neutral body (standing straight, arms and legs hanging, feet forward), the same values on any rig (a T-pose arm reads upper_arm out 90). Joints: pelvis (forward, side, twist, shift_forward, shift_left, shift_up), spine / neck / head (forward, side + left, twist + left), clavicle_<side> (up, forward), upper_arm_<side> / thigh_<side> / hand_<side> (forward, out + away from the body, twist + outward), forearm_<side> (bend, twist), shin_<side> (bend), foot_<side> (up + toes up, out). An axis a key leaves out follows the keys that give it, else the animation underneath. Layered over the animation: eased in over in_seconds, held after the last key (or returned over out_seconds). contacts pin a foot where it is when the contact starts: the leg is solved to keep it there. Verified on every sample: a slipping contact or a leg that cannot reach it, a foot under the ground, a knee bending backwards, the hips farther than 0.3 leg from the feet that carry the body, an arm or a leg inside the body (capsules, then the mesh), a bone turning more than 30 degrees in a frame, a value past the joint's limits; refused with fixes (on_impossible).",
+      "description": "Schema 1.19. The body as sliders: keys of joint angles measured from a neutral body (standing straight, arms and legs hanging, feet forward), the same values on any rig (a T-pose arm reads upper_arm out 90). Joints: pelvis (forward, side, twist, shift_forward, shift_left, shift_up), spine / neck / head (forward, side + left, twist + left), clavicle_<side> (up, forward), upper_arm_<side> / thigh_<side> / hand_<side> (forward, out + away from the body, twist + outward), forearm_<side> (bend, twist), shin_<side> (bend), foot_<side> (up + toes up, out). An axis a key leaves out follows the keys that give it, else the animation underneath. Layered over the animation: eased in over in_seconds, held after the last key (or returned over out_seconds). contacts pin a foot where it is when the contact starts: the leg is solved to keep it there. Verified on every sample: a slipping contact or a leg that cannot reach it, a foot under the ground, a knee bending backwards, the body's centre of mass farther than 0.3 leg from the feet that carry the body (schema 1.22; the hips before), an arm or a leg inside the body (capsules, then the mesh), a bone turning more than 30 degrees in a frame, a value past the joint's limits, the skin going into a scene object (body_into_object, schema 1.22); refused with fixes (on_impossible). Schema 1.22: contacts {seat} rest the hips on an object (not_over_seat refuses hips that are not above it).",
       "required": [
         "keys"
       ],
@@ -3805,33 +3805,71 @@
           "type": "array",
           "maxItems": 200,
           "items": {
-            "type": "object",
-            "required": [
-              "foot",
-              "from_seconds",
-              "to_seconds"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "foot": {
-                "enum": [
-                  "left",
-                  "right"
-                ]
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "foot",
+                  "from_seconds",
+                  "to_seconds"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "foot": {
+                    "enum": [
+                      "left",
+                      "right"
+                    ]
+                  },
+                  "from_seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3600
+                  },
+                  "to_seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3600
+                  }
+                }
               },
-              "from_seconds": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 3600
-              },
-              "to_seconds": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 3600
+              {
+                "type": "object",
+                "required": [
+                  "seat",
+                  "from_seconds",
+                  "to_seconds"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "seat": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "A mesh object in the scene the hips rest on (a chair, a bench, a box, a step)."
+                  },
+                  "from_seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3600
+                  },
+                  "to_seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3600
+                  },
+                  "settle_seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3,
+                    "default": 0.3,
+                    "description": "The hips ease onto the seat over this time before from_seconds (and off it after to_seconds)."
+                  }
+                }
               }
-            }
+            ]
           },
-          "description": "Feet on the ground: pinned where they are at from_seconds until to_seconds."
+          "description": "Feet on the ground: pinned where they are at from_seconds until to_seconds. Schema 1.22: {seat: object} rests the hips on a scene object from from_seconds to to_seconds: the plugin finds the hips' height on the skin (no gap, never inside) and the keys give everything else (how far back, the lean, the thighs, the feet). Eased on and off over settle_seconds; the seat carries the body meanwhile."
         },
         "limits": {
           "type": "object",
@@ -3877,7 +3915,7 @@
     },
     "payload_read_joints": {
       "type": "object",
-      "description": "Schema 1.19. The joints' slider values as the scene shows them: at times, or every step_frames from from_seconds to to_seconds; keys ready to edit and send to pose_joints. Also each joint's bones, axes and limits.",
+      "description": "Schema 1.19. The joints' slider values as the scene shows them: at times, or every step_frames from from_seconds to to_seconds; keys ready to edit and send to pose_joints. Also each joint's bones, axes and limits. Schema 1.22: points, contacts and objects add raw geometry to compare a pose with the scene without a render.",
       "additionalProperties": false,
       "properties": {
         "times": {
@@ -3913,6 +3951,21 @@
             "type": "string"
           },
           "maxItems": 40
+        },
+        "points": {
+          "type": "boolean",
+          "default": false,
+          "description": "Schema 1.22: each key also gets points: every joint's position (and head_end, hand_<side>_end, toes_<side>): a stick figure, in the character's frame (forward, left, up) in leg lengths."
+        },
+        "contacts": {
+          "type": "boolean",
+          "default": false,
+          "description": "Schema 1.22: each key also gets contacts: every body part within 0.15 leg of a scene object, with the gap from its nearest skin point (negative: inside) and where."
+        },
+        "objects": {
+          "type": "boolean",
+          "default": false,
+          "description": "Schema 1.22: each key also gets objects: the bounding box (min, max) of every scene object within a leg of the body, same frame."
         }
       }
     },

@@ -686,7 +686,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts", "repair", "finger_contact", "hold_release", "palm_on",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts", "repair", "finger_contact", "hold_release", "palm_on", "seat_contact", "body_vs_objects", "body_readouts",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1731,14 +1731,26 @@ class Engine:
                 raise jnt.refusal(static)
             hold = p.get("after", "hold") == "hold"
             start, first, last, end = jnt.window(keys, float(p["in_seconds"]), float(p["out_seconds"]), hold)
-            span = max([end] + [float(c["to_seconds"]) for c in contacts])  # the contacts are checked to their end
+            # the contacts are checked to their end (a held pose then keeps the last sample: still on the seat)
+            span = max([end] + [float(c["to_seconds"]) for c in contacts])
             # one key, nothing to ease in from: a pose at an instant (an operation starting then continues from it)
             times = key_times(start, span, tm.rate, int(p["sample_step_frames"])) if span > start + 1e-6 else [start]
             extra = [float(k["seconds"]) for k in keys] + [float(c[x]) for c in contacts
                                                           for x in ("from_seconds", "to_seconds") if start <= c[x] <= span]
+            for c in contacts:  # a seat is eased on: start the layer early enough for it
+                if "seat" in c:
+                    s0 = float(c["from_seconds"]) - float(c.get("settle_seconds", 0.3))
+                    if s0 < start - 1e-6:
+                        raise MBError("INVALID_PARAMETER", "The hips would ease onto the seat before the pose starts: "
+                                      "give a key (or in_seconds) that starts before from_seconds - settle_seconds.",
+                                      {"field": "payload.contacts", "reason": "seat_before_pose",
+                                       "pose_starts": round(start, 4), "settle_starts": round(s0, 4)})
             times = sorted({round(t, 6) for t in list(times) + extra})
             names = {n for k in keys for n in (k.get("joints") or {})}
             for c in contacts:
+                if "seat" in c:  # the hips are moved onto the seat; legs no key gives keep their feet where they are
+                    names |= {"pelvis"}
+                    continue
                 names |= {f"thigh_{c['foot']}", f"shin_{c['foot']}", f"foot_{c['foot']}"}
             involved = [j for j in table if j["name"] in names]
             tr = jnt.tracks(keys)
@@ -1754,7 +1766,9 @@ class Engine:
                        "legs": legs, "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": times,
                        "values": values, "weights": weights, "mode": mode, "contacts": contacts,
                        "keep_layer_bones": sorted(held_bones), "arms": arms, "torso_bones": torso,
-                       "check_body": bool(p.get("check_body", True))}
+                       "check_body": bool(p.get("check_body", True)),
+                       "seat_bones": sorted(set(by["pelvis"]["bones"] if "pelvis" in by else [])
+                                            | {by[f"thigh_{s_}"]["bones"][0] for s_ in legs})}
             solution = self.backend.solve_joints(request)
             if solution.get("problems"):
                 raise jnt.refusal(jnt.fixes_for(solution["problems"], p, limits))
@@ -1886,9 +1900,15 @@ class Engine:
         joints = [j for j in table if not wanted or j["name"] in wanted]
         out = self.backend.read_joints({"character_id": cid, "forward": self._forward_of(cid), "table": table,
                                         "joints": joints, "legs": legs,
-                                        "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": times})
+                                        "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": times,
+                                        **{k: True for k in ("points", "contacts", "objects") if payload.get(k)}})
         limits = jnt.limits_for(table, None)
-        return {"read_joints": {"keys": out["keys"], "leg_length": out.get("leg_length"), "legs_mode": out.get("legs_mode"),
+        geo = {}
+        if any(payload.get(k) for k in ("points", "contacts", "objects")):  # schema 1.22: raw readouts
+            geo = {"frame": "forward, left, up from the armature's origin, in leg lengths; "
+                            "contacts: gap from the part's nearest skin point to the object (negative: inside); objects: "
+                            "bounding boxes"}
+        return {"read_joints": {**geo, "keys": out["keys"], "leg_length": out.get("leg_length"), "legs_mode": out.get("legs_mode"),
                                 "joints": {j["name"]: {"bones": j["bones"], "axes": list(jnt.joint_axes(j)),
                                                        "limits": {a: list(v) for a, v in limits[j["name"]].items()}}
                                            for j in joints}}}

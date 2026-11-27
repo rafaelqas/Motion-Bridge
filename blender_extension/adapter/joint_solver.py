@@ -44,6 +44,8 @@ AXES = {"pelvis": ("forward", "side", "twist", "shift_forward", "shift_left", "s
 MAX_STEP_DEG = 30.0
 SLIP_TOL = 0.01  # leg lengths a pinned foot may move
 GROUND_TOL = 0.01  # leg lengths a foot point may go under where it stands at rest
+SEAT_TOL = 0.003  # leg lengths of gap the skin may keep above a seat
+OBJ_TOL = 0.01  # leg lengths the skin may go into a scene object (a graze while it settles) before it counts
 SUPPORT_TOL = 0.3  # leg lengths the hips may be off the feet that carry the body
 INTO_BODY = 0.6  # capsules closer than this share of their radii are inside each other
 
@@ -243,6 +245,31 @@ def _hull_dist(p: Vector, pts: list[Vector]) -> tuple[float, Vector]:
     return best, near
 
 
+# share of the body's mass per joint family (rough adult proportions; arms and legs per side)
+MASS = {"pelvis": 0.14, "spine": 0.30, "neck": 0.02, "head": 0.07, "clavicle": 0.01, "upper_arm": 0.028,
+        "forearm": 0.016, "hand": 0.006, "thigh": 0.10, "shin": 0.045, "foot": 0.015}
+
+
+def _mass_table(table: list[dict[str, Any]], pbs) -> list[tuple[str, float]]:
+    out = []
+    for j in table:
+        fam = next((f for f in sorted(MASS, key=len, reverse=True) if j["name"] == f or j["name"].startswith(f + "_")), None)
+        bones_ = [b for b in j.get("bones", []) if b in pbs]
+        if fam is None or not bones_:
+            continue
+        for b in bones_:
+            out.append((b, MASS[fam] / len(bones_)))
+    return out if any(w for _b, w in out) else []
+
+
+def _mass_center(pbs, mass: list[tuple[str, float]]) -> Vector:
+    tot, c = 0.0, Vector()
+    for b, w in mass:
+        c += (pbs[b].head + pbs[b].tail) * 0.5 * w
+        tot += w
+    return c / tot
+
+
 def _sliders_of(body: Body, bones, B: dict[str, Matrix], j: dict[str, Any]) -> tuple[dict[str, float], float]:
     """A joint's slider values in a pose (``B``: armature-space matrices of every bone)."""
     first, last = j["bones"][0], j["bones"][-1]
@@ -312,7 +339,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     values = request["values"]  # per time: {joint: {axis: value}} (the keys, interpolated; only the axes given)
     weights = request["weights"]
     add = request.get("mode", "absolute") == "add"
-    contacts = request.get("contacts") or []
+    contacts = [c for c in request.get("contacts") or [] if "foot" in c]
+    seats = [c for c in request.get("contacts") or [] if "seat" in c]  # schema 1.22: the hips resting on an object
     keep = set(request.get("keep_layer_bones") or ())
     rate = scene.render.fps / scene.render.fps_base
     joints = body.joints
@@ -368,6 +396,63 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     torso = list(dict.fromkeys(torso))
     arms_ = request.get("arms") or {}  # {side: [upper, fore, hand]}
 
+    # schema 1.22: seats the hips rest on, and the skin against the scene's objects
+    wscale = arm.matrix_world.to_scale()[0] or 1.0
+    cskin = objects = None
+    seat_objs: dict[str, Any] = {}
+    seat_report: dict[str, dict[str, Any]] = {}
+    check_objects = bool(request.get("check_objects", request.get("check_body", True)))
+    if seats or check_objects:
+        from .aim_solver import _deforming_meshes as _dm
+        from .seat import Seat, SceneObjects, Skin
+        cmeshes = _dm(arm)
+        cskin = Skin(cmeshes) if cmeshes else None
+        if seats and cskin is None:
+            raise MBError("SOLVER_FAILED", "A seat needs the character's skin: no mesh is deformed by this armature.",
+                          {"reason": "no_skin"})
+        seat_bones = set(request.get("seat_bones") or ())
+        bone_joint = {b: j["name"] for j in (request.get("table") or joints) for b in j["bones"]}
+
+        def part_of_bone(name):
+            """The joint a skin bone belongs to (its own, or the nearest parent's)."""
+            b = arm.data.bones.get(name) if name else None
+            while b is not None and b.name not in bone_joint:
+                b = b.parent
+            return bone_joint[b.name] if b is not None else name
+        for c in seats:
+            ob = bpy.data.objects.get(c["seat"])
+            if ob is None or ob.type != "MESH":
+                raise MBError("INVALID_PARAMETER", f"No mesh object {c['seat']!r} to sit on.",
+                              {"field": "payload.contacts", "seat": c["seat"]})
+            seat_objs[c["seat"]] = Seat(ob, cskin, seat_bones, L * wscale)
+        if check_objects and cskin is not None:
+            objects = SceneObjects(request["character_id"], cmeshes, cskin.names)
+            if not objects.objs:
+                objects = None
+
+    def seat_at(t: float):
+        """(contact, weight, seated) of the seat contact around ``t``: weight 1 on the seat, eased over settle_seconds
+        before it lands and after it gets up."""
+        for c in seats:
+            a_, b_ = float(c["from_seconds"]), float(c["to_seconds"])
+            st = max(1e-6, float(c.get("settle_seconds", 0.3)))
+            if a_ - 1e-6 <= t <= b_ + 1e-6:
+                return c, 1.0, True
+            if a_ - st < t < a_:
+                u = (t - (a_ - st)) / st
+                return c, u * u * (3 - 2 * u), False
+            if b_ < t < b_ + st:
+                u = 1.0 - (t - b_) / st
+                return c, u * u * (3 - 2 * u), False
+        # off the seat, before or after: the seat stays solid (the hips never go into it; a pose held on it stays on it)
+        after = [c for c in seats if t >= float(c["to_seconds"])]
+        if after:
+            return max(after, key=lambda c: float(c["to_seconds"])), 0.0, False
+        return (min(seats, key=lambda c: float(c["from_seconds"])), 0.0, False) if seats else None
+
+    # the body's centre of mass (schema 1.22): a body leaning forward to sit keeps it over the feet with the hips behind
+    mass = _mass_table(request.get("table") or [], pbs)
+
     saved = scene.frame_current
     deltas, locations = [], []
     problems: list[dict[str, Any]] = []
@@ -388,156 +473,242 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         for k, t in enumerate(times):
             _frame(scene, t)
             B = {pb.name: pb.matrix.copy() for pb in pbs}
-            T: dict[str, Matrix] = {}
-            Fm: dict[str, Matrix] = {}
+            def build(seat_up: float) -> tuple[dict[str, Matrix], dict[str, dict[str, float]], list[dict[str, Any]]]:
+                """The pose of this sample (the hips ``seat_up`` leg lengths higher for a seat), and its problems."""
+                T: dict[str, Matrix] = {}
+                Fm: dict[str, Matrix] = {}
+                found: list[dict[str, Any]] = []
 
-            def F(name: str | None) -> Matrix:
-                if name is None:
-                    return Matrix.Identity(4)
-                if name in T:
-                    return T[name]
-                if name in Fm:
+                def F(name: str | None) -> Matrix:
+                    if name is None:
+                        return Matrix.Identity(4)
+                    if name in T:
+                        return T[name]
+                    if name in Fm:
+                        return Fm[name]
+                    p = body.parent(name)
+                    Fm[name] = (F(p) @ B[p].inverted() @ B[name]) if p is not None else B[name]
                     return Fm[name]
-                p = body.parent(name)
-                Fm[name] = (F(p) @ B[p].inverted() @ B[name]) if p is not None else B[name]
-                return Fm[name]
 
-            now_vals: dict[str, dict[str, float]] = {}
-            w = float(weights[k])
-            for j in joints:
-                u, _off = joint_now(B, j)
-                given = values[k].get(j["name"], {})
-                vals = {}
-                for a in AXES[j["type"]]:
-                    base = u.get(a, 0.0)
-                    if a in given:
-                        vals[a] = base + w * given[a] if add else base + w * (given[a] - base)
-                    else:
-                        vals[a] = base
-                now_vals[j["name"]] = vals
-                total = body.rotation(j, vals)
-                n = len(j["bones"])
-                axis, angle = total.to_axis_angle()
-                if angle > math.pi:
-                    angle -= 2 * math.pi
-                share = Quaternion(axis, angle / n) if abs(angle) > 1e-12 else Quaternion()
-                for b in j["bones"]:
-                    p = body.parent(b)
-                    dev = (F(p).to_3x3().normalized() @ body.N[p].inverted()) if p else Matrix.Identity(3)
-                    o = dev @ share.to_matrix() @ body.N[b]
-                    if b in body.anat:  # an IK foot: placed from the shin, not from its control
-                        pos = (F(body.anat[b]) @ B[body.anat[b]].inverted() @ B[b]).translation
-                    else:
-                        par = bones[b].parent
-                        pos = (F(par.name) @ B[par.name].inverted() @ B[b]).translation if par else B[b].translation
-                    if j["type"] == "pelvis":
-                        par = bones[b].parent
-                        rest_pos = ((F(par.name) @ par.matrix_local.inverted() @ bones[b].matrix_local).translation if par
-                                    else bones[b].head_local.copy())
-                        dev_r = (F(par.name).to_3x3().normalized() @ body.N[par.name].inverted()) if par else Matrix.Identity(3)
-                        pos = rest_pos + dev_r @ ((fwd * vals["shift_forward"] + left * vals["shift_left"] +
-                                                  up * vals["shift_up"]) * L)
-                    T[b] = Matrix.Translation(pos) @ o.to_4x4()
-                    Fm.clear()  # what hangs below is carried from the new pose
+                now_vals: dict[str, dict[str, float]] = {}
+                w = float(weights[k])
+                for j in joints:
+                    u, _off = joint_now(B, j)
+                    given = values[k].get(j["name"], {})
+                    vals = {}
+                    for a in AXES[j["type"]]:
+                        base = u.get(a, 0.0)
+                        if a in given:
+                            vals[a] = base + w * given[a] if add else base + w * (given[a] - base)
+                        else:
+                            vals[a] = base
+                    if j["type"] == "pelvis" and seat_up:
+                        vals["shift_up"] += seat_up
+                    now_vals[j["name"]] = vals
+                    total = body.rotation(j, vals)
+                    n = len(j["bones"])
+                    axis, angle = total.to_axis_angle()
+                    if angle > math.pi:
+                        angle -= 2 * math.pi
+                    share = Quaternion(axis, angle / n) if abs(angle) > 1e-12 else Quaternion()
+                    for b in j["bones"]:
+                        p = body.parent(b)
+                        dev = (F(p).to_3x3().normalized() @ body.N[p].inverted()) if p else Matrix.Identity(3)
+                        o = dev @ share.to_matrix() @ body.N[b]
+                        if b in body.anat:  # an IK foot: placed from the shin, not from its control
+                            pos = (F(body.anat[b]) @ B[body.anat[b]].inverted() @ B[b]).translation
+                        else:
+                            par = bones[b].parent
+                            pos = (F(par.name) @ B[par.name].inverted() @ B[b]).translation if par else B[b].translation
+                        if j["type"] == "pelvis":
+                            par = bones[b].parent
+                            rest_pos = ((F(par.name) @ par.matrix_local.inverted() @ bones[b].matrix_local).translation if par
+                                        else bones[b].head_local.copy())
+                            dev_r = (F(par.name).to_3x3().normalized() @ body.N[par.name].inverted()) if par else Matrix.Identity(3)
+                            pos = rest_pos + dev_r @ ((fwd * vals["shift_forward"] + left * vals["shift_left"] +
+                                                      up * vals["shift_up"]) * L)
+                        T[b] = Matrix.Translation(pos) @ o.to_4x4()
+                        Fm.clear()  # what hangs below is carried from the new pose
 
-            def plant(side: str, A: Vector, rot: Matrix) -> None:
-                thigh, shin, foot = legs[side]
-                cur_foot = F(foot).copy()
-                Ht, Kt = F(thigh).copy(), F(shin).copy()
-                H = Ht.translation
-                l1, l2 = (Kt.translation - H).length, (cur_foot.translation - Kt.translation).length
-                knee_dir = Kt.translation - H
-                ax_ = (cur_foot.translation - H)
-                if (knee_dir - ax_.normalized() * knee_dir.dot(ax_.normalized())).length < 0.05 * l1:
-                    knee_dir = Ht.to_3x3() @ body.N[thigh].inverted() @ fwd  # straight: the thigh's own front
-                K, short = _solve_leg(H, A, l1, l2, knee_dir)
-                if short > SLIP_TOL * L:
-                    problems.append({"reason": "leg_out_of_reach", "seconds": round(t, 4), "foot": side,
-                                     "planted": "contact" if side not in kept_feet else "kept",
-                                     "short_by_leg": round(short / L, 4),
-                                     "now": {"pelvis.shift_up": round(now_vals.get("pelvis", {}).get("shift_up", 0.0), 4)}})
-                r_th = (Kt.translation - H).rotation_difference(K - H)
-                o_th = r_th.to_matrix() @ Ht.to_3x3().normalized()
-                T[thigh] = Matrix.Translation(H) @ o_th.to_4x4()
-                shin_carried = T[thigh] @ Ht.inverted() @ Kt
-                foot_carried = T[thigh] @ Ht.inverted() @ cur_foot
-                r_sh = (foot_carried.translation - K).rotation_difference(A - K)
-                T[shin] = Matrix.Translation(K) @ (r_sh.to_matrix() @ shin_carried.to_3x3().normalized()).to_4x4()
-                T[foot] = Matrix.Translation(A) @ rot.to_4x4()
-                Fm.clear()
+                def plant(side: str, A: Vector, rot: Matrix) -> None:
+                    thigh, shin, foot = legs[side]
+                    cur_foot = F(foot).copy()
+                    Ht, Kt = F(thigh).copy(), F(shin).copy()
+                    H = Ht.translation
+                    l1, l2 = (Kt.translation - H).length, (cur_foot.translation - Kt.translation).length
+                    knee_dir = Kt.translation - H
+                    ax_ = (cur_foot.translation - H)
+                    if (knee_dir - ax_.normalized() * knee_dir.dot(ax_.normalized())).length < 0.05 * l1:
+                        knee_dir = Ht.to_3x3() @ body.N[thigh].inverted() @ fwd  # straight: the thigh's own front
+                    K, short = _solve_leg(H, A, l1, l2, knee_dir)
+                    if short > SLIP_TOL * L:
+                        found.append({"reason": "leg_out_of_reach", "seconds": round(t, 4), "foot": side,
+                                         "planted": "contact" if side not in kept_feet else "kept",
+                                         "short_by_leg": round(short / L, 4),
+                                         "now": {"pelvis.shift_up": round(now_vals.get("pelvis", {}).get("shift_up", 0.0), 4)}})
+                    r_th = (Kt.translation - H).rotation_difference(K - H)
+                    o_th = r_th.to_matrix() @ Ht.to_3x3().normalized()
+                    T[thigh] = Matrix.Translation(H) @ o_th.to_4x4()
+                    shin_carried = T[thigh] @ Ht.inverted() @ Kt
+                    foot_carried = T[thigh] @ Ht.inverted() @ cur_foot
+                    r_sh = (foot_carried.translation - K).rotation_difference(A - K)
+                    T[shin] = Matrix.Translation(K) @ (r_sh.to_matrix() @ shin_carried.to_3x3().normalized()).to_4x4()
+                    T[foot] = Matrix.Translation(A) @ rot.to_4x4()
+                    Fm.clear()
 
-            # contacts: a pinned foot stays where it was when the contact began
-            for side, (thigh, shin, foot) in legs.items():
-                if side in kept_feet:
-                    if side not in body.effector:
-                        plant(side, B[foot].translation.copy(), B[foot].to_3x3().normalized())
-                    else:  # the rig's IK keeps the foot; the leg must still reach it (no stretching)
-                        H, A = F(thigh).translation, B[foot].translation
-                        reach = (B[shin].translation - B[thigh].translation).length + (A - B[shin].translation).length
-                        short = (A - H).length - 0.999 * reach
-                        if short > SLIP_TOL * L:
-                            problems.append({"reason": "leg_out_of_reach", "seconds": round(t, 4), "foot": side,
-                                             "planted": "kept", "short_by_leg": round(short / L, 4),
-                                             "now": {"pelvis.shift_up": round(now_vals.get("pelvis", {}).get("shift_up", 0.0), 4)}})
-                    continue
-                if not in_contact(side, t):
-                    pins.pop(side, None)
-                    continue
-                if side not in pins:
-                    cur = F(foot)
-                    pin = cur.translation.copy()
-                    if request.get("clamp_ground"):  # schema 1.20: a foot that starts a contact under the ground
-                        tb_, end_ = body.toe[side]
-                        toe_now = F(tb_).translation if end_ == "head" else F(tb_) @ Vector((0.0, bones[tb_].length, 0.0))
-                        h_a, h_t = body.h0[side]
-                        lift_ = max(0.0, h_a - pin.dot(up), h_t - toe_now.dot(up))
-                        pin = pin + up * lift_
-                    pins[side] = (pin, cur.to_3x3().normalized())
-                    if pin == cur.translation:
+                # contacts: a pinned foot stays where it was when the contact began
+                for side, (thigh, shin, foot) in legs.items():
+                    if side in kept_feet:
+                        if side not in body.effector:
+                            plant(side, B[foot].translation.copy(), B[foot].to_3x3().normalized())
+                        else:  # the rig's IK keeps the foot; the leg must still reach it (no stretching)
+                            H, A = F(thigh).translation, B[foot].translation
+                            reach = (B[shin].translation - B[thigh].translation).length + (A - B[shin].translation).length
+                            short = (A - H).length - 0.999 * reach
+                            if short > SLIP_TOL * L:
+                                found.append({"reason": "leg_out_of_reach", "seconds": round(t, 4), "foot": side,
+                                                 "planted": "kept", "short_by_leg": round(short / L, 4),
+                                                 "now": {"pelvis.shift_up": round(now_vals.get("pelvis", {}).get("shift_up", 0.0), 4)}})
                         continue
-                plant(side, *pins[side])
+                    if not in_contact(side, t):
+                        pins.pop(side, None)
+                        continue
+                    if side not in pins:
+                        cur = F(foot)
+                        pin = cur.translation.copy()
+                        if request.get("clamp_ground"):  # schema 1.20: a foot that starts a contact under the ground
+                            tb_, end_ = body.toe[side]
+                            toe_now = F(tb_).translation if end_ == "head" else F(tb_) @ Vector((0.0, bones[tb_].length, 0.0))
+                            h_a, h_t = body.h0[side]
+                            lift_ = max(0.0, h_a - pin.dot(up), h_t - toe_now.dot(up))
+                            pin = pin + up * lift_
+                        pins[side] = (pin, cur.to_3x3().normalized())
+                        if pin == cur.translation:
+                            continue
+                    plant(side, *pins[side])
 
-            # IK legs: the target carries the foot; the pole keeps the knee on the side it is
-            for side in ik_sides:
-                thigh, shin, foot = legs[side]
-                e = body.effector[side]
-                T[e] = F(foot) @ B[foot].inverted() @ B[e]
-                if side in body.pole:
-                    pl = body.pole[side]
-                    Hb, Kb, Ab = B[thigh].translation, B[shin].translation, B[foot].translation
-                    a_b = (Ab - Hb).normalized()
-                    kb = (Kb - Hb) - a_b * (Kb - Hb).dot(a_b)
-                    pv = (B[pl].translation - Hb)
-                    along = pv.dot(a_b)
-                    pb_ = pv - a_b * along
-                    phi = kb.normalized().rotation_difference(pb_.normalized()) if kb.length > 1e-6 and pb_.length > 1e-6 else Quaternion()
-                    H2, K2, A2 = F(thigh).translation, F(shin).translation, F(foot).translation
-                    a2 = (A2 - H2).normalized()
-                    k2 = (K2 - H2) - a2 * (K2 - H2).dot(a2)
-                    if k2.length < 0.02 * L:
-                        k2 = F(thigh).to_3x3() @ body.N[thigh].inverted() @ fwd
-                        k2 = k2 - a2 * k2.dot(a2)
-                    # the same turn about the leg as before, from the new knee direction
-                    turn = Quaternion(a2, _signed(phi, a_b) * math.pi / 180.0) if kb.length > 1e-6 else Quaternion()
-                    p2 = H2 + a2 * along + (turn @ k2.normalized()) * pb_.length
-                    T[pl] = Matrix.Translation(p2) @ B[pl].to_3x3().normalized().to_4x4()
+                # IK legs: the target carries the foot; the pole keeps the knee on the side it is
+                for side in ik_sides:
+                    thigh, shin, foot = legs[side]
+                    e = body.effector[side]
+                    T[e] = F(foot) @ B[foot].inverted() @ B[e]
+                    if side in body.pole:
+                        pl = body.pole[side]
+                        Hb, Kb, Ab = B[thigh].translation, B[shin].translation, B[foot].translation
+                        a_b = (Ab - Hb).normalized()
+                        kb = (Kb - Hb) - a_b * (Kb - Hb).dot(a_b)
+                        pv = (B[pl].translation - Hb)
+                        along = pv.dot(a_b)
+                        pb_ = pv - a_b * along
+                        phi = kb.normalized().rotation_difference(pb_.normalized()) if kb.length > 1e-6 and pb_.length > 1e-6 else Quaternion()
+                        H2, K2, A2 = F(thigh).translation, F(shin).translation, F(foot).translation
+                        a2 = (A2 - H2).normalized()
+                        k2 = (K2 - H2) - a2 * (K2 - H2).dot(a2)
+                        if k2.length < 0.02 * L:
+                            k2 = F(thigh).to_3x3() @ body.N[thigh].inverted() @ fwd
+                            k2 = k2 - a2 * k2.dot(a2)
+                        # the same turn about the leg as before, from the new knee direction
+                        turn = Quaternion(a2, _signed(phi, a_b) * math.pi / 180.0) if kb.length > 1e-6 else Quaternion()
+                        p2 = H2 + a2 * along + (turn @ k2.normalized()) * pb_.length
+                        T[pl] = Matrix.Translation(p2) @ B[pl].to_3x3().normalized().to_4x4()
+                for b in write:
+                    if b not in T:
+                        T[b] = F(b)
+                return T, now_vals, found, F
+
+            def applied_of(T: dict[str, Matrix], F) -> dict[str, Matrix]:
+                out_: dict[str, Matrix] = {}
+                for b in write:
+                    par = bones[b].parent
+                    M = (F(par.name) @ B[par.name].inverted() @ B[b]) if par is not None else B[b]
+                    D = M.inverted() @ T[b]
+                    if b in keep:  # held by an earlier operation: the layer's value is the hold, then this
+                        hq, hl = held_delta(arm, b, scene.frame_start + t * rate)
+                        D = Matrix.LocRotScale(hl, hq, None) @ D
+                    out_[b] = D
+                return out_
+
+            def pose_on(ap: dict[str, Matrix]):
+                kept_ = {b: pbs[b].matrix_basis.copy() for b in write}
+                held_ = [pbs[b].constraints[LAYER] for b in write if b in keep and pbs[b].constraints.get(LAYER) is not None
+                         and not pbs[b].constraints[LAYER].mute]
+                for con in held_:  # the layer's whole value is applied below
+                    con.mute = True
+                for b in write:
+                    pbs[b].matrix_basis = pbs[b].matrix_basis @ ap[b]
+                bpy.context.view_layer.update()
+                return kept_, held_
+
+            def pose_off(st) -> None:
+                kept_, held_ = st
+                for b, m in kept_.items():
+                    pbs[b].matrix_basis = m
+                for con in held_:
+                    con.mute = False
+                bpy.context.view_layer.update()
+
+            T, now_vals, found, F = build(0.0)
+            seated = settling = False
+            sc = seat_at(t)
+            if sc is not None:
+                c_, ws, seated = sc
+                settling = 0.0 < ws < 1.0
+                seat = seat_objs[c_["seat"]]
+
+                def gap_of(T_, F_):
+                    st = pose_on(applied_of(T_, F_))
+                    try:
+                        return seat.gap()
+                    finally:
+                        pose_off(st)
+                gd = gap_of(T, F)
+                g = gd["gap"]
+                lift = 0.0
+                if g is None:
+                    if seated:
+                        hips = sum((F(legs[s_][0]).translation for s_ in legs), Vector()) / max(1, len(legs))
+                        top = seat.top_center()
+                        miss = {}
+                        if top is not None:
+                            d_ = arm.matrix_world.inverted() @ top - hips
+                            miss = {"forward": round(d_.dot(fwd) / L, 4), "left": round(d_.dot(left) / L, 4)}
+                        pv = now_vals.get("pelvis", {})
+                        found.append({"reason": "not_over_seat", "seconds": round(t, 4), "seat": c_["seat"], "shift": miss,
+                                      "now": {"pelvis.shift_forward": round(pv.get("shift_forward", 0.0), 4),
+                                              "pelvis.shift_left": round(pv.get("shift_left", 0.0), 4)}})
+                else:
+                    for _it in range(8):
+                        if 0.0 <= g <= SEAT_TOL * L * wscale:
+                            break
+                        lift -= (g if g > 0 else g * 1.02) / (L * wscale)
+                        T, now_vals, found, F = build(lift)
+                        gd2 = gap_of(T, F)
+                        if gd2["gap"] is None:
+                            break
+                        gd, g = gd2, gd2["gap"]
+                    if not seated and lift < 0.0 and ws < 1.0:  # settling: lowered onto the seat gradually, lifted fully
+                        lift *= ws
+                        T, now_vals, found, F = build(lift)
+                    if seated:
+                        seat_report.setdefault(c_["seat"], {"worst_gap": 0.0, "hips_moved_leg": [0.0, 0.0], "on": {}})
+                        r_ = seat_report[c_["seat"]]
+                        part = part_of_bone(gd.get("bone"))
+                        if part:
+                            r_["on"][part] = r_["on"].get(part, 0) + 1
+                        r_["worst_gap"] = max(r_["worst_gap"], abs(g) / wscale / L)
+                        r_["hips_moved_leg"] = [min(r_["hips_moved_leg"][0], lift), max(r_["hips_moved_leg"][1], lift)]
+                        if abs(g) > SEAT_TOL * 3 * L * wscale:
+                            found.append({"reason": "seat_not_reached", "seconds": round(t, 4), "seat": c_["seat"],
+                                          "gap_leg": round(g / wscale / L, 4)})
+            problems.extend(found)
 
             d_rot: dict[str, list[float]] = {}
             d_loc: dict[str, list[float]] = {}
-            applied: dict[str, Matrix] = {}
+            applied = applied_of(T, F)
             for b in write:
-                if b not in T:
-                    T[b] = F(b)
-                par = bones[b].parent
-                M = (F(par.name) @ B[par.name].inverted() @ B[b]) if par is not None else B[b]
-                D = M.inverted() @ T[b]
-                if b in keep:  # held by an earlier operation: the layer's value is the hold, then this
-                    hq, hl = held_delta(arm, b, scene.frame_start + t * rate)
-                    D = Matrix.LocRotScale(hl, hq, None) @ D
-                applied[b] = D
-                d_rot[b] = list(_q(D))
+                d_rot[b] = list(_q(applied[b]))
                 if b in located:
-                    d_loc[b] = [float(c) for c in D.translation]
+                    d_loc[b] = [float(c) for c in applied[b].translation]
             deltas.append(d_rot)
             locations.append(d_loc)
 
@@ -594,12 +765,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                         problems.append({"reason": "knee_reversed", "seconds": round(t, 4), "foot": side})
                 # the hips over the feet that carry the body
                 carrying = [s for s in legs if in_contact(s, t) or s in kept_feet]
-                if carrying and (contacts or kept_feet):
+                if carrying and (contacts or kept_feet) and not seated and not settling:  # the seat carries the body (and catches it as it lands)
                     pts = []
                     for s in carrying:
                         for p_ in (pbs[legs[s][2]].head, limb.toe_position(arm, body.toe[s])):
                             pts.append(Vector((p_.dot(fwd), p_.dot(left), 0.0)))
-                    hips = sum((pbs[legs[s][0]].head for s in legs), Vector()) / len(legs)
+                    hips = _mass_center(pbs, mass) if mass else sum((pbs[legs[s][0]].head for s in legs), Vector()) / len(legs)
                     hp = Vector((hips.dot(fwd), hips.dot(left), 0.0))
                     dist, near = _hull_dist(hp, pts)
                     support_worst.append(dist / L)
@@ -647,6 +818,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                                 problems.append({"reason": "limb_into_body", "seconds": round(t, 4), "joint": joint,
                                                  "bone": n, "body_bone": tb, "out_needed_deg": round(need, 1),
                                                  "now": {f"{joint}.out": round(now_vals.get(joint, {}).get("out", 0.0), 2)}})
+                # the skin into the scene's objects (schema 1.22): measured here, compared with the animation underneath below
+                into_now = objects.into(t, cskin.points(), OBJ_TOL * L * wscale) if objects is not None else {}
                 # a bone turning faster than a frame can show (relative to its parent)
                 for j in joints:
                     for b in j["bones"]:
@@ -668,6 +841,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 for con in held_on:
                     con.mute = False
                 bpy.context.view_layer.update()
+            if into_now:  # only what this pose adds: the animation underneath may already touch something
+                base_into = objects.into(t, cskin.points(), OBJ_TOL * L * wscale)
+                for name, (depth, bone) in into_now.items():
+                    if depth > base_into.get(name, (0.0, None))[0] + OBJ_TOL * L * wscale:
+                        problems.append({"reason": "body_into_object", "seconds": round(t, 4), "object": name,
+                                         "bone": bone, "depth_leg": round(depth / wscale / L, 4)})
     finally:
         for con in muted:
             con.mute = False
@@ -675,9 +854,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     # one problem per (reason, joint/foot) and stretch: the worst of each run
     seen: dict[tuple, dict[str, Any]] = {}
     for p in problems:
-        key = (p["reason"], p.get("joint") or p.get("foot") or "", p.get("bone", ""))
+        key = (p["reason"], p.get("joint") or p.get("foot") or p.get("object") or p.get("seat") or "",
+               p.get("bone", "") if p["reason"] != "body_into_object" else "")
         cur = seen.get(key)
-        score = p.get("deg_per_frame") or p.get("depth_leg") or p.get("off_by_leg") or p.get("short_by_leg") or p.get("out_needed_deg") or 1
+        score = p.get("deg_per_frame") or p.get("depth_leg") or abs(p.get("gap_leg") or 0) or p.get("off_by_leg") or p.get("short_by_leg") or p.get("out_needed_deg") or 1
         if cur is None or score > cur["_s"]:
             seen[key] = dict(p, _s=score)
     problems = [{k: v for k, v in p.items() if k != "_s"} for p in seen.values()]
@@ -689,9 +869,86 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
               "max_ik_ankle_error_leg": round(max(knee_err, default=0.0), 4),
               "max_ik_knee_offset_leg": round(max(knee_off, default=0.0), 4),
               "kept_feet": sorted(kept_feet),
+              **({"seats": {n: {"worst_gap_leg": round(v["worst_gap"], 5),
+                                "resting_on": sorted(v["on"], key=lambda k: -v["on"][k]),
+                                "hips_moved_leg": [round(x, 4) for x in v["hips_moved_leg"]]}
+                            for n, v in seat_report.items()}} if seats else {}),
+              "objects_checked": len(objects.objs) if objects is not None else 0,
               "body_check": "capsules, then the deformed mesh" if radii else "off"}
     return {"chain": write, "rotation_modes": {b: pbs[b].rotation_mode for b in write}, "deltas": deltas,
             "locations": locations, "located": sorted(located), "report": report, "problems": problems}
+
+
+NEAR = 0.15  # leg lengths: parts closer than this to an object are reported in contacts
+OBJECTS_WITHIN = 1.0  # leg lengths from the skin: objects reported in objects
+
+
+class _Geometry:
+    """Raw readouts for read_joints (schema 1.22), in the character's frame (forward, left, up from the armature's
+    origin) and in leg lengths: the joints as points (a stick figure), the parts near scene objects with their gap,
+    the objects' boxes. No interpretation: the agent compares them."""
+
+    def __init__(self, arm, body: Body, request: dict[str, Any]) -> None:
+        from .aim_solver import _deforming_meshes
+        from .seat import SceneObjects, Skin
+        self.arm, self.body = arm, body
+        mw = arm.matrix_world
+        self.scale = mw.to_scale()[0] or 1.0
+        self.unit = body.leg_len * self.scale
+        self.origin = mw.translation.copy()
+        f = (mw.to_3x3() @ body.fwd)
+        up = Vector((0.0, 0.0, 1.0))
+        f = (f - up * f.dot(up)).normalized()
+        self.axes = (f, up.cross(f), up)
+        table = request.get("table") or body.joints
+        self.joints = body.joints
+        bone_joint = {b: j["name"] for j in table for b in j["bones"]}
+        meshes = _deforming_meshes(arm)
+        self.skin = Skin(meshes) if meshes else None
+        self.objects = SceneObjects(request["character_id"], meshes, self.skin.names if self.skin else None) if meshes else None
+        self.part_of: list[str | None] = []
+        if self.skin is not None:
+            for name in self.skin.names:
+                b = arm.data.bones.get(name) if name else None
+                while b is not None and b.name not in bone_joint:
+                    b = b.parent
+                self.part_of.append(bone_joint[b.name] if b is not None else None)
+
+    def local(self, w: Vector) -> list[float]:
+        d = w - self.origin
+        return [round(d.dot(a) / self.unit, 3) for a in self.axes]
+
+    def at(self, t: float, pts: bool, con: bool, obj: bool) -> dict[str, Any]:
+        from .seat import near_parts, object_boxes
+        arm, pbs, mw = self.arm, self.arm.pose.bones, self.arm.matrix_world
+        out: dict[str, Any] = {}
+        if pts:
+            p: dict[str, list[float]] = {}
+            for j in self.joints:
+                first, last = j["bones"][0], j["bones"][-1]
+                p[j["name"]] = self.local(mw @ pbs[first].head)
+                if j["type"] == "hand" or j["name"] == "head":
+                    p[j["name"] + "_end"] = self.local(mw @ pbs[last].tail)
+                if j["type"] == "foot":
+                    p["toes_" + j["side"]] = self.local(mw @ limb.toe_position(arm, limb.toe_point(arm, first)))
+            out["points"] = p
+        if (con or obj) and self.skin is not None and self.objects is not None:
+            skin_pts = self.skin.points()
+            if con:
+                out["contacts"] = [{"part": c["part"], "object": c["object"], "gap": round(c["gap"] / self.unit, 4),
+                                    "at": self.local(c["at"])}
+                                   for c in near_parts(self.objects, t, skin_pts, self.part_of, NEAR * self.unit,
+                                                       0.002 * self.unit)]
+            if obj:
+                boxes = {}
+                for name, corners in object_boxes(self.objects, t, skin_pts, OBJECTS_WITHIN * self.unit):
+                    loc = [self.local(c) for c in corners]
+                    boxes[name] = {"min": [min(v[i] for v in loc) for i in range(3)],
+                                   "max": [max(v[i] for v in loc) for i in range(3)]}
+                out["objects"] = boxes
+        elif con or obj:
+            out.update({k: ([] if k == "contacts" else {}) for k, w in (("contacts", con), ("objects", obj)) if w})
+        return out
 
 
 def read(request: dict[str, Any]) -> dict[str, Any]:
@@ -703,6 +960,8 @@ def read(request: dict[str, Any]) -> dict[str, Any]:
     L = body.leg_len
     saved = scene.frame_current
     out = []
+    want_pts, want_con, want_obj = (bool(request.get(k)) for k in ("points", "contacts", "objects"))
+    geo = _Geometry(arm, body, request) if (want_pts or want_con or want_obj) else None
     try:
         for t in request["times"]:
             _frame(scene, t)
@@ -713,7 +972,10 @@ def read(request: dict[str, Any]) -> dict[str, Any]:
                 row[j["name"]] = {a: round(v, 4 if a.startswith("shift") else 2) for a, v in vals.items()}
                 if off > 2.0:
                     row[j["name"]]["off_axis_deg"] = round(off, 1)
-            out.append({"seconds": round(t, 6), "joints": row})
+            key = {"seconds": round(t, 6), "joints": row}
+            if geo is not None:
+                key.update(geo.at(t, want_pts, want_con, want_obj))
+            out.append(key)
     finally:
         scene.frame_set(saved)
     return {"keys": out, "leg_length": round(L, 5),

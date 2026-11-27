@@ -121,6 +121,13 @@ def check_names(keys: list[dict[str, Any]], table: list[dict[str, Any]], contact
                           {"field": f"payload.keys[{i}].seconds"})
     legs = {j["side"] for j in table if family(j["name"]) == "thigh"}
     for i, c in enumerate(contacts):
+        if "seat" in c:
+            if c["to_seconds"] < c["from_seconds"]:
+                raise MBError("INVALID_PARAMETER", "A contact ends before it starts.", {"field": f"payload.contacts[{i}]"})
+            if not any(j["name"] == "pelvis" for j in table):
+                raise MBError("INVALID_PARAMETER", "This rig has no pelvis joint to rest on a seat.",
+                              {"field": f"payload.contacts[{i}].seat"})
+            continue
         if c["foot"] not in legs:
             raise MBError("INVALID_PARAMETER", f"No {c['foot']} leg to plant.", {"field": f"payload.contacts[{i}].foot"})
         if c["to_seconds"] < c["from_seconds"]:
@@ -236,6 +243,12 @@ def fixes_for(problems: list[dict[str, Any]], payload: dict[str, Any],
                 cur = float(payload.get("in_seconds", 0.3))
                 fixes.append({"set": {"in_seconds": round(max(cur * ratio, cur + 0.1), 3)},
                               "why": "more time to go from the animation underneath into the first key"})
+            elif t >= last - 1e-9 and payload.get("after", "hold") == "hold":
+                # nothing returns after a held pose: what moves there is a contact letting a leg go (or a seat)
+                ends = [c for c in payload.get("contacts") or [] if abs(float(c["to_seconds"]) - t) <= 0.35]
+                if ends:
+                    p["message"] += (f" A contact ends at {float(ends[0]['to_seconds']):g} s and lets the leg go from a "
+                                     "held pose: keep the contact to the end, or key the leg back first.")
             elif t >= last - 1e-9:
                 cur = float(payload.get("out_seconds", 0.3))
                 fixes.append({"set": {"out_seconds": round(max(cur * ratio, cur + 0.1), 3)},
@@ -266,7 +279,7 @@ def fixes_for(problems: list[dict[str, Any]], payload: dict[str, Any],
                 fixes.append({"set": {f"keys[{i}].joints.pelvis.shift_up": v},
                               "why": "the hips lower so the leg reaches" if move < 0 else "the hips higher"})
         elif r == "body_off_support":
-            p["message"] = (f"At {t:.2f} s the hips are {p['off_by_leg']:g} leg away from the feet that carry the "
+            p["message"] = (f"At {t:.2f} s the body's centre of mass is {p['off_by_leg']:g} leg away from the feet that carry the "
                             "body (at most 0.3): it would fall.")
             now = p.get("now", {})
             ch = {}
@@ -274,7 +287,7 @@ def fixes_for(problems: list[dict[str, Any]], payload: dict[str, Any],
                 if abs(p["shift"][ax]) > 1e-6:
                     ch[f"keys[{i}].joints.pelvis.{key}"] = round(float(now.get(f"pelvis.{key}", 0.0)) + p["shift"][ax] * 1.1, 4)
             if ch:
-                fixes.append({"set": ch, "why": "the hips over the feet"})
+                fixes.append({"set": ch, "why": "the body over the feet"})
         elif r == "limb_into_body":
             p["message"] = f"{p['bone']} goes into {p['body_bone']} at {t:.2f} s."
             j = p["joint"]
@@ -282,6 +295,27 @@ def fixes_for(problems: list[dict[str, Any]], payload: dict[str, Any],
             v = clamp(j, "out", now + p["out_needed_deg"], now)
             if v is not None:
                 fixes.append({"set": {f"keys[{i}].joints.{j}.out": v}, "why": "the limb farther out from the body"})
+        elif r == "not_over_seat":
+            p["message"] = (f"At {t:.2f} s the hips are not above {p['seat']!r}: nothing to sit on there (the seat is "
+                            f"{p.get('shift', {}).get('forward', 0):g} leg forward, {p.get('shift', {}).get('left', 0):g} "
+                            "leg left of the hips).")
+            now = p.get("now", {})
+            ch = {}
+            for ax, key in (("forward", "shift_forward"), ("left", "shift_left")):
+                d = float(p.get("shift", {}).get(ax, 0.0))
+                if abs(d) > 1e-6:
+                    v = clamp("pelvis", key, float(now.get(f"pelvis.{key}", 0.0)) + d, float(now.get(f"pelvis.{key}", 0.0)))
+                    if v is not None:
+                        ch[f"keys[{i}].joints.pelvis.{key}"] = v
+            if ch:
+                fixes.append({"set": ch, "why": "the hips above the seat"})
+        elif r == "seat_not_reached":
+            p["message"] = (f"At {t:.2f} s the hips cannot rest on {p['seat']!r} (still {p['gap_leg']:g} leg off it): the "
+                            "legs or the seat's shape hold them.")
+        elif r == "body_into_object":
+            p["message"] = (f"At {t:.2f} s the skin of {p.get('bone') or 'the body'} goes {p['depth_leg']:g} leg into "
+                            f"{p['object']!r}.")
+            p["action"] = "move that part away from the object at that time (another key), or rest on it with a contact"
         elif r == "knee_reversed":
             p["message"] = f"The {p['foot']} knee would bend backwards at {t:.2f} s."
         else:
@@ -294,8 +328,8 @@ def fixes_for(problems: list[dict[str, Any]], payload: dict[str, Any],
     for p in out:
         if p["reason"] == "leg_out_of_reach" and p["key"] in off_keys:
             p["fixes"] = []
-    order = {"joint_limit": 0, "knee_reversed": 1, "body_off_support": 2, "leg_out_of_reach": 3, "foot_below_ground": 4,
-             "limb_into_body": 5, "too_fast": 6}
+    order = {"joint_limit": 0, "knee_reversed": 1, "not_over_seat": 2, "body_off_support": 2, "leg_out_of_reach": 3,
+             "foot_below_ground": 4, "seat_not_reached": 4, "limb_into_body": 5, "body_into_object": 5, "too_fast": 6}
     out.sort(key=lambda p: (order.get(p["reason"], 9), p.get("seconds", 0.0)))
     return out
 

@@ -3,6 +3,69 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.25.0] — 2026-11-27 (ciclo 25: sentar, com o assento como contato)
+
+### Adicionado
+- **`pose_joints` com `contacts` `{seat}`** (contrato 1.22): o quadril apoiado num objeto da cena (cadeira, banco,
+  caixa, degrau).
+  - **A IA dá a pose, o plugin dá a altura:** quanto o quadril vai para trás, o tronco e as coxas vêm das chaves. O
+    plugin mede a pele do quadril e das coxas contra o assento e acerta a altura: sem folga e sem afundar.
+  - **O assento é sólido o tempo todo:** antes de sentar, o quadril para nele se a chave descer demais. Depois, com
+    a pose segurada, ele continua sentado. Durante `settle_seconds` antes de pousar, o quadril desce até ele aos poucos.
+  - **O assento carrega o corpo:** enquanto sentado (e no pouso), a checagem de apoio nos pés não vale.
+  - **O relatório diz qual parte encostou** (`report.seats.<objeto>.resting_on`, a mais frequente primeiro), ao lado
+    da folga dela. Assim, `worst_gap_leg` perto de zero com `resting_on: ["thigh_left"]` mostra que a coxa apoia e o
+    quadril fica no ar. Veio do teste com agentes: o Claude leu essa folga como sendo do quadril.
+  - **Recusa** `not_over_seat` (com quanto mover o quadril) e `seat_not_reached`.
+- **`read_joints` com `points`, `contacts` e `objects`:** dados brutos para conferir uma pose sem render, no
+  referencial do personagem e em pernas:
+  - **`points`:** a posição das juntas (um boneco palito).
+  - **`contacts`:** as partes perto de objetos, com a folga (negativa: dentro) e onde ficam.
+  - **`objects`:** as caixas dos objetos por perto.
+  - **Testado no Mimic sentado:** a leitura mostrou o que só se via no render. A coxa apoia na borda da cadeira, o
+    quadril fica 0,146 perna acima do assento e o joelho fica abaixo da altura dele. Custa cerca de 1.200 caracteres
+    e 1 s.
+- **`pose_joints` recusa a pele entrando em objetos da cena** (`body_into_object`): as mãos no assento, as costas no
+  encosto. Só conta o que esta pose acrescenta à animação de baixo. Objetos presos ao personagem (um chapéu no osso da
+  cabeça) e objetos na mão dele não contam.
+
+### Mudado
+- **A checagem de apoio (`body_off_support`) usa o centro de massa do corpo**, não mais a posição do quadril. Para
+  sentar, as pessoas inclinam o tronco para frente: o quadril vai para trás dos pés, mas o centro de massa fica em
+  cima deles. A checagem antiga recusava esse movimento. O centro vem de pesos aproximados por segmento (tronco,
+  coxas, braços...).
+
+### Corrigido
+- **A ferramenta `read_joints` do MCP enxuto descartava `points`, `contacts` e `objects`** ao encurtar a resposta: a
+  leitura funcionava no plugin, mas não chegava ao agente. Achado no teste com agentes; agora há uma checagem no MCP
+  ponta a ponta.
+- **Uma pose segurada cujo contato de pé termina antes do fim** gerava correções `out_seconds` sem sentido (crescendo
+  sem parar). Agora a mensagem diz que o contato solta a perna de uma pose segurada.
+
+### Verificado
+- **Mimic sentando na cadeira dos casos difíceis, só com `pose_joints` e o contato de assento:** chutei a altura do
+  quadril, e o plugin a corrigiu em 0,027 perna. Pela medição independente do teste de casos difíceis:
+  - **assento:** folga de 0,002 perna no fim (cerca de 2 mm), nada dentro do assento nem do encosto;
+  - **pés:** sem deslizar e sem afundar; nenhum joelho invertido e nenhum estalo;
+  - **apoio:** o centro do corpo sai dos pés no máximo 0,079 perna, em 3 quadros antes de pousar.
+  - Sem o plugin, nos casos difíceis, as IAs deixaram o quadril pairando de 2 a 3 cm. Folha em `docs/reports/seat/`.
+- **Agentes de verdade, a tarefa "sentar" dos casos difíceis, com o plugin 0.25:**
+
+  | | sem a leitura (MCP com o defeito) | com a leitura |
+  |---|---|---|
+  | **Claude** | 67 s, US$ 0,38; quadril 0,077 perna acima do assento | 156 s, US$ 0,59; quadril 0,079 acima; achou e corrigiu uma mão dentro da cadeira |
+  | **Codex** | 408 s, 1,47 mi tokens; quadril mais de 0,15 acima | 150 s, 0,76 mi tokens; sentou na ponta, quadril 0,007 acima |
+
+  - **Nenhum dos dois pediu render** quando tinha a leitura (antes, um cada).
+  - **Os quatro resultados estão limpos:** pés, estalos, nada dentro da cadeira, corpo em cima dos pés.
+  - **O Codex resolveu a cadeira alta sozinho,** só com os números: viu a coxa na borda e o quadril alto, e sentou
+    na ponta.
+  - **O Claude se concentrou nas mãos e não viu o quadril no ar.** O relatório do assento (`worst_gap_leg`) fala da
+    pele que encostou, que era a coxa, e ele leu como o quadril.
+  - Folhas em `docs/reports/seat/`.
+- **Testes:** 140 de unidade, 132 de contrato (6 novos), 99 de integração no Blender (4 novos, 1 pulado como antes),
+  MCP ponta a ponta 30/30.
+
 ## [0.24.0] — 2026-11-26 (ciclo 24: os dedos como controle, não só dentro do `grasp_object`)
 
 ### Adicionado

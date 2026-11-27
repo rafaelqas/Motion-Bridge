@@ -531,6 +531,51 @@ corrimão, uma forma que ninguém previu), a IA conduz e o plugin cuida do que e
 - **Ordem:** solte (`release_seconds`) e abra os dedos antes de o braço ir embora. O `move_arm` recusa a mão
   atravessando um objeto da cena no caminho (`hand_into_object`), com os dedos como estão na hora.
 
+## Sentar num objeto da cena (`pose_joints` com `contacts` `{seat}`, contrato 1.22)
+
+A IA dá a pose: quanto o quadril vai para trás, a inclinação do tronco, as coxas, os braços. O plugin acha a altura
+exata do quadril na pele, para ela encostar no assento sem folga e sem afundar. A IA não precisa saber a altura do
+assento nem a espessura do quadril:
+
+```json
+{"operation": "pose_joints", "payload": {"after": "hold", "output": "commit", "in_seconds": 0.8, "keys": [
+  {"seconds": 0.8, "joints": {"pelvis": {"shift_forward": 0, "shift_up": 0}}},
+  {"seconds": 1.8, "joints": {"pelvis": {"shift_forward": -0.27, "shift_up": -0.18, "forward": 25},
+                              "spine": {"forward": 20}, "thigh_left": {"forward": 50}, "thigh_right": {"forward": 50}}},
+  {"seconds": 2.5, "joints": {"pelvis": {"shift_forward": -0.45, "shift_up": -0.3, "forward": 0}, "spine": {"forward": 0},
+                              "thigh_left": {"forward": 85}, "thigh_right": {"forward": 85}}}],
+  "contacts": [{"foot": "left", "from_seconds": 0, "to_seconds": 4.2}, {"foot": "right", "from_seconds": 0, "to_seconds": 4.2},
+               {"seat": "Chair", "from_seconds": 2.5, "to_seconds": 4.2, "settle_seconds": 0.4}]}}
+```
+
+- **O assento é sólido o tempo todo:** antes de sentar (o quadril para nele se a chave descer demais) e depois, com a
+  pose segurada. Durante `settle_seconds` antes de `from_seconds`, o quadril desce até ele aos poucos.
+- **Enquanto está sentado,** o assento carrega o corpo: a checagem de apoio nos pés não vale ali, nem nos
+  `settle_seconds` em que ele pousa.
+- **Recusas:** `not_over_seat` (o quadril não está em cima do assento; a correção diz quanto mover), e
+  `body_into_object` para qualquer parte da pele que entre num objeto da cena (as mãos no assento, as costas no
+  encosto). Objetos presos ao personagem (um chapéu no osso da cabeça) e objetos na mão dele não contam.
+- **O relatório** (`report.seats.<objeto>`) dá `worst_gap_leg`, a folga da pele que encosta, e `resting_on`, que
+  parte é essa (a mais frequente primeiro). `resting_on: ["thigh_left"]` sem `pelvis` quer dizer que a coxa apoia e
+  o quadril fica no ar: confira com `read_joints` `contacts`.
+- **Para levantar,** termine o contato (`to_seconds`) e dê as chaves de levantar depois.
+
+### Conferir a pose sem render (`read_joints` com `points`, `contacts`, `objects`)
+
+Dados brutos, sem interpretação, no referencial do personagem (frente, esquerda, cima, a partir da origem da
+armature) e em comprimentos de perna:
+
+- **`points`:** a posição de cada junta, mais `head_end`, `hand_<lado>_end` e `toes_<lado>`. Ligando os pontos sai um
+  boneco palito da pose.
+- **`contacts`:** cada parte do corpo a menos de 0,15 perna de um objeto, com a folga do ponto de pele mais próximo
+  (negativa: dentro) e onde fica esse ponto.
+- **`objects`:** a caixa (`min`, `max`) de cada objeto da cena a até uma perna do corpo.
+
+Exemplo real (Mimic sentado numa cadeira alta para as pernas dele): a coxa encosta (`gap` 0,0025) em frente −0,175,
+que é a borda da frente da caixa da cadeira; o quadril está 0,146 acima do assento; o joelho (0,586) fica abaixo do
+assento (0,605). Ou seja: a coxa apoia na borda e o quadril fica no ar. A saída é uma escolha de pose: sentar na ponta,
+adiantar os pés, aceitar os pés soltos.
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.

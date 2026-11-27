@@ -83,6 +83,12 @@ Em ordem de ganho:
    Também uma leitura da distância entre partes no `read_joints`, para a IA ajustar sem tentativa e erro.
 4. **O *timeout* do `move_arm` com os dois braços:** achar a causa.
 
+## Depois do teste: o sentar (0.25.0)
+O item 2 está feito para o quadril: `pose_joints` aceita `contacts` `{seat}`. O plugin acha a altura do quadril na
+pele, sem folga e sem afundar, e recusa a pele entrando em objetos da cena (`body_into_object`). A checagem de apoio
+passou a usar o centro de massa. Com isso, o Mimic sentou com folga de 0,002 perna, sem nada dentro da cadeira. A
+comparação com as IAs ainda não foi refeita.
+
 ## Correção depois do teste: o copo era grande demais
 O copo do teste tem raio 3 e altura 8. Com o personagem de cerca de 50 unidades para 1,70 m, isso é um copo de 20 cm
 de largura e 27 cm de altura, quase um balde. Foi erro meu ao montar a cena. Uma mão não segura um cilindro desses

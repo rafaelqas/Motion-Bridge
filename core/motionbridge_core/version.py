@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.24.0"
+PLUGIN_VERSION = "0.25.0"
 """SemVer of the distributable extension."""
 
 ENGINE_VERSION = "0.18.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.21"
+SCHEMA_VERSION = "1.22"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 21
+SCHEMA_MINOR = 22
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -47,7 +47,9 @@ refuses a knee turning too fast (knee_too_fast). The MCP server's default tool s
 batch, read_joints, capture_frame).
 1.21 adds close_fingers (each finger closes until it touches an object, measured on the skin), hold_object (the
 object follows the hand while it is really held, then stays where it is let go) and move_arm keys palm_on (the
-palm against an object): finger contact as controls, not only inside grasp_object."""
+palm against an object): finger contact as controls, not only inside grasp_object.
+1.22: pose_joints contacts {seat} rest the hips on a scene object (the height found on the skin: no gap, never inside;
+the seat carries the body), and pose_joints refuses the skin going into a scene object (body_into_object)."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""

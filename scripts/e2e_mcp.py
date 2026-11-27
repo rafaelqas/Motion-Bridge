@@ -190,6 +190,12 @@ def main() -> int:
             data, raw = lean.tool("motionbridge_do", operation="pose_joints", character_id=args.character,
                                   payload={"keys": [{"seconds": 0.0, "joints": {"tail": {"out": 1}}}]})
             check("lean_do_refuses_cleanly", raw["isError"] and data["error"]["code"] == "INVALID_PARAMETER")
+            # schema 1.22: the raw geometry reaches the agent through the lean read_joints tool
+            data, _ = lean.tool("motionbridge_read_joints", character_id=args.character, times=[0.0], points=True,
+                                contacts=True, objects=True)
+            key = ((data.get("data") or {}).get("read_joints") or {}).get("keys", [{}])[0]
+            check("lean_read_joints_geometry", data.get("status") == "ok" and key.get("points")
+                  and "contacts" in key and "objects" in key, json.dumps(key)[:300])
         finally:
             lean.close()
     stop_flag.write_text("stop")
