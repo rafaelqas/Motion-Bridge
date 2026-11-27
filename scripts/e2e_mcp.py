@@ -58,7 +58,10 @@ class McpClient:
     def tool(self, name: str, **arguments) -> tuple[dict | None, dict]:
         result = self.request("tools/call", {"name": name, "arguments": arguments})["result"]
         texts = [c["text"] for c in result["content"] if c["type"] == "text"]
-        data = json.loads(texts[-1]) if texts else None
+        try:
+            data = json.loads(texts[-1]) if texts else None
+        except ValueError:  # guide answers in plain text
+            data = None
         return data, result
 
     def close(self) -> None:
@@ -75,7 +78,7 @@ def main() -> int:
     args = parser.parse_args()
     blender = blender_tools.find_blender(args.blender)
     work = Path(tempfile.mkdtemp(prefix="mb_e2e_"))
-    env = dict(os.environ, MOTIONBRIDGE_BRIDGE_FILE=str(work / "bridge.json"))
+    env = dict(os.environ, MOTIONBRIDGE_BRIDGE_FILE=str(work / "bridge.json"), MOTIONBRIDGE_TOOLS="full")
     saved = work / "after_agent.blend"
     stop_flag = work / "stop.flag"
     checks: list[dict] = []
@@ -167,6 +170,28 @@ def main() -> int:
             check("status_audit", data["requests"] >= 10 and data["auth_failures"] == 1, data.get("requests"))
         finally:
             mcp.close()
+        # schema 1.19: the lean tool set (the default): six small tools, payloads from guide
+        lean = McpClient(dict(env, MOTIONBRIDGE_TOOLS="lean"))
+        try:
+            init = lean.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                               "clientInfo": {"name": "e2e", "version": "1"}})["result"]
+            lean.notify("notifications/initialized")
+            listed = lean.request("tools/list")["result"]["tools"]
+            check("lean_tools_small", len(listed) == 6 and len(json.dumps(listed)) < 8000 and "guide" in init["instructions"],
+                  len(json.dumps(listed)))
+            data, _ = lean.tool("motionbridge_scene")
+            check("lean_scene", data["status"] == "ok" and args.character in [x["character_id"] for x in data["characters"]])
+            _d, raw = lean.tool("motionbridge_guide", operation="pose_joints")
+            check("lean_guide", "keys" in raw["content"][0]["text"] and not raw["isError"])
+            data, _ = lean.tool("motionbridge_batch", character_id=args.character, steps=[
+                {"operation": "read_joints", "payload": {"times": [0.0]}},
+                {"operation": "validate_animation", "payload": {"committed": True}}])
+            check("lean_batch", data["status"] == "ok" and len(data["steps"]) == 2, data.get("failed_step"))
+            data, raw = lean.tool("motionbridge_do", operation="pose_joints", character_id=args.character,
+                                  payload={"keys": [{"seconds": 0.0, "joints": {"tail": {"out": 1}}}]})
+            check("lean_do_refuses_cleanly", raw["isError"] and data["error"]["code"] == "INVALID_PARAMETER")
+        finally:
+            lean.close()
     stop_flag.write_text("stop")
     try:
         out, _ = host.communicate(timeout=180)

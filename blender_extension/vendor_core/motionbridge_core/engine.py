@@ -89,7 +89,7 @@ AVAILABLE_OPERATIONS = (
     "set_semantic_pose", "animate_gesture", "plan_animation", "preview_animation", "cancel_preview",
     "commit_animation", "inspect_animation", "remove_animation", "validate_animation", "grasp_object", "look_at",
     "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run", "jump",
-    "pose_joints", "read_joints",
+    "pose_joints", "read_joints", "repair_animation", "close_fingers", "hold_object",
 )
 KNEE_STEP_LIMIT_DEG = {"walk": 30.0, "fast": 45.0}  # schema 1.19: per frame, relative to the thigh
 PLANNED_OPERATIONS = {"import_visemes": "M3", "animate_target": "M5"}
@@ -686,7 +686,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts", "repair", "finger_contact", "hold_release", "palm_on",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1044,6 +1044,142 @@ class Engine:
             result["grasp"]["layered_over"] = reach["layered_over"]
         if changes:
             result["grasp"]["adjusted"] = changes
+        return result
+
+    def _hand_request(self, ctx: Ctx, cid: str, side: str, spreads: dict[str, float] | None = None
+                      ) -> tuple[dict[str, Any], ProfileRuntime, dict[str, Any], dict[str, Any]]:
+        """What the host needs to measure one hand against a mesh (schema 1.20): the profile, the runtime, the side's
+        document and a request with the finger bones and a finger_pose callable."""
+        profile, rt, _origin = self._profile(ctx, cid, "saved", (side,))
+        mapped = [f for f in FINGERS if rt.finger(side, f) is not None]
+        if not mapped:
+            raise MBError("RIG_NOT_CALIBRATED", f"No finger is mapped on the {side} hand.",
+                          {"side": side, "action": "run_calibration"})
+        side_doc = profile["sides"][side]
+        fingers = {f: list(side_doc["fingers"][f]["joints"]) for f in mapped}
+        spreads = spreads or {}
+        has_opp = "thumb" in fingers and rt.finger(side, "thumb").opposition is not None
+
+        def finger_pose(curls: dict[str, float], opposition: float | None) -> dict[str, list[float]]:
+            controls = {f: FingerControl(float(c), float(spreads.get(f, 0.0))) for f, c in curls.items() if f in fingers}
+            if "thumb" in controls and has_opp and opposition is not None:
+                t = controls["thumb"]
+                controls["thumb"] = FingerControl(t.curl, t.spread, float(opposition))
+            return {v.bone: list(v.values) for v in pose_channel_values(rt, side, controls)}
+
+        request = {"character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "fingers": fingers,
+                   "finger_pose": finger_pose, "palm_normal": side_doc.get("palm_normal_armature")}
+        return profile, rt, side_doc, request
+
+    def _op_close_fingers(self, ctx: Ctx) -> dict[str, Any]:
+        """Close fingers until they touch an object (schema 1.20): the agent places the hand (move_arm, palm_on), the
+        host closes each named finger from open until it meets the object's mesh, the body or the curl the agent
+        allows, and measures the result on the skin. A finger pose clip: the fingers close over close_seconds,
+        ending at seconds, and stay so until another hand pose."""
+        payload = ctx.payload
+        cid = self._rig(ctx.character_id).character_id
+        side = payload["side"]
+        wanted = payload.get("fingers") or {}
+        spreads = {f: float(v["spread"]) for f, v in wanted.items() if isinstance(v, dict) and "spread" in v}
+        profile, rt, _side_doc, req = self._hand_request(ctx, cid, side, spreads)
+        names = list(wanted) if wanted else list(req["fingers"])
+        missing = [f for f in names if f not in req["fingers"]]
+        if missing:
+            raise MBError("RIG_NOT_CALIBRATED", f"Finger(s) not mapped on the {side} hand: {', '.join(missing)}.",
+                          {"side": side, "fingers": missing, "action": "run_calibration"})
+        targets = {f: {"max_curl": float((wanted.get(f) or {}).get("max_curl", 1.0))} for f in names}
+        self._cancel_character_preview(ctx, cid)  # the host reads the hand as animated
+        t = float(payload["seconds"])
+        sol = self.backend.solve_close_fingers(dict(req, object=payload["object"], seconds=t, targets=targets,
+                                                    thumb_opposition=payload.get("thumb_opposition")))
+        report = sol["report"]
+        if not report.get("touching"):
+            pt = report.get("palm_to_object") or {}
+            raise MBError("INVALID_PARAMETER", f"No finger reaches {payload['object']!r} from where the hand is at "
+                          f"{t:g} s (the palm is {pt.get('gap', '?')} away).",
+                          {"field": "payload.seconds", "reason": "nothing_to_touch", "report": report,
+                           "action": "bring the hand to the object first: move_arm with a key {seconds, palm_on: "
+                                     "{object}} at this time (or earlier, with after 'hold')"})
+        close = min(float(payload["close_seconds"]), t) or min(0.05, float(payload["close_seconds"]))
+        op = ctx.operation_id or f"close_{side}_" + hashlib.sha256(
+            f"{payload['object']}:{t}".encode("utf-8")).hexdigest()[:8]
+        curls = {f: round(float(c), 4) for f, c in sol["curls"].items()}
+        spec: dict[str, Any] = {"side": side, "start_seconds": t - close, "duration_seconds": close,
+                                "fingers": {f: dict({"curl": c}, **({"spread": spreads[f]} if f in spreads else {}))
+                                            for f, c in curls.items()},
+                                "easing": "ease_in_out_cubic"}
+        if "thumb" in curls and rt.finger(side, "thumb").opposition is not None:
+            spec["thumb_opposition"] = round(float(sol["opposition"]), 4)
+        clips = self._clips(ctx, rt, spec, "pose", op)
+        for clip in clips:
+            clip.gesture = "close_fingers"
+            clip.params = {"object": payload["object"]}
+            clip.clip_hash = clip.compute_hash()
+        if not report.get("holds"):
+            ctx.warn("NOT_A_HOLD", "The fingers touch but do not hold the object (no two contacts push from opposite "
+                     "sides); hold_object would be refused.", {"why_not": report.get("why_not"),
+                                                                "touching": report.get("touching")})
+        result = self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"], dict(payload, profile_source="saved"))
+        result["close_fingers"] = {"operation_id": op, "object": payload["object"], "side": side, "curls": curls,
+                                   "thumb_opposition": spec.get("thumb_opposition"), "report": report}
+        return result
+
+    def _op_hold_object(self, ctx: Ctx) -> dict[str, Any]:
+        """The object follows the hand from seconds (until release_seconds, where it stays as the hand leaves it)
+        (schema 1.20). Refused unless the hand, as animated at seconds, holds it: two contacts (fingers, thumb,
+        palm) on the object's mesh pushing from opposite sides."""
+        payload = ctx.payload
+        cid = self._rig(ctx.character_id).character_id
+        side = payload["side"]
+        profile, rt, side_doc, req = self._hand_request(ctx, cid, side)
+        t = float(payload["seconds"])
+        rel = payload.get("release_seconds")
+        if rel is not None and float(rel) <= t + 1e-6:
+            raise MBError("INVALID_PARAMETER", "release_seconds must come after seconds.",
+                          {"field": "payload.release_seconds", "reason": "release_before_hold"})
+        self._cancel_character_preview(ctx, cid)
+        m = self.backend.check_hold(dict(req, object=payload["object"], seconds=t,
+                                         release_seconds=float(rel) if rel is not None else None))
+        if not m.get("holds"):
+            raise MBError("INVALID_PARAMETER", f"The {side} hand does not hold {payload['object']!r} at {t:g} s: "
+                          f"{m.get('why_not')}.",
+                          {"field": "payload.seconds", "reason": "not_held", "why_not": m.get("why_not"),
+                           "parts": m.get("parts"), "palm_to_object": m.get("palm_to_object"),
+                           "action": "place the palm (move_arm palm_on) and close the fingers on it (close_fingers, "
+                                     "committed) so it is held at this time"})
+        if rel is not None:
+            m_rel = self.backend.check_hold(dict(req, object=payload["object"], seconds=float(rel) - 1e-3))
+            if not m_rel.get("holds"):
+                ctx.warn("LET_GO_EARLY", "Just before release_seconds the hand no longer holds the object: it would "
+                         "float in the hand.", {"why_not": m_rel.get("why_not"), "parts": m_rel.get("parts")})
+            # where the hand will have carried it when it lets go: never inside another object
+            release = (m.get("release") or {})
+            into = [x for x in release.get("into", []) if x["depth"] > float(m.get("eps_world", 0.0))]
+            if into:
+                raise MBError("INVALID_PARAMETER", f"At release_seconds the hand puts {payload['object']!r} "
+                              f"{into[0]['depth']:g} into {into[0]['object']!r}.",
+                              {"field": "payload.release_seconds", "reason": "released_inside", "into": into,
+                               "release_position": release.get("position"),
+                               "action": "release when the hand has set it down (a key where the arm stops on the "
+                                         "surface, before it moves away), or lift the hand there"})
+            if release.get("fall") is not None and release["fall"] > 4 * float(m.get("eps_world", 0.0)):
+                ctx.warn("RELEASED_IN_AIR", "At release_seconds the object is above the surface under it: it stays "
+                         "there in the air (nothing simulates the fall).", {"fall": release["fall"]})
+        op = ctx.operation_id or f"hold_{side}_" + hashlib.sha256(
+            f"{payload['object']}:{t}".encode("utf-8")).hexdigest()[:8]
+        attach: dict[str, Any] = {"object": payload["object"], "bone": side_doc["hand_bone"], "seconds": round(t, 6)}
+        if rel is not None:
+            attach["release_seconds"] = round(float(rel), 6)
+        end = float(rel) if rel is not None else t
+        record = {"operation_id": op, "side": side, "object": payload["object"], "chain": [], "rotation_modes": {},
+                  "arm_mode": "hold", "keys": [{"seconds": round(t, 6), "bones": {}}, {"seconds": round(end, 6), "bones": {}}],
+                  "grasp_seconds": round(t, 6), "attach": attach,
+                  "report": {"touching": m.get("touching"), "opposed_pairs": m.get("opposed_pairs"), "parts": m.get("parts")}}
+        record["hash"] = reach_hash(record)
+        result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
+                                      [record])
+        result["hold_object"] = {"operation_id": op, "object": payload["object"], "side": side, "attach": attach,
+                                 "report": record["report"]}
         return result
 
     MAX_ARM_STEP_DEG = 30.0  # per frame, as move_arm and validate_animation
@@ -1649,6 +1785,82 @@ class Engine:
                                  "after": "hold" if frame["hold"] else "return", "chain": chain, "report": report}
         return result
 
+    def _op_repair_animation(self, ctx: Ctx) -> dict[str, Any]:
+        """Fix an animation as it is, in one call (schema 1.20): feet that slide while on the ground are planted
+        where each contact begins (and lifted out of the ground), bones that turn faster than a frame shows are eased
+        over the frames around, keeping the timing. A layer over the animation: nothing it had is overwritten, and
+        remove_animation takes the repair back. What it does not fix is reported (remaining)."""
+        payload = ctx.payload
+        rig = self._rig(ctx.character_id)
+        cid = rig.character_id
+        state, committed = self._committed(cid)
+        profile, rt, _origin = self._profile_optional(ctx, cid, "saved", (), bool(committed))
+        table = self._joint_table(rig)
+        by = {j["name"]: j for j in table}
+        legs = {side: [by[f"{n}_{side}"]["bones"][0] for n in ("thigh", "shin", "foot")]
+                for side in ("left", "right") if f"thigh_{side}" in by}
+        tm = self.backend.time_map()
+        t0 = float(payload.get("from_seconds", 0.0))
+        t1 = float(payload["to_seconds"])
+        if t1 <= t0:
+            raise MBError("INVALID_PARAMETER", "to_seconds must come after from_seconds.", {"field": "payload.to_seconds"})
+        times = key_times(t0, t1, tm.rate, 1)
+        fix = set(payload.get("fix") or ["feet", "pops"])
+        op = ctx.operation_id or f"repair_{round(t0, 3)}_{round(t1, 3)}"
+        self._cancel_character_preview(ctx, cid)
+        held_bones, held_ops = held_before(self._state_reaches(state), t0)
+        report: dict[str, Any] = {"window_seconds": [round(t0, 6), round(t1, 6)]}
+        records = []
+        feet_chain: list[str] = []
+        if "feet" in fix and legs:
+            if payload.get("contacts") is not None:
+                contacts = [dict(c) for c in payload["contacts"]]
+                found = {"contacts": contacts}
+            else:
+                found = self.backend.detect_contacts({"character_id": cid, "legs": legs, "times": times})
+                contacts = [{k: c[k] for k in ("foot", "from_seconds", "to_seconds")} for c in found["contacts"]]
+            report["contacts"] = found["contacts"]
+            report["feet_drift_before_leg"] = found.get("max_drift_leg")
+            if contacts:
+                involved = [j for j in table if j["name"] in {f"{n}_{c['foot']}" for c in contacts
+                                                             for n in ("thigh", "shin", "foot")}]
+                sol = self.backend.solve_joints({
+                    "character_id": cid, "forward": self._forward_of(cid), "table": table, "joints": involved,
+                    "legs": legs, "pelvis": by["pelvis"]["bones"][0] if "pelvis" in by else None, "times": times,
+                    "values": [{} for _t in times], "weights": [1.0] * len(times), "mode": "absolute",
+                    "contacts": contacts, "keep_layer_bones": sorted(held_bones), "check_body": False,
+                    "clamp_ground": True})
+                feet_chain = list(sol["chain"])
+                rep = sol.get("report", {})
+                report["feet"] = {"planted": len(contacts), "slip_after_leg": rep.get("max_contact_slip_leg"),
+                                  "legs_mode": rep.get("legs_mode")}
+                if sol.get("problems"):
+                    report.setdefault("remaining", []).extend(sol["problems"])
+                rec = build_layer_record(op + ":feet", "repair", f"repair:{op}", "repair_feet", feet_chain,
+                                         sol["rotation_modes"], times, sol["deltas"], [1.0] * len(times), rep,
+                                         sol["locations"] if sol.get("located") else None)
+                records.append(rec)
+        if "pops" in fix:
+            bones = [b for j in table for b in j["bones"]]
+            sol = self.backend.smooth_pops({"character_id": cid, "bones": bones, "times": times,
+                                            "skip_bones": feet_chain, "max_step_deg": 30.0})
+            report["pops"] = sol.get("report", {})
+            if sol["chain"]:
+                records.append(build_layer_record(op + ":pops", "repair", f"repair:{op}:pops", "repair_pops",
+                                                  sol["chain"], sol["rotation_modes"], times, sol["deltas"],
+                                                  [1.0] * len(times), sol.get("report", {})))
+        if not records:
+            return {"repair": dict(report, operation_id=op, changed=False,
+                                   message="nothing to repair in this window")}
+        for rec in records:
+            rec["grasp_seconds"] = round(t0, 6)
+            rec["continues_from"] = held_ops if held_bones & set(rec["chain"]) else []
+            rec["hash"] = reach_hash(rec)
+        result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
+                                      records)
+        result["repair"] = dict(report, operation_ids=[r["operation_id"] for r in records], changed=True)
+        return result
+
     def _op_read_joints(self, ctx: Ctx) -> dict[str, Any]:
         """The joints' slider values at times, as the scene shows them (schema 1.19): what the rig's rest pose, an
         animation or a walk is, in the sliders pose_joints takes (``as_keys``: ready to edit and send back)."""
@@ -2206,7 +2418,7 @@ class Engine:
             ctx.artifacts.extend(self.backend.apply_reach_layers(cid, [], []))
             ctx.artifacts.extend(self.backend.apply_attachments(cid, []))
             return {"fcurve_count": 0, "key_count": 0, "frame_range": None}
-        key_reaches = [r for r in reaches if not is_layer(r)]
+        key_reaches = [r for r in reaches if not is_layer(r) and r.get("chain")]  # holds (schema 1.20) write no keys
         layer_reaches = [r for r in reaches if is_layer(r)]
         if clips:
             fcurves, frame_range, _bones = plan_keys(clips, rt, tm, keying)

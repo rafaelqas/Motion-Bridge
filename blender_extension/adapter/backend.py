@@ -82,6 +82,17 @@ class BlenderBackend(SceneBackend):
 
         return grasp_solver.solve(request)
 
+    # finger contact (schema 1.20)
+    def solve_close_fingers(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import finger_contact
+
+        return finger_contact.close(request)
+
+    def check_hold(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import finger_contact
+
+        return finger_contact.check_hold(request)
+
     def read_pose_at(self, character_id: str, bones: Sequence[str], seconds: float) -> dict[str, dict[str, Any]]:
         scene = bpy.context.scene
         saved = scene.frame_current
@@ -141,6 +152,16 @@ class BlenderBackend(SceneBackend):
         from . import joint_solver
 
         return joint_solver.read(request)
+
+    def detect_contacts(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import repair_solver
+
+        return repair_solver.detect_contacts(request)
+
+    def smooth_pops(self, request: dict[str, Any]) -> dict[str, Any]:
+        from . import repair_solver
+
+        return repair_solver.smooth_pops(request)
 
     def solve_wave(self, request: dict[str, Any]) -> dict[str, Any]:
         from . import body_solver

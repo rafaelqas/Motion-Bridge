@@ -111,6 +111,21 @@ class SceneBackend(ABC):
         """
         raise MBError("SOLVER_FAILED", "This host cannot solve grasps (no mesh access).", {"reason": "host_unsupported"})
 
+    # -- finger contact (schema 1.20; optional) ------------------------------------------------------------------
+    def solve_close_fingers(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Close each finger of ``request['targets']`` from open until it touches ``request['object']`` at
+        ``request['seconds']`` (the hand where the animation has it). Same request keys as solve_grasp plus targets
+        ({finger: {max_curl}}), thumb_opposition (or None: the host picks), palm_normal. Returns ``{"curls": {...},
+        "opposition": float, "report": {...}}``."""
+        raise MBError("SOLVER_FAILED", "This host cannot measure finger contacts (no mesh access).",
+                      {"reason": "host_unsupported"})
+
+    def check_hold(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Which parts of the hand touch ``request['object']`` at ``request['seconds']`` as animated, and whether
+        they hold it: ``{"parts": {...}, "touching": [...], "holds": bool, "opposed_pairs": [...], "why_not"}``."""
+        raise MBError("SOLVER_FAILED", "This host cannot measure finger contacts (no mesh access).",
+                      {"reason": "host_unsupported"})
+
     def read_pose_at(self, character_id: str, bones: Sequence[str], seconds: float) -> PoseSnapshot:
         """Pose channels of ``bones`` as evaluated at ``seconds`` (scene animation included)."""
         return self.read_pose(character_id, bones)
@@ -181,6 +196,14 @@ class SceneBackend(ABC):
     def read_joints(self, request: dict[str, Any]) -> dict[str, Any]:
         """read_joints (schema 1.19): slider values of the joints at times."""
         raise MBError("SOLVER_FAILED", "This host cannot read joints (no scene evaluation).", {"reason": "host_unsupported"})
+
+    def detect_contacts(self, request: dict[str, Any]) -> dict[str, Any]:
+        """repair_animation (schema 1.20): when each foot is on the ground in the animation, and how far it drifts."""
+        raise MBError("SOLVER_FAILED", "This host cannot read contacts (no scene evaluation).", {"reason": "host_unsupported"})
+
+    def smooth_pops(self, request: dict[str, Any]) -> dict[str, Any]:
+        """repair_animation (schema 1.20): bones turning faster than a frame shows, eased over the frames around."""
+        raise MBError("SOLVER_FAILED", "This host cannot smooth pops (no scene evaluation).", {"reason": "host_unsupported"})
 
     def solve_wave(self, request: dict[str, Any]) -> dict[str, Any]:
         """body_gesture 'wave' (schema 1.6): the arm raised beside the head with the hand swinging, full strength."""

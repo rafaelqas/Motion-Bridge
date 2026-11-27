@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.22.0"
+PLUGIN_VERSION = "0.24.0"
 """SemVer of the distributable extension."""
 
-ENGINE_VERSION = "0.17.0"
+ENGINE_VERSION = "0.18.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.19"
+SCHEMA_VERSION = "1.21"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 19
+SCHEMA_MINOR = 21
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -41,7 +41,13 @@ details.suggested_changes verified to pass; on_impossible "adjust" applies them;
 handed off by its own animation before the fingers arrive (object_handed_off_early).
 1.19 adds pose_joints and read_joints: the body as sliders (joint angles from a neutral body: arms and legs hanging),
 with declared contacts that pin a foot, verified per sample and refused with fixes; the walk reports its contacts,
-its arms swing from a pose an earlier operation holds, and it leans forward a little (lean_deg, step_length 0.65)."""
+its arms swing from a pose an earlier operation holds, and it leans forward a little (lean_deg, step_length 0.65).
+1.20 adds repair_animation (fix an animation as it is in one call: sliding feet planted, pops eased) and the walk
+refuses a knee turning too fast (knee_too_fast). The MCP server's default tool set is the lean one (scene, guide, do,
+batch, read_joints, capture_frame).
+1.21 adds close_fingers (each finger closes until it touches an object, measured on the skin), hold_object (the
+object follows the hand while it is really held, then stays where it is let go) and move_arm keys palm_on (the
+palm against an object): finger contact as controls, not only inside grasp_object."""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""

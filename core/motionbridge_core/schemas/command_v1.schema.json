@@ -49,8 +49,11 @@
         "jump",
         "pose_joints",
         "read_joints",
+        "repair_animation",
         "import_visemes",
-        "animate_target"
+        "animate_target",
+        "close_fingers",
+        "hold_object"
       ]
     },
     "character_id": {
@@ -650,6 +653,72 @@
           },
           "payload": {
             "$ref": "#/$defs/payload_read_joints"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "repair_animation"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_repair_animation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "close_fingers"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_close_fingers"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "hold_object"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "character_id"
+        ],
+        "properties": {
+          "character_id": {
+            "$ref": "#/$defs/character_id"
+          },
+          "payload": {
+            "$ref": "#/$defs/payload_hold_object"
           }
         }
       }
@@ -2822,7 +2891,7 @@
     },
     "payload_move_arm": {
       "type": "object",
-      "description": "Schema 1.10. Pose an arm with keys over time, layered over the arm's own animation: where the wrist goes, where the elbow points, which way the palm faces, how the wrist bends. The plugin solves the exact rotations and refuses what an arm cannot do, never written: the hand out of reach, an elbow folded past its limit, the elbow direction along the arm, the upper arm straight back, a forearm twisted past pronation/supination, a palm along the forearm, the arm inside the body, a turn faster than 30 degrees in one frame. Needs the hand calibrated (calibrate_rig) for the palm.",
+      "description": "Schema 1.10. Pose an arm with keys over time, layered over the arm's own animation: where the wrist goes, where the elbow points, which way the palm faces, how the wrist bends. The plugin solves the exact rotations and refuses what an arm cannot do, never written: the hand out of reach, an elbow folded past its limit, the elbow direction along the arm, the upper arm straight back, a forearm twisted past pronation/supination, a palm along the forearm, the arm inside the body, the hand through an object of the scene on its way (schema 1.21: hand_into_object), a turn faster than 30 degrees in one frame. A key may put the palm against an object (palm_on; the hand backs off until no part of it is inside). Needs the hand calibrated (calibrate_rig) for the palm.",
       "required": [
         "side",
         "keys"
@@ -2851,6 +2920,11 @@
               {
                 "required": [
                   "point"
+                ]
+              },
+              {
+                "required": [
+                  "palm_on"
                 ]
               }
             ],
@@ -2959,6 +3033,50 @@
                 "type": "boolean",
                 "default": false,
                 "description": "true: the arm flows through this key without stopping (curved path); false: it arrives and stops."
+              },
+              "palm_on": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "object"
+                ],
+                "description": "Schema 1.21. Instead of hand or point: the palm's face goes against this object, on the side the palm faces (the key's palm and wrist bends say which way), aimed at the object's middle plus offset. The plugin finds the wrist from the skin. Then close_fingers at that time.",
+                "properties": {
+                  "object": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "gap": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 0.5,
+                    "default": 0,
+                    "description": "Palm to surface, in arm lengths (0: touching)."
+                  },
+                  "offset": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Aim this far from the object's middle, in arm lengths, chest frame (up: higher on the object).",
+                    "properties": {
+                      "forward": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      },
+                      "out": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      },
+                      "up": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -3795,6 +3913,279 @@
             "type": "string"
           },
           "maxItems": 40
+        }
+      }
+    },
+    "payload_repair_animation": {
+      "type": "object",
+      "description": "Schema 1.20. Fix the animation as it is, in one call, whoever made it (keys written by a script too): feet that slide while on the ground are planted where each contact begins and lifted out of the ground (contacts found in the animation, or given), bones turning more than 30 degrees in a frame are eased over the frames around, keeping the timing (bones the rig's IK moves are left to it). A layer over the animation: nothing is overwritten, remove_animation takes it back. What it does not fix is listed in repair.remaining.",
+      "required": [
+        "to_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600,
+          "default": 0
+        },
+        "to_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "fix": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "feet",
+              "pops"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "feet",
+            "pops"
+          ]
+        },
+        "contacts": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": [
+              "foot",
+              "from_seconds",
+              "to_seconds"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "foot": {
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "from_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "to_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600
+              }
+            }
+          },
+          "description": "When the feet are on the ground; found in the animation when left out."
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        }
+      }
+    },
+    "payload_close_fingers": {
+      "type": "object",
+      "description": "Schema 1.21. Close fingers until they touch an object: with the hand where the animation has it at seconds (place it first: move_arm with a key {palm_on: {object}}), each finger closes from open until it meets the object's mesh (or would cross a thin shell), the character's own body, or max_curl. Measured on the skin: per finger the curl, the gap and what stopped it (object, body, max_curl), the palm's gap, and whether the contacts hold the object (two of them push from opposite sides: thumb against fingers, fingers against the palm). A finger pose that closes over close_seconds, ending at seconds, and stays until another hand pose. Refused: nothing_to_touch (the hand is not at the object; the palm's gap is reported), palm_inside_object, finger_inside_object (the hand is too deep: back it off).",
+      "required": [
+        "side",
+        "object",
+        "seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "object": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Name of the mesh object to close on."
+        },
+        "seconds": {
+          "$ref": "#/$defs/start_seconds",
+          "description": "Moment the fingers touch."
+        },
+        "close_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "default": 0.25,
+          "description": "How long the fingers take to close (ends at seconds)."
+        },
+        "fingers": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "Which fingers close (default: all mapped), each with max_curl (0..1, how far it may close; 1 = a fist) and spread (-1..1, held while closing). Fingers left out are not animated (they keep their pose).",
+          "properties": {
+            "thumb": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_curl": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1
+                },
+                "spread": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                }
+              }
+            },
+            "index": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_curl": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1
+                },
+                "spread": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                }
+              }
+            },
+            "middle": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_curl": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1
+                },
+                "spread": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                }
+              }
+            },
+            "ring": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_curl": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1
+                },
+                "spread": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                }
+              }
+            },
+            "pinky": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_curl": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1
+                },
+                "spread": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                }
+              }
+            }
+          }
+        },
+        "thumb_opposition": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How far the thumb turns across the palm before it closes. Left out: the one whose contact opposes the other contacts best."
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
+        },
+        "keying": {
+          "$ref": "#/$defs/keying",
+          "default": "sparse"
+        },
+        "placement": {
+          "$ref": "#/$defs/placement",
+          "default": "auto"
+        }
+      }
+    },
+    "payload_hold_object": {
+      "type": "object",
+      "description": "Schema 1.21. The object follows the hand from seconds on (the hand bone carries it, no jump), until release_seconds, where it stays as the hand leaves it. Refused (not_held, with each part's gap) unless the hand as animated at seconds holds it: two contacts on the object's mesh (fingers, thumb, palm) pushing from opposite sides, as close_fingers makes them. Reversible (remove_animation).",
+      "required": [
+        "side",
+        "object",
+        "seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/side"
+        },
+        "object": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "seconds": {
+          "$ref": "#/$defs/start_seconds",
+          "description": "From when the hand carries the object."
+        },
+        "release_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "When the hand lets go (the object stays where it is then). Left out: carried to the end."
+        },
+        "output": {
+          "$ref": "#/$defs/output",
+          "default": "plan"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/on_conflict",
+          "default": "error"
+        },
+        "on_modified": {
+          "$ref": "#/$defs/on_modified",
+          "default": "error"
         }
       }
     }

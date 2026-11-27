@@ -3,6 +3,66 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.24.0] — 2026-11-26 (ciclo 24: os dedos como controle, não só dentro do `grasp_object`)
+
+### Adicionado
+- **`move_arm` com `palm_on`** (contrato 1.21): uma chave põe a palma contra um objeto, do lado para onde ela está
+  virada, mirando o meio do objeto (mais `offset`). O plugin acha o pulso pela pele.
+  - **Nunca dentro:** se a mão aberta entraria no objeto (a base do polegar num copo), a mão recua até nenhuma parte
+    ficar dentro. `report.palm_on` diz quanto recuou.
+- **`close_fingers`**: cada dedo fecha a partir de aberto até tocar a malha do objeto, o próprio corpo ou o
+  `max_curl` que a IA permitir.
+  - **Medido na pele:** por dedo, a dobra, a folga, o que o parou e para onde a superfície tocada está virada
+    (`surface_faces`). Também a folga da palma e se os contatos seguram (`holds`, `why_not`).
+  - **Recusa** `nothing_to_touch` (com a folga da palma), `palm_inside_object` e `finger_inside_object`.
+- **`hold_object`**: o objeto vai junto com a mão de `seconds` até `release_seconds`, quando fica onde a mão o deixou.
+  - **Só se segura de verdade:** precisa de dois contatos empurrando de lados opostos (polegar contra dedos, dedos
+    contra a palma). Sem isso, recusa `not_held` com cada parte.
+  - **Recusa** soltar dentro de outro objeto (`released_inside`), e avisa quando o objeto fica no ar.
+- **`move_arm` recusa a mão atravessando um objeto da cena** no caminho (`hand_into_object`). Um raspão de encostar,
+  até 1% do braço, não conta. Objetos na mão deste personagem, enquanto estão na mão, não contam.
+
+### Corrigido
+- **Teste de "ponto dentro da malha"** com um raio só dava falso positivo quando o raio passava numa aresta. Agora
+  são três raios, e vale a maioria.
+
+### Verificado
+- **Copo de tamanho real (8 cm × 11 cm) com o Mimic, só pelos controles novos:** palma por cima, dedos fechando até
+  tocar, polegar e mindinho de lados opostos. O copo sobe até o peito sem escorregar (desvio 0,0), volta exatamente ao
+  ponto de partida e é solto. Raspões de no máximo 0,107 unidade (cerca de 3,6 mm) ao encostar e ao sair. Folhas em
+  `docs/reports/finger-contact/`.
+- **Testes:** 139 de unidade, 126 de contrato (9 novos), 95 de integração no Blender (4 novos, 1 pulado: os dedos de
+  caixa do fixture A tocam mas não seguram o corrimão, e a recusa é conferida), MCP ponta a ponta 29/29.
+
+## [0.23.0] — 2026-11-26 (ciclo 23: menos tokens e o reparo numa chamada)
+
+### Adicionado
+- **`repair_animation`** (contrato 1.20): conserta a animação como ela está, numa chamada, venha de onde vier (chaves
+  gravadas pela IA por script também).
+  - **Pés que deslizam:** o plugin acha os contatos, prende cada pé onde o contato começa, tira-o de dentro do chão e
+    resolve a perna.
+  - **Estalos acima de 30° por quadro:** suavizados nos quadros vizinhos, sem mudar o ritmo.
+  - **O que não conserta** sai em `remaining`.
+  - **É uma camada:** `remove_animation` desfaz.
+- **Ferramentas MCP enxutas, o novo padrão:** seis ferramentas (`scene`, `guide`, `do`, `batch`, `read_joints`,
+  `capture_frame`) em vez de uma por operação. As definições caem de cerca de 22 mil para cerca de 1,2 mil tokens por
+  passo.
+  - O `guide` dá o formato de uma operação só quando é usada (curto; `detail` para tudo).
+  - O `batch` roda várias operações numa chamada.
+  - O `scene` já traz a pose inicial em sliders e o tamanho da perna.
+  - `MOTIONBRIDGE_TOOLS=full` volta ao jeito antigo.
+
+### Medido
+- **Claude com plugin:** caminhada US$ 0,57 → 0,43; de lado 0,57 → 0,52. Na caminhada, desta vez o agente baixou os
+  braços do T sozinho.
+- **Codex com plugin:** de 396–574 mil tokens de entrada para 314–453 mil. A variação entre execuções iguais é maior
+  que o efeito, e o que sobra é a base do próprio Codex (uns 24 mil tokens por passo) vezes o número de passos (11 a
+  13).
+
+  Veja `docs/reports/cycle-023.md`.
+
+- Versões: plugin 0.23.0, motor 0.18.0 e contrato 1.20.
+
 ## [0.22.0] — 2026-11-23 (ciclo 22: o corpo como sliders, junto com as operações prontas)
 
 ### Adicionado

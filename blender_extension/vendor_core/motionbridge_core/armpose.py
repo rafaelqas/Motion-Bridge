@@ -51,8 +51,8 @@ def check_keys(keys: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     prev = None
     for i, k in enumerate(keys):
         field = f"payload.keys[{i}]"
-        if k.get("hand") is None and k.get("point") is None:
-            raise MBError("INVALID_PARAMETER", "Each key needs hand {forward, out, up} or point.",
+        if k.get("hand") is None and k.get("point") is None and k.get("palm_on") is None:
+            raise MBError("INVALID_PARAMETER", "Each key needs hand {forward, out, up}, point or palm_on.",
                           {"field": field, "reason": "no_place", "key": i})
         t = float(k["seconds"])
         if prev is not None and t < prev + MIN_KEY_GAP - 1e-9:
@@ -80,6 +80,11 @@ def check_keys(keys: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         if k.get("hand") is not None:
             h = k["hand"]
             kk["hand"] = (float(h.get("forward", 0.0)), float(h.get("out", 0.0)), float(h.get("up", 0.0)))
+        elif k.get("palm_on") is not None:  # schema 1.20: the palm against an object (the host finds the wrist)
+            po = k["palm_on"]
+            at = po.get("offset") or {}
+            kk["palm_on"] = {"object": str(po["object"]), "gap": float(po.get("gap", 0.0)),
+                             "offset": (float(at.get("forward", 0.0)), float(at.get("out", 0.0)), float(at.get("up", 0.0)))}
         else:
             kk["point"] = [float(c) for c in k["point"]]
         out.append(kk)

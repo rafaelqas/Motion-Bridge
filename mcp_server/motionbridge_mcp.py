@@ -33,19 +33,21 @@ MAX_TEXT = 400_000
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ENVELOPE = ("character_id", "operation_id", "dry_run")
 # Tools whose responses carry every planned clip in full; MCP returns a compact summary unless verbose=true.
-COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run", "jump", "pose_joints"}
+COMPACT = {"plan_animation", "commit_animation", "animate_gesture", "set_semantic_pose", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run", "jump", "pose_joints", "repair_animation"}
 VERBOSE_PROP = {"type": "boolean", "default": False,
                 "description": "Return every clip in full (targets, channels, hashes). Default: a compact summary."}
 NEEDS_CHARACTER = {"inspect_rig", "propose_rig_profile", "calibrate_rig", "set_semantic_pose", "animate_gesture",
                    "plan_animation", "inspect_animation", "remove_animation", "grasp_object", "look_at", "point_at", "touch", "move_hips", "move_torso", "body_gesture", "walk", "move_arm", "run", "jump",
-                   "pose_joints", "read_joints"}
+                   "pose_joints", "read_joints", "repair_animation"}
 
 INSTRUCTIONS = (
     "MotionBridge animates character hands in the Blender the user has open, by intent (gestures, curl/spread per "
     "finger, thumb opposition) instead of raw bone rotations. Recommended flow: get_capabilities -> list_characters "
     "-> calibrate_rig (once per rig; propose_rig_profile first if unsure) -> animate_gesture or plan_animation with "
     "output 'plan' -> validate -> preview/capture_frame to look -> commit. To take an object (hat, cup, plate), use "
-    "grasp_object: it moves the arm too and checks contact on the meshes. To make a character look at something "
+    "grasp_object (a thin edge in a pinch), or control it yourself: move_arm with a key palm_on (the palm against "
+    "the object), close_fingers (each finger closes until it touches it), hold_object (it follows the hand until "
+    "release_seconds). To make a character look at something "
     "(another character, an object, the camera), use look_at: eyes, head and neck share the turn. To point at something use point_at; to put a fingertip on "
     "something (a button, the character's own shoulder) use touch. To crouch, lean in or shift the weight with the feet planted use move_hips; to bend or twist the torso move_torso; for nod, shake, tilt, shrug or wave use "
     "body_gesture; to walk somewhere (a distance, a direction, a target; side-steps, turning) use walk (also on stairs and ramps with ground 'surface'), or place each foot yourself with walk footfalls; to pose an arm (reach out, raise it, a gesture, a held pose) use move_arm; to run, run (walk's options plus a flight between footfalls). For any pose or motion the presets do not cover (a cautious walk, a pose of the whole body, arms down over a walk) use pose_joints: per joint sliders in degrees from a neutral body (arms and legs hanging), checked and refused with fixes; read_joints first shows the current values (a T-pose arm reads upper_arm out 90). The procedural operations and the sliders combine: e.g. pose_joints the arms down (after 'hold'), then walk from that time, and the arms swing from the pose. Times are seconds, sides are from the "
@@ -74,11 +76,14 @@ TOOLS: dict[str, tuple[str, str]] = {
     "motionbridge_move_hips": ("move_hips", "Shift the hips for a while with the feet planted: crouch (offset.down), lean in (forward) or shift the weight (side), in fractions of the leg length, eased in and out. Layered over the body's animation; FK legs are solved so the feet stay put, IK legs are left to the rig. Read hips.report.max_foot_drift and pelvis_error. No hand calibration needed."),
     "motionbridge_move_torso": ("move_torso", "Bend (bend_deg, forward +), side-bend (side_deg, left +) and/or twist (twist_deg, left +) the torso for a while, shared along the spine within limits, eased in and out, layered over the body's animation. No hand calibration needed. Read torso.report.max_error_deg and clamped."),
     "motionbridge_body_gesture": ("body_gesture", "A body gesture by intent: nod (yes), shake (no), tilt, shrug, wave (side = which arm; needs the hand calibrated; the hand opens and goes back to what it was). Options: amplitude_deg, cycles. Layered over the body's animation; conflicts with other head/arm operations in the same window are reported."),
-    "motionbridge_move_arm": ("move_arm", "Pose an arm with keys over time (needs the hand calibrated): per key, seconds, hand {forward, out, up} = where the wrist goes from the shoulder in arm lengths in the chest's frame (out = away from the body on that side; |hand| <= 1; hanging {out: 0.2, up: -0.9}, out to the side {out: 1}, straight up {up: 1}) or point [x,y,z] world; elbow 'down'|'out'|'back'|'up'|'forward'|'in' or {forward,out,up} (default down, a little out and back); palm 'neutral'|'down'|'up'|'forward'|'back'|'in'|'out'; wrist_bend_deg, wrist_side_deg; pass_through to flow through a key. in_seconds/out_seconds: leaving and coming back to the animation; after 'hold' keeps the last pose. The wrist moves on arcs. Refused, never written: hand_out_of_reach, elbow_overfolded, elbow_along_arm, shoulder_beyond_range, forearm_twisted (palm too far for that elbow: change elbow or palm), palm_along_forearm, arm_into_body, too_fast (over 30 degrees in a frame: give the move more time)."),
+    "motionbridge_move_arm": ("move_arm", "Pose an arm with keys over time (needs the hand calibrated): per key, seconds, hand {forward, out, up} = where the wrist goes from the shoulder in arm lengths in the chest's frame (out = away from the body on that side; |hand| <= 1; hanging {out: 0.2, up: -0.9}, out to the side {out: 1}, straight up {up: 1}) or point [x,y,z] world, or palm_on {object, gap, offset {forward,out,up}} (the palm's face against the object on the side the palm faces; the hand backs off until no part of it is inside; report.palm_on); elbow 'down'|'out'|'back'|'up'|'forward'|'in' or {forward,out,up} (default down, a little out and back); palm 'neutral'|'down'|'up'|'forward'|'back'|'in'|'out'; wrist_bend_deg, wrist_side_deg; pass_through to flow through a key. in_seconds/out_seconds: leaving and coming back to the animation; after 'hold' keeps the last pose. The wrist moves on arcs. Refused, never written: hand_out_of_reach, elbow_overfolded, elbow_along_arm, shoulder_beyond_range, forearm_twisted (palm too far for that elbow: change elbow or palm), palm_along_forearm, arm_into_body, hand_into_object (the hand would go through a scene object on its way: add a key around it), too_fast (over 30 degrees in a frame: give the move more time)."),
     "motionbridge_run": ("run", "Run: the same options and guarantees as walk (distance/direction/target, or footfalls; ground; crossing), with a flight between footfalls. contact_fraction = how much of each step a foot is on the ground (default 0.4); steps_per_second (2.8), step_length (1.4 legs), lean_deg (8), elbow_bend_deg (80), compress (0.06 legs: the hips sink on landing). The body flies a ballistic arc (gravity scaled by the leg). Refused: flight_too_long (higher than a quarter leg: more steps per second or more contact), stance_too_short, plus everything walk refuses. ramp_steps (2: the first and last strides are shorter, it speeds up and slows down; 0: full stride from the first step). Read run.report.max_flight_seconds."),
     "motionbridge_jump": ("jump", "Jump from standing: both feet leave and land together. distance (world units, 0 = straight up) + direction_deg (0 forward, 90 left), turn_deg (turn in the air), height (leg lengths the body rises, default 0.2, at most 0.6), crouch_depth (0.15 legs: the hips sink to load and to land), load_seconds (0.4), settle_seconds (0.45), tuck (0.1 legs), arm_swing_deg (40). run_up_steps (e.g. 4) = a running jump: the run-up speeds up and the distance counts from the push-off foot (steps_per_second 2.8, contact_fraction, ramp_steps). run_up_direction_deg = the run-up starts heading that way and curves to direction_deg (refused run_up_too_short if it cannot turn in time). land_on 'left'|'right' = land on one foot. take_off 'auto'|'both'|'left'|'right' = which feet push off (standing from one foot; after a run-up, the push-off foot, or both after a gather step). With take_off 'both' after a run-up: gather_seconds (when the trailing foot comes down), gather_stance_seconds (both feet on the ground), gather_keep (0.2-1 of the run's speed kept); refused gather_too_fast, stance_too_short. ground 'surface' + ground_objects = land on a step/box or down a drop (height counts above the higher end). Refused: jump_too_high (top > 0.6 legs above the take-off, a step included), jump_too_long (> 3 legs standing; run-up faster than 7.2 legs/s), takeoff_too_flat (standing, too far for the height: raise height), drop_too_deep (> 1 leg down), no_ground_under_foot, legs_collide. Read jump.report.max_flight_seconds."),
     "motionbridge_walk": ("walk", "Walk with planted feet from start_seconds: distance (world units) + direction_deg (0 forward, 90 left, 180 back), or target {object|point} + stop_distance; face 'keep' for side-steps or steps back; turn_deg alone turns on the spot. Steps, hips bob and sway, arm swing are planned for you; the character stays where it walked to. Or control the steps directly with footfalls: [{foot, at: {forward, left} (world units from where the character stood), turn_deg, land_seconds, swing_seconds}] in landing order; impossible steps (too long, feet colliding, both feet in the air, reversed knee) are refused with the footfall index and reason. walk.plan.footfalls returns any walk in that same form, so you can plan one, edit it and send it back. A foot may cross in front of the other (catwalk): the swing goes around the standing foot; refused only when the hip would close too far (hip_too_closed) or the legs would go through each other (legs_collide). Uneven ground: ground 'surface' + ground_objects (the meshes walked on, floor included: stairs, ramps) or ground 'given' with at.up per footfall; contact 'heel'|'ball'|'toe' puts that point of the sole on the place (default ankle). Refused: no_ground_under_foot, foot_off_edge, slope_too_steep, step_too_high, swing_hits_ground. Read walk.report.max_foot_error."),
     "motionbridge_pose_joints": ("pose_joints", "The body as sliders: keys [{seconds, joints: {joint: {axis: value}}}] with angles in degrees measured from a neutral body (standing straight, arms and legs hanging down, feet forward), the same on any rig. Joints: pelvis (forward, side, twist, shift_forward/shift_left/shift_up in leg lengths: the shifts also make the body travel), spine/neck/head (forward, side + left, twist + left), clavicle_<side> (up, forward), upper_arm_<side>/thigh_<side>/hand_<side> (forward, out = away from the body, twist + outward), forearm_<side> (bend, twist), shin_<side> (bend), foot_<side> (up = toes up, out). Axes a key leaves out follow the animation underneath. mode 'add' adds to the animation (lean a walk). contacts [{foot, from_seconds, to_seconds}] pin a foot where it is when the contact starts (the leg is solved to keep it). Refused with fixes: joint_limit, too_fast (30 degrees a frame), leg_out_of_reach, foot_below_ground, knee_reversed, body_off_support (hips over 0.3 leg from the feet on the ground), limb_into_body. on_impossible 'adjust' applies the fixes."),
+    "motionbridge_repair_animation": ("repair_animation", "Fix the animation as it is in one call, whoever made it (your own keys too): feet sliding while on the ground are planted where each contact begins and lifted out of the ground (contacts found automatically or given), bones turning over 30 degrees in a frame are eased over the frames around keeping the timing. A layer: nothing overwritten, remove_animation undoes it. Read repair.contacts, feet_drift_before_leg, feet.slip_after_leg, pops and remaining."),
+    "motionbridge_close_fingers": ("close_fingers", "Close fingers until they touch an object, with the hand where the animation has it at seconds (place it first: move_arm key {seconds, palm_on: {object}, palm}). Each finger closes from open until it meets the mesh, the body or its max_curl; fingers {finger: {max_curl, spread}} (default all), thumb_opposition (default: the one that opposes the other contacts best). Read close_fingers.report: per finger curl, gap, stopped_by, surface_faces (which way the touched surface faces: a thumb on a cup's top reads up), the palm's gap, holds and why_not. Refused: nothing_to_touch (the palm's gap is reported), palm_inside_object, finger_inside_object."),
+    "motionbridge_hold_object": ("hold_object", "The object follows the hand from seconds (no jump) until release_seconds, where it stays as the hand leaves it. Refused not_held (each part's gap and surface_faces) unless two contacts on the object push from opposite sides at seconds, as close_fingers makes them; released_inside when the hand would set it down inside another object. Undo with remove_animation."),
     "motionbridge_read_joints": ("read_joints", "The joints' slider values as the scene shows them: times [..] or from_seconds/to_seconds every step_frames. Returns keys in pose_joints form (edit them and send them back, e.g. to revise a walk), plus each joint's bones, axes and limits."),
 }
 
@@ -96,6 +101,142 @@ def _resolve(schema: Any, root: dict[str, Any], depth: int = 0) -> Any:
     if isinstance(schema, list):
         return [_resolve(v, root, depth + 1) for v in schema]
     return schema
+
+
+LEAN_INSTRUCTIONS = (
+    "MotionBridge animates characters in the Blender the user has open, with guarantees: feet planted, fingers really "
+    "touching what they hold, nothing through the body, no pops, joints within their limits. What cannot be done is "
+    "refused with ready fixes (details.problems[].fixes; on_impossible 'adjust' applies them). Tools: scene "
+    "(characters, versions; call first), guide (the payload of one operation: read it once before using it), do (run "
+    "one operation), batch (several in order, one call), read_joints (the pose as sliders), capture_frame (an image). "
+    "Operations: body: walk, run, jump (the legs procedurally), pose_joints (any joint as sliders from a neutral body "
+    "with arms and legs hanging; contacts pin feet), move_hips, move_torso, body_gesture, look_at; arms and hands: "
+    "move_arm (palm_on puts the palm against an object), close_fingers (each finger closes until it touches it), "
+    "hold_object (it then follows the hand, until release), point_at, touch, grasp_object, animate_gesture, "
+    "set_semantic_pose, plan_animation (hands need "
+    "calibrate_rig once); manage: commit_animation, validate_animation, inspect_animation, remove_animation, "
+    "cancel_preview, inspect_rig; repair_animation fixes an animation as it is (sliding feet, pops) in one call, "
+    "keys you wrote yourself too. Recipe: scene -> read_joints (a T-pose arm reads upper_arm out 90) -> guide for the "
+    "operations you need -> do or batch with output 'commit' -> validate_animation. To walk with the arms down, "
+    "pose_joints them first (after 'hold') and start the walk then. Times are seconds, sides from the character's "
+    "point of view. If the bridge is not running, ask the user to click 'Start Agent Bridge' in Blender's MotionBridge "
+    "sidebar."
+)
+LEAN_SKIP_OPS = {"import_visemes", "animate_target"}  # planned, not available
+
+
+def _operations() -> list[str]:
+    root = load_schema("command")
+    return [op for op in root["properties"]["operation"]["enum"] if op not in LEAN_SKIP_OPS]
+
+
+def _field_line(name: str, sch: dict[str, Any], required: bool, indent: str = "") -> list[str]:
+    """One payload field as a line of text (denser than the JSON schema): name (type, default, range): description."""
+    bits = []
+    if "enum" in sch:
+        bits.append("|".join(json.dumps(v) if not isinstance(v, str) else v for v in sch["enum"]))
+    elif "type" in sch:
+        bits.append(sch["type"] if isinstance(sch["type"], str) else "/".join(sch["type"]))
+    elif "oneOf" in sch or "anyOf" in sch:
+        bits.append(" or ".join(str(x.get("type", "object")) for x in sch.get("oneOf", sch.get("anyOf", []))))
+    if "default" in sch:
+        bits.append(f"default {json.dumps(sch['default'])}")
+    lo, hi = sch.get("minimum", sch.get("exclusiveMinimum")), sch.get("maximum", sch.get("exclusiveMaximum"))
+    if lo is not None or hi is not None:
+        bits.append(f"{'' if lo is None else lo}..{'' if hi is None else hi}")
+    if required:
+        bits.append("required")
+    line = f"{indent}- {name} ({', '.join(bits)})"
+    if sch.get("description"):
+        line += ": " + sch["description"]
+    lines = [line]
+    item = sch.get("items") if isinstance(sch.get("items"), dict) else None
+    sub = (item or sch).get("properties") if (item or sch).get("type") == "object" or (item or sch).get("properties") else None
+    if sub and len(indent) < 4:
+        req = set((item or sch).get("required", []))
+        for k, v in sub.items():
+            lines += _field_line(k, v, k in req, indent + "  ")
+    return lines
+
+
+def guide_text(operation: str, detail: bool = False) -> str:
+    """What guide returns: the operation's summary and its payload, one field per line (``detail``: with each
+    field's documentation; else names, types and defaults)."""
+    root = load_schema("command")
+    key = f"payload_{operation}"
+    if key not in root["$defs"]:
+        return f"{operation}: no payload (call it with payload {{}})."
+    sch = _resolve(root["$defs"][key], root)
+    about = next((d for _n, (op, d) in TOOLS.items() if op == operation), "")
+    lines = [f"{operation}: {about or sch.get('description', '')}".strip()]
+    lines.append("payload:" if detail else "payload (guide with detail=true documents every field):")
+    req = set(sch.get("required", []))
+    for k, v in sch.get("properties", {}).items():
+        if detail:
+            lines += _field_line(k, v, k in req)
+        else:
+            lines += [ln.split(": ", 1)[0] if ln.lstrip().startswith("- ") else ln
+                      for ln in _field_line(k, v, k in req)[:1]]
+    if operation in NEEDS_CHARACTER:
+        lines.append("needs character_id (outside the payload).")
+    return "\n".join(lines)
+
+
+def build_lean_tools() -> list[dict[str, Any]]:
+    """Six small tools (schema 1.19): the payload of an operation comes from guide, on demand, instead of every
+    operation's full schema in every request."""
+    ops = _operations()
+    full = {t["name"]: t for t in build_tools()}
+    step = {"type": "object", "additionalProperties": False, "required": ["operation"],
+            "properties": {"operation": {"enum": ops}, "character_id": {"type": "string"},
+                           "operation_id": {"type": "string"}, "payload": {"type": "object"}}}
+    return [
+        {"name": "motionbridge_scene", "description": "Characters in the open Blender (profile status, owned "
+         "animation), versions and operations. Call first.",
+         "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
+        {"name": "motionbridge_guide", "description": "How to call one operation: what it does, every payload field "
+         "with its default and range, what it refuses. Read it once before using an operation.",
+         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["operation"],
+                         "properties": {"operation": {"enum": ops}, "detail": {"type": "boolean"}}}},
+        {"name": "motionbridge_do", "description": "Run one operation (payload as guide says). Compact result; a "
+         "refusal lists every problem with verified fixes. verbose=true for everything.",
+         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["operation"],
+                         "properties": dict(step["properties"], verbose={"type": "boolean"})}},
+        {"name": "motionbridge_batch", "description": "Run several operations in order in one call (e.g. pose the "
+         "arms, walk, validate). Stops at the first error and says which step.",
+         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["steps"],
+                         "properties": {"character_id": {"type": "string", "description": "Default for every step."},
+                                        "steps": {"type": "array", "minItems": 1, "maxItems": 20, "items": step}}}},
+        full["motionbridge_read_joints"],
+        full["motionbridge_capture_frame"],
+    ]
+
+
+def lean_joints(response: dict[str, Any]) -> dict[str, Any]:
+    """read_joints, short: values to 0.1 degree (0.001 leg for shifts), without the joint table (bones, axes, limits:
+    guide pose_joints says them)."""
+    data = (response.get("data") or {}).get("read_joints")
+    if response.get("status") != "ok" or not isinstance(data, dict):
+        return response
+    keys = [{"seconds": k["seconds"], "joints": {j: {a: round(v, 3 if a.startswith("shift") else 1) for a, v in vals.items()}
+                                                 for j, vals in k["joints"].items()}} for k in data.get("keys", [])]
+    return dict(response, data={"read_joints": {"keys": keys, "leg_length": data.get("leg_length"),
+                                                 "legs_mode": data.get("legs_mode"),
+                                                 "detail": "verbose=true adds each joint's bones, axes and limits"}})
+
+
+def lean_response(response: dict[str, Any]) -> dict[str, Any]:
+    """compact_response, and the layer records (a key per frame for every bone) reduced to what they are."""
+    out = lean_joints(compact_response(response))
+    data = out.get("data")
+    if out.get("status") == "ok" and isinstance(data, dict) and isinstance(data.get("reaches"), list):
+        slim = []
+        for r in data["reaches"]:
+            keys = r.get("keys") or []
+            slim.append({k: r[k] for k in ("operation_id", "kind", "side", "object") if k in r} |
+                        {"seconds": [keys[0]["seconds"], keys[-1]["seconds"]] if keys else None, "bones": len(r.get("chain", []))})
+        out = dict(out, data=dict(data, reaches=slim))
+    return out
 
 
 def build_tools() -> list[dict[str, Any]]:
@@ -151,10 +292,13 @@ def build_tools() -> list[dict[str, Any]]:
 
 
 class Server:
-    def __init__(self) -> None:
+    def __init__(self, profile: str | None = None) -> None:
         self.ids = itertools.count(1)
-        self.tools = build_tools()
+        # schema 1.19: "lean" (default) exposes six small tools; "full" one typed tool per operation (the old way)
+        self.profile = (profile or os.environ.get("MOTIONBRIDGE_TOOLS") or "lean").lower()
+        self.tools = build_lean_tools() if self.profile == "lean" else build_tools()
         self.names = {t["name"] for t in self.tools}
+        self.instructions = LEAN_INSTRUCTIONS if self.profile == "lean" else INSTRUCTIONS
 
     # -- bridge ----------------------------------------------------------------------------------
     def _bridge(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -195,6 +339,44 @@ class Server:
         validate_command(command)  # fail fast with the same errors the engine would give
         return self._bridge("execute", {"command": command})
 
+    def _run_step(self, st: dict[str, Any], default_character: str | None) -> dict[str, Any]:
+        """One operation for do / batch: payload plus the envelope (character_id, operation_id)."""
+        operation = str(st.get("operation"))
+        args = dict(st.get("payload") or {})
+        cid = st.get("character_id") or default_character
+        if cid:
+            args["character_id"] = cid
+        if st.get("operation_id"):
+            args["operation_id"] = st["operation_id"]
+        return self._command(operation, args)
+
+    def _scene(self) -> dict[str, Any]:
+        """Bridge status, characters and versions in one answer (lean: instead of three calls)."""
+        caps = self._command("get_capabilities", {})
+        chars = self._command("list_characters", {})
+        keep = ("character_id", "bones", "profile_status", "profile_source", "owned_operations", "has_animation",
+                "hands", "calibrated_sides")
+        characters = [{k: c[k] for k in keep if k in c} or {"character_id": c.get("character_id")}
+                      for c in (chars.get("data") or {}).get("characters", [])]
+        cd = caps.get("data") or {}
+        for c in characters:  # the pose as sliders at the start and the size of the body: no inspect_rig needed
+            try:
+                rj = lean_joints(self._command("read_joints", {"character_id": c["character_id"], "times": [0.0]}))
+            except MBError:
+                continue
+            d = (rj.get("data") or {}).get("read_joints") or {}
+            if rj.get("status") == "ok" and d.get("keys"):
+                c["leg_length"] = d.get("leg_length")
+                c["legs_mode"] = d.get("legs_mode")
+                c["pose_at_0"] = {j: {a: v for a, v in vals.items() if abs(v) >= 1.0 or (a.startswith("shift") and abs(v) >= 0.01)}
+                                  for j, vals in d["keys"][0]["joints"].items()}
+                c["pose_at_0"] = {j: v for j, v in c["pose_at_0"].items() if v} or "neutral"
+        return {"status": "ok", "plugin_version": cd.get("plugin_version"), "schema_version": cd.get("schema_version"),
+                "operations": _operations(), "characters": characters,
+                "units": "walk distance is in the same units as leg_length (the armature's); step_length, lift, crouch and "
+                         "pose_joints shifts are in legs",
+                "next": "guide(operation) before using an operation; do/batch with output 'commit'"}
+
     # -- tools -----------------------------------------------------------------------------------
     def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name not in self.names:
@@ -205,6 +387,8 @@ class Server:
                 response = self._command(operation, args)
                 if operation in COMPACT and not args.get("verbose"):
                     response = compact_response(response)
+                if operation == "read_joints" and self.profile == "lean" and not args.get("verbose"):
+                    response = lean_joints(response)
                 return _text(response, response.get("status") != "ok")
             if name == "motionbridge_manage_operation":
                 operation = "inspect_animation" if args.get("action") == "inspect" else "remove_animation"
@@ -225,6 +409,27 @@ class Server:
                 return _text(result, result.get("status") != "ok")
             if name == "motionbridge_status":
                 return _text(self._bridge("status", {}), False)
+            if name == "motionbridge_scene":
+                return _text(self._scene(), False)
+            if name == "motionbridge_guide":
+                return {"content": [{"type": "text", "text": guide_text(str(args.get("operation")),
+                                                                     bool(args.get("detail")))}], "isError": False}
+            if name == "motionbridge_do":
+                response = self._run_step(args, args.get("character_id"))
+                if not args.get("verbose"):
+                    response = lean_response(response)
+                return _text(response, response.get("status") != "ok")
+            if name == "motionbridge_batch":
+                results = []
+                for i, st in enumerate(args.get("steps") or []):
+                    try:
+                        response = lean_response(self._run_step(st, args.get("character_id")))
+                    except MBError as err:
+                        response = {"status": "error", "error": err.to_dict()}
+                    results.append({"step": i, "operation": st.get("operation"), **response})
+                    if response.get("status") != "ok":
+                        return _text({"status": "error", "failed_step": i, "steps": results}, True)
+                return _text({"status": "ok", "steps": results}, False)
         except MBError as err:
             return _text({"status": "error", "error": err.to_dict()}, True)
         return _text({"error": "unhandled"}, True)
@@ -239,7 +444,7 @@ class Server:
             requested = params.get("protocolVersion")
             version = requested if requested in SUPPORTED_PROTOCOLS else SUPPORTED_PROTOCOLS[0]
             result = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "motionbridge", "version": PLUGIN_VERSION}, "instructions": INSTRUCTIONS}
+                      "serverInfo": {"name": "motionbridge", "version": PLUGIN_VERSION}, "instructions": self.instructions}
         elif method == "ping":
             result = {}
         elif method == "tools/list":

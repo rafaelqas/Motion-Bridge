@@ -482,10 +482,62 @@ mesmos valores dão a mesma pose em qualquer modelo. Um braço em T lê `upper_a
 - **Um andar que não existe pronto** (cauteloso, de lado, de bebê): chaves de `pelvis` (deslocamentos e alturas) e
   das pernas que se movem, com `contacts` nos pés apoiados. O plugin mantém os pés presos e recusa o que cairia.
 
+## Consertar uma animação qualquer (`repair_animation`, contrato 1.20)
+
+Para a animação que já existe, inclusive chaves que a IA gravou por script: uma chamada conserta o que dá e diz o que
+sobrou. Não há recusa nem ida e volta.
+
+```json
+{"schema_version": "1.20", "command_id": "r1", "operation": "repair_animation", "character_id": "Mimic",
+ "operation_id": "fix", "payload": {"from_seconds": 0, "to_seconds": 4, "output": "commit"}}
+```
+
+- **Pés que deslizam** enquanto estão no chão: o plugin acha quando cada pé está apoiado (perto do chão e quase
+  parado), prende o pé onde o contato começa, tira-o de dentro do chão e resolve a perna. `contacts` dá os contatos
+  à mão.
+- **Estalos:** um osso que gira mais de 30° num quadro é suavizado nos quadros vizinhos, o mínimo necessário, sem
+  mudar o ritmo. Ossos que o IK do rig move ficam com o rig (`left_to_rig_ik`).
+- **É uma camada:** nada é sobrescrito, e `remove_animation` com `<id>:feet` ou `<id>:pops` desfaz.
+- **Leia:** `repair.feet_drift_before_leg`, `feet.slip_after_leg`, `pops` e `remaining`.
+
+## Dedos que tocam, como controle (`palm_on`, `close_fingers`, `hold_object`, contrato 1.21)
+
+O `grasp_object` decide tudo sozinho e só sabe pinçar uma borda fina. Para qualquer outro objeto (copo, garrafa,
+corrimão, uma forma que ninguém previu), a IA conduz e o plugin cuida do que ela não enxerga:
+
+1. **A palma no objeto:** uma chave do `move_arm` com `palm_on` no lugar de `hand`. A palma encosta no lado para onde
+   ela está virada (`palm`, `wrist_bend_deg`), mirando o meio do objeto mais `offset` (em comprimentos de braço).
+   Se a mão aberta entraria no objeto (a base do polegar num copo), o plugin recua a mão até nenhuma parte ficar
+   dentro, e diz quanto em `report.palm_on`.
+2. **Os dedos fecham até tocar:** `close_fingers` no mesmo instante. Cada dedo fecha a partir de aberto até encostar
+   na malha, no próprio corpo ou no `max_curl` que a IA permitir. A resposta diz, por dedo, a dobra, a folga, o que o
+   parou e para onde a superfície tocada está virada (`surface_faces`). `holds` diz se os contatos seguram.
+3. **O objeto vai junto:** `hold_object` de `seconds` até `release_seconds`, quando ele fica onde a mão o deixou.
+   Só é aceito se dois contatos empurram de lados opostos (polegar contra dedos, dedos contra a palma). Se a mão o
+   soltaria dentro de outro objeto, é recusado.
+
+```json
+{"operation": "move_arm", "payload": {"side": "right", "after": "hold", "output": "commit", "keys": [
+  {"seconds": 1.2, "palm_on": {"object": "Cup"}, "palm": "down"},
+  {"seconds": 2.5, "hand": {"forward": 0.55, "out": -0.05, "up": 0.15}, "palm": "down"},
+  {"seconds": 4.2, "palm_on": {"object": "Cup"}, "palm": "down"}]}}
+{"operation": "close_fingers", "payload": {"side": "right", "object": "Cup", "seconds": 1.5, "output": "commit"}}
+{"operation": "hold_object", "payload": {"side": "right", "object": "Cup", "seconds": 1.6, "release_seconds": 4.3,
+  "output": "commit"}}
+```
+
+- **Quando não segura**, a resposta explica: por exemplo, polegar na tampa (`surface_faces` para cima) e dedos na
+  lateral não seguram. Mude a altura (`offset.up`) ou o lado da palma (`palm`).
+- **Ordem:** solte (`release_seconds`) e abra os dedos antes de o braço ir embora. O `move_arm` recusa a mão
+  atravessando um objeto da cena no caminho (`hand_into_object`), com os dedos como estão na hora.
+
 ## Via MCP, no Blender aberto (recomendado)
 
 1. No Blender: barra lateral → MotionBridge → **Agent Bridge** → **Start Agent Bridge**.
-2. Registre o servidor uma vez: `claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_mcp.py"`.
+2. **Ferramentas enxutas (padrão desde a 1.20):** seis ferramentas, `scene`, `guide`, `do`, `batch`, `read_joints`
+   e `capture_frame`. O formato de cada operação vem do `guide`, só quando a IA vai usá-la. Para uma ferramenta por
+   operação (como antes), defina `MOTIONBRIDGE_TOOLS=full` no ambiente do servidor.
+3. Registre o servidor uma vez: `claude mcp add motionbridge -- python "E:/Motion Bridge/mcp_server/motionbridge_mcp.py"`.
 3. O agente usa as ferramentas `motionbridge_*`, com o mesmo fluxo acima. Para conferir uma pose de um plano, use
    `motionbridge_capture_frame` com `plan_id` e `seconds`: devolve a imagem da mão naquele instante e restaura a
    pose, sem precisar de `preview_animation` nem de `cancel_preview`. Depois do commit, use `seconds` sem `plan_id`.

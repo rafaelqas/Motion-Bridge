@@ -162,3 +162,45 @@ class JointMathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RepairBackend(JointBackend):
+    def detect_contacts(self, request):
+        self.reads.append(("contacts", request))
+        return {"contacts": [{"foot": "left", "from_seconds": 0.0, "to_seconds": 1.0, "drift_leg": 0.2}],
+                "max_drift_leg": 0.2}
+
+    def smooth_pops(self, request):
+        self.reads.append(("pops", request))
+        times = request["times"]
+        return {"chain": ["upper_arm.L"], "rotation_modes": {"upper_arm.L": "QUATERNION"},
+                "deltas": [{"upper_arm.L": [1.0, 0.0, 0.0, 0.0]} for _t in times],
+                "report": {"pops_found": [{"bone": "upper_arm.L", "worst_deg_per_frame": 70.0}], "smoothed": {}}}
+
+
+class RepairContractTests(ContractCase):
+    def setUp(self):
+        self.backend = RepairBackend([rig()])
+        from motionbridge_core import Engine
+        self.engine = Engine(self.backend)
+        self.cid = self.backend.list_characters()[0]["character_id"]
+
+    def test_feet_and_pops_are_repaired_in_one_call(self):
+        data = self.assertOk(self.run_cmd(self.engine, "repair_animation", {"to_seconds": 2.0, "output": "commit"},
+                                          character_id=self.cid, operation_id="fix"))
+        rep = data["repair"]
+        self.assertEqual(rep["operation_ids"], ["fix:feet", "fix:pops"])
+        self.assertEqual(rep["feet_drift_before_leg"], 0.2)
+        req = self.backend.requests[-1]  # the feet: solve_joints with the contacts found, nothing posed
+        self.assertTrue(req["clamp_ground"])
+        self.assertEqual(req["contacts"], [{"foot": "left", "from_seconds": 0.0, "to_seconds": 1.0}])
+        self.assertTrue(all(v == {} for v in req["values"]))
+        pops_req = [r for k, r in self.backend.reads if k == "pops"][0]
+        self.assertEqual(pops_req["skip_bones"], req["joints"] and [b for j in req["joints"] for b in j["bones"]])
+
+    def test_given_contacts_and_only_pops(self):
+        self.assertOk(self.run_cmd(self.engine, "repair_animation", {"to_seconds": 2.0, "fix": ["pops"]},
+                                   character_id=self.cid, operation_id="p"))
+        self.assertFalse(any(k == "contacts" for k, _r in self.backend.reads))
+        self.assertCode(self.run_cmd(self.engine, "repair_animation", {"from_seconds": 2.0, "to_seconds": 1.0},
+                                     character_id=self.cid), "INVALID_PARAMETER")

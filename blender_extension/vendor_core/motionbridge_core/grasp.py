@@ -84,7 +84,9 @@ def reach_conflicts(new: Sequence[dict[str, Any]], existing: Sequence[dict[str, 
             b_end = math.inf if (b.get("hold_bones") and not after) else b1
             shared = sorted(n for n in set(wa) & set(wb)
                             if wa[n][0] < wb[n][1] - 1e-9 and wb[n][0] < wa[n][1] - 1e-9)
-            if (b["side"] == a["side"] and a0 < b_end - 1e-9 and b0 < a_end - 1e-9) or shared:
+            # a hold (schema 1.20: no bones, only the object following the hand) runs alongside the arm's moves
+            same_arm = b["side"] == a["side"] and bool(a["chain"]) and bool(b["chain"])
+            if (same_arm and a0 < b_end - 1e-9 and b0 < a_end - 1e-9) or shared:
                 item = {"operation_ids": [a["operation_id"], b["operation_id"]], "side": a["side"],
                         "windows_seconds": [[a0, a1], [b0, b1]]}
                 if shared:

@@ -485,8 +485,16 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                     continue
                 if side not in pins:
                     cur = F(foot)
-                    pins[side] = (cur.translation.copy(), cur.to_3x3().normalized())
-                    continue
+                    pin = cur.translation.copy()
+                    if request.get("clamp_ground"):  # schema 1.20: a foot that starts a contact under the ground
+                        tb_, end_ = body.toe[side]
+                        toe_now = F(tb_).translation if end_ == "head" else F(tb_) @ Vector((0.0, bones[tb_].length, 0.0))
+                        h_a, h_t = body.h0[side]
+                        lift_ = max(0.0, h_a - pin.dot(up), h_t - toe_now.dot(up))
+                        pin = pin + up * lift_
+                    pins[side] = (pin, cur.to_3x3().normalized())
+                    if pin == cur.translation:
+                        continue
                 plant(side, *pins[side])
 
             # IK legs: the target carries the foot; the pole keeps the knee on the side it is

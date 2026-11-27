@@ -28,6 +28,7 @@ Per key (``motionbridge_core.armpose`` has the meaning of every value):
 from __future__ import annotations
 
 import math
+import os
 from typing import Any
 
 import bpy
@@ -39,6 +40,7 @@ from mathutils.bvhtree import BVHTree
 
 from .aim_solver import _deforming_meshes, _dominant_groups
 from .look_solver import _basis_q, _set_rotation
+from .meshgeom import inside_depth
 from .rig_inspector import armature_object
 from .walk_solver import _seg_dist
 
@@ -245,6 +247,10 @@ def _payload_key(k: dict[str, Any]) -> dict[str, Any]:
            "elbow": {"forward": k["elbow"][0], "out": k["elbow"][1], "up": k["elbow"][2]}}
     if "hand" in k:
         out["hand"] = _hand_dict(Vector(k["hand"]))
+    elif "palm_on" in k:
+        po = k["palm_on"]
+        out["palm_on"] = {"object": po["object"], "gap": po["gap"],
+                          "offset": {"forward": po["offset"][0], "out": po["offset"][1], "up": po["offset"][2]}}
     else:
         out["point"] = list(k["point"])
     return out
@@ -447,6 +453,179 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             out.setdefault(aowner[ia], set()).add(bowner[ib])
         return out
 
+    palm_cache: dict[str, Any] = {}
+
+    def palm_face_local() -> tuple[Vector, Vector] | None:
+        """The middle of the palm's face and the palm normal, in the hand bone's rest frame (from the skin: the hand's
+        vertices on the palm side)."""
+        if "v" not in palm_cache:
+            rinv = bones[hand].matrix_local.inverted()
+            n_l = (rinv.to_3x3() @ n0).normalized()
+            pts = []
+            for mo in meshes:
+                m_ = to_arm @ mo.matrix_world
+                pts.extend(rinv @ (m_ @ v.co) for v, g in zip(mo.data.vertices, dominant[mo.name]) if g == hand)
+            if not pts:
+                palm_cache["v"] = None
+            else:
+                c = sum(pts, Vector()) / len(pts)
+                top = max((p - c).dot(n_l) for p in pts)
+                face = [p for p in pts if (p - c).dot(n_l) >= 0.5 * top]
+                palm_cache["v"] = (sum(face, Vector()) / len(face), n_l)
+        return palm_cache["v"]
+
+    palm_reports: list[dict[str, Any]] = []
+    shape_cache: dict[float, list[Vector]] = {}
+
+    def k_index(k) -> int:
+        return next(i_ for i_, kk in enumerate(keys) if kk is k)
+
+    def hand_shape_local() -> list[Vector]:
+        """The hand's skin (the hand and its fingers, as posed at the current frame), in the hand bone's frame."""
+        t_ = scene.frame_current + scene.frame_subframe
+        if t_ not in shape_cache:
+            dg = bpy.context.evaluated_depsgraph_get()
+            inv = pbs[hand].matrix.inverted()
+            pts: list[Vector] = []
+            for mo in meshes:
+                dom = dominant[mo.name]
+                ev = mo.evaluated_get(dg)
+                me = ev.to_mesh()
+                try:
+                    if len(me.vertices) != len(dom):
+                        continue
+                    m_ = to_arm @ ev.matrix_world
+                    pts.extend(inv @ (m_ @ v.co) for v, g in zip(me.vertices, dom) if g in hand_set)
+                finally:
+                    ev.to_mesh_clear()
+            step_ = max(1, len(pts) // 400)
+            shape_cache[t_] = pts[::step_]
+        return shape_cache[t_]
+
+    def _hand_into_objects(samples, keys, first_real, key_index) -> list[dict[str, Any]]:
+        from . import attach as attach_mod
+
+        held = {o.name: attach_mod.held_window(o) for o in attach_mod.attached_objects(request["character_id"])}
+        objs = [ob for ob in scene.objects if ob.type == "MESH" and ob not in meshes
+                and not ob.hide_get() and not ob.get("motionbridge_owned") and ob.visible_get()]
+        if os.environ.get("MB_TRACE_ARM"):
+            print("ARMDBG objs", [o.name for o in objs], "held", held, "samples", len(samples))
+        if not objs:
+            return []
+        tol = 0.01 * reach  # a graze while the hand settles onto a contact (6 mm on a 1.7 m body) is not a crossing
+        found: dict[int, dict[str, Any]] = {}
+        cache: dict[str, tuple[Any, Vector, Vector]] = {}
+        for smp in samples:
+            if smp["edge"] or smp["seg"] in found:
+                continue
+            _frame(scene, smp["t"])
+            pts = [smp["hand_m"] @ q for q in hand_shape_local()]
+            lo_h = Vector(tuple(min(c) for c in zip(*pts)))
+            hi_h = Vector(tuple(max(c) for c in zip(*pts)))
+            dg = bpy.context.evaluated_depsgraph_get()
+            for ob in objs:
+                if ob.name in held and held[ob.name][0] - 1e-6 <= smp["t"] < held[ob.name][1]:
+                    continue  # in this character's hand then: it moves with it
+                ev = ob.evaluated_get(dg)
+                key_ = f"{ob.name}:{tuple(round(x, 5) for row in ev.matrix_world for x in row)}"
+                if key_ not in cache:
+                    me = ev.to_mesh()
+                    try:
+                        m_ = to_arm @ ev.matrix_world
+                        vs = [m_ @ v.co for v in me.vertices]
+                        if not vs or not me.polygons:
+                            cache[key_] = (None, Vector(), Vector())
+                        else:
+                            cache[key_] = (BVHTree.FromPolygons(vs, [p.vertices[:] for p in me.polygons]),
+                                           Vector(tuple(min(c) for c in zip(*vs))), Vector(tuple(max(c) for c in zip(*vs))))
+                    finally:
+                        ev.to_mesh_clear()
+                bvh, lo_o, hi_o = cache[key_]
+                if bvh is None or any(lo_h[i] > hi_o[i] + tol or hi_h[i] < lo_o[i] - tol for i in range(3)):
+                    continue
+                deepest = inside_depth(bvh, pts, tol)
+                if os.environ.get("MB_TRACE_ARM"):
+                    print("ARMDBG", ob.name, round(smp["t"], 3), round(deepest * scale, 4), len(pts))
+                if deepest > 0.0:
+                    found[smp["seg"]] = {
+                        "field": "payload.keys", "reason": "hand_into_object",
+                        "message": f"The hand would go {deepest * scale:.3g} into {ob.name!r} on its way.",
+                        "seconds": round(smp["t"], 4), "object": ob.name, "depth": round(deepest * scale, 5),
+                        "between_keys": key_index(smp["seg"]),
+                        "action": "add a key that takes the hand around it (above it, or back from it) before it "
+                                  "moves on, or move the hand elsewhere", "fixes": []}
+                    break
+        return [found[k_] for k_ in sorted(found)]
+
+    def _palm_on_offset(k, f, o, u, B, sh, key_pose):
+        """schema 1.20: the wrist offset (chest frame, arm lengths) that puts the palm's face ``gap`` from the object,
+        on the side the palm faces, aimed at the object's middle (plus ``offset``). The palm's direction is the key's
+        own (palm, wrist bends): the palm is put where it then faces the object. None: no side faces it; a dict: a
+        problem."""
+        po = k["palm_on"]
+        obj = bpy.data.objects.get(po["object"])
+        if obj is None or obj.type != "MESH":
+            return {"reason": "object_not_found", "message": f"No mesh object named {po['object']!r}.",
+                    "action": "name a mesh object of the scene", "fixes": []}
+        pf = palm_face_local()
+        if pf is None:
+            return {"reason": "no_palm_vertices", "message": "No palm vertices (weighted to the hand bone).",
+                    "action": "use hand or point", "fixes": []}
+        p_loc, n_loc = pf
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = obj.evaluated_get(dg)
+        me = ev.to_mesh()
+        try:
+            m_ = to_arm @ ev.matrix_world
+            verts = [m_ @ v.co for v in me.vertices]
+            bvh = BVHTree.FromPolygons(verts, [p.vertices[:] for p in me.polygons])
+        finally:
+            ev.to_mesh_clear()
+        if not verts:
+            return None
+        lo_ = Vector(tuple(min(c) for c in zip(*verts)))
+        hi_ = Vector(tuple(max(c) for c in zip(*verts)))
+        centre = (lo_ + hi_) / 2 + B @ Vector(po["offset"]) * reach
+        big = (hi_ - lo_).length + reach
+        gap = po["gap"] * reach + 0.0015 * reach  # a hair off the surface: touching, never inside
+        wrist = centre - (centre - sh).normalized() * (0.15 * reach)
+        off = B.inverted() @ ((wrist - sh) / reach)
+        if off.length > 0.98:
+            off = off.normalized() * 0.98
+        for _it in range(12):
+            scratch: list = []
+            res = key_pose(off, False, refuse=lambda *a, **kw: scratch.append(a), n_before=len(problems))
+            if res is None:
+                return off  # the real call refuses it, with the reason
+            _q, r_h, wrist_now = res
+            d = (r_h @ n_loc).normalized()
+            hit = bvh.ray_cast(centre - d * big, d, 2 * big)
+            if hit[0] is None:
+                return None
+            delta = (hit[0] - d * gap) - (wrist_now + r_h @ p_loc)
+            off = B.inverted() @ ((wrist_now + delta - sh) / reach)
+            if delta.length < 1e-4 * reach:
+                break
+        # the whole hand, as posed at this time, must stay out of the object: a palm cannot lie flat on a curved
+        # surface (the thumb's root sinks into a cup). Back the hand off along the palm normal until nothing is in.
+        local = hand_shape_local()
+        pushed = 0.0
+        for _it in range(8):
+            res = key_pose(off, False, refuse=lambda *a, **kw: None, n_before=len(problems))
+            if res is None:
+                break
+            _q, r_h, wrist_now = res
+            d = (r_h @ n_loc).normalized()
+            depth = inside_depth(bvh, [wrist_now + r_h @ q for q in local], 1e-4 * reach)
+            if depth <= 0.0:
+                break
+            step = depth + 0.0015 * reach
+            pushed += step
+            off = B.inverted() @ ((wrist_now - d * step - sh) / reach)
+        palm_reports.append({"key": k_index(k), "object": po["object"], "backed_off": round(pushed * scale, 5),
+                             "palm_gap": round((po["gap"] * reach + 0.0015 * reach + pushed) * scale, 5)})
+        return off
+
     muted = []
     for b in chain:
         con = pbs[b].constraints.get(LAYER)
@@ -471,90 +650,108 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             _frame(scene, k["seconds"])
             f, o, u, B = chest_frame()
             sh = pbs[upper.name].head.copy()
-            if "point" in k:
+
+            def key_pose(off: Vector, by_hand: bool, refuse=refuse, k=k, i=i, f=f, o=o, u=u, B=B, sh=sh,
+                         n_before=n_before):
+                """The hand at this key with the wrist at ``off``: (forearm-relative orientation, hand rotation in
+                armature space, wrist), or None after refusing."""
+                d = off.length * reach
+                if d > reach * 1.0005:
+                    h_ = off.normalized() * 0.99
+                    refuse("hand_out_of_reach", "The wrist would be farther than the arm reaches.",
+                           "bring the hand closer (|hand| <= 1 arm length)",
+                           [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the same direction, within reach"}]
+                           if by_hand else [], distance=round(off.length, 4))
+                    return None
+                if d < min_d * 0.999:
+                    h_ = off.normalized() * (min_d / reach * 1.03) if off.length > 1e-9 else Vector((min_d / reach * 1.03, 0, 0))
+                    refuse("elbow_overfolded", "The wrist would be closer to the shoulder than the elbow can fold.",
+                           "move the hand farther from the shoulder",
+                           [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the same direction, as close as the elbow folds"}]
+                           if by_hand else [], distance=round(off.length, 4), min_distance=round(min_d / reach, 4))
+                    return None
+                wrist = sh + B @ off * reach
+                axis = (wrist - sh).normalized()
+                e = elbow_dir(axis, B, Vector(k["elbow"]), strict=True)
+                if e is None:
+                    alts = [n_ for n_ in ELBOW_TRY if elbow_dir(axis, B, Vector(armpose.ELBOWS[n_]), strict=True) is not None]
+                    refuse("elbow_along_arm", "The elbow direction lies along the arm: it does not say where the elbow goes.",
+                           "point the elbow across the arm (for a raised arm: out or back)",
+                           [{"set": {f"keys[{i}].elbow": n_}, "why": f"elbow '{n_}' is across the arm"} for n_ in alts[:3]])
+                    return None
+                dist = min(d, 0.999 * reach)
+                cos_a = (len_u ** 2 + dist ** 2 - len_l ** 2) / (2 * len_u * dist)
+                ang = math.acos(max(-1.0, min(1.0, cos_a)))
+                elbow = sh + axis * (len_u * math.cos(ang)) + e * (len_u * math.sin(ang))
+                up_dir = (elbow - sh).normalized()
+                if up_dir.dot(-f) > math.cos(math.radians(BACK_CONE_DEG)):
+                    h_ = (off.normalized() + Vector((0.6, 0.0, 0.0))).normalized() * off.length
+                    refuse("shoulder_beyond_range", "The upper arm would point straight back, beyond the shoulder.",
+                           "bring the hand more forward or change elbow_deg",
+                           [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the hand more forward"}] if by_hand else [])
+                    return None
+                fa = (wrist - elbow).normalized()
+                neutral = s * axis.cross(e)
+                if neutral.length < 1e-6:
+                    neutral = s * fa.cross(e)
+
+                def palm_twist(palm: str) -> float | None:
+                    """The forearm twist this palm needs at this key (None: the palm faces along the forearm)."""
+                    w_ = neutral if palm == "neutral" else palm_vec[palm](f, o, u)
+                    if _perp(w_, fa).length < math.sin(math.radians(15.0)):
+                        return None
+                    return s * _signed_angle(neutral, _perp(w_, fa).normalized(), fa)
+
+                def palm_fixes() -> list[dict[str, Any]]:
+                    ok = sorted((abs(tw_), p_) for p_ in armpose.PALMS if p_ != k["palm"]
+                                for tw_ in [palm_twist(p_)] if tw_ is not None and abs(tw_) <= MAX_TWIST_DEG)
+                    return [{"set": {f"keys[{i}].palm": p_}, "why": f"palm '{p_}' needs {tw_:.0f} degrees of forearm twist"}
+                            for tw_, p_ in ok[:3]]
+
+                want = neutral if k["palm"] == "neutral" else palm_vec[k["palm"]](f, o, u)
+                if _perp(want, fa).length < math.sin(math.radians(15.0)):
+                    refuse("palm_along_forearm", "The palm would face along the forearm: no forearm twist does that.",
+                           "use another palm, or bend the wrist (wrist_bend_deg)", palm_fixes())
+                    return None
+                n = _perp(want, fa).normalized()
+                twist = s * _signed_angle(neutral, n, fa)
+                if abs(twist) > MAX_TWIST_DEG:
+                    refuse("forearm_twisted", f"That palm needs {abs(twist):.0f} degrees of forearm twist "
+                           f"(at most {MAX_TWIST_DEG:.0f} from thumb-up).", "change palm or elbow_deg", palm_fixes(),
+                           twist_deg=round(twist, 1), max_twist_deg=MAX_TWIST_DEG)
+                    return None
+                if len(problems) > n_before:
+                    return None
+                a = fa.copy()
+                bend, side_ = k["wrist_bend_deg"], k["wrist_side_deg"]
+                if abs(bend) > 1e-9:
+                    q = Quaternion(a.cross(n), math.radians(bend))
+                    a, n = q @ a, q @ n
+                if abs(side_) > 1e-9:
+                    q = Quaternion(n, math.radians(-s * side_))
+                    a = q @ a
+                r_hand = _frame_of(a, n) @ rest_basis_inv @ rest_hand  # armature space
+                return (hinge.forearm_frame(sh, elbow, sh + axis * dist, e).inverted() @ r_hand).to_quaternion(), r_hand, wrist
+
+            if "palm_on" in k:  # schema 1.20: find the wrist that puts the palm's face against the object
+                off = _palm_on_offset(k, f, o, u, B, sh, key_pose)
+                if off is None:
+                    refuse("palm_on_misses", f"No side of {k['palm_on']['object']!r} faces this palm from there.",
+                           "another palm direction, or an offset that aims at the object")
+                    continue
+                if isinstance(off, dict):
+                    problems.append(dict(off, field=field, key=i, seconds=k["seconds"]))
+                    continue
+            elif "point" in k:
                 rel = (to_arm @ Vector(k["point"]) - sh) / reach
                 off = Vector((rel.dot(f), rel.dot(o), rel.dot(u)))
             else:
                 off = Vector(k["hand"])
-            by_hand = "point" not in k
-            d = off.length * reach
-            if d > reach * 1.0005:
-                h_ = off.normalized() * 0.99
-                refuse("hand_out_of_reach", "The wrist would be farther than the arm reaches.",
-                       "bring the hand closer (|hand| <= 1 arm length)",
-                       [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the same direction, within reach"}]
-                       if by_hand else [], distance=round(off.length, 4))
-                continue
-            if d < min_d * 0.999:
-                h_ = off.normalized() * (min_d / reach * 1.03) if off.length > 1e-9 else Vector((min_d / reach * 1.03, 0, 0))
-                refuse("elbow_overfolded", "The wrist would be closer to the shoulder than the elbow can fold.",
-                       "move the hand farther from the shoulder",
-                       [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the same direction, as close as the elbow folds"}]
-                       if by_hand else [], distance=round(off.length, 4), min_distance=round(min_d / reach, 4))
-                continue
-            wrist = sh + B @ off * reach
-            axis = (wrist - sh).normalized()
-            e = elbow_dir(axis, B, Vector(k["elbow"]), strict=True)
-            if e is None:
-                alts = [n_ for n_ in ELBOW_TRY if elbow_dir(axis, B, Vector(armpose.ELBOWS[n_]), strict=True) is not None]
-                refuse("elbow_along_arm", "The elbow direction lies along the arm: it does not say where the elbow goes.",
-                       "point the elbow across the arm (for a raised arm: out or back)",
-                       [{"set": {f"keys[{i}].elbow": n_}, "why": f"elbow '{n_}' is across the arm"} for n_ in alts[:3]])
-                continue
-            dist = min(d, 0.999 * reach)
-            cos_a = (len_u ** 2 + dist ** 2 - len_l ** 2) / (2 * len_u * dist)
-            ang = math.acos(max(-1.0, min(1.0, cos_a)))
-            elbow = sh + axis * (len_u * math.cos(ang)) + e * (len_u * math.sin(ang))
-            up_dir = (elbow - sh).normalized()
-            if up_dir.dot(-f) > math.cos(math.radians(BACK_CONE_DEG)):
-                h_ = (off.normalized() + Vector((0.6, 0.0, 0.0))).normalized() * off.length
-                refuse("shoulder_beyond_range", "The upper arm would point straight back, beyond the shoulder.",
-                       "bring the hand more forward or change elbow_deg",
-                       [{"set": {f"keys[{i}].hand": _hand_dict(h_)}, "why": "the hand more forward"}] if by_hand else [])
-                continue
-            fa = (wrist - elbow).normalized()
-            neutral = s * axis.cross(e)
-            if neutral.length < 1e-6:
-                neutral = s * fa.cross(e)
-
-            def palm_twist(palm: str) -> float | None:
-                """The forearm twist this palm needs at this key (None: the palm faces along the forearm)."""
-                w_ = neutral if palm == "neutral" else palm_vec[palm](f, o, u)
-                if _perp(w_, fa).length < math.sin(math.radians(15.0)):
-                    return None
-                return s * _signed_angle(neutral, _perp(w_, fa).normalized(), fa)
-
-            def palm_fixes() -> list[dict[str, Any]]:
-                ok = sorted((abs(tw_), p_) for p_ in armpose.PALMS if p_ != k["palm"]
-                            for tw_ in [palm_twist(p_)] if tw_ is not None and abs(tw_) <= MAX_TWIST_DEG)
-                return [{"set": {f"keys[{i}].palm": p_}, "why": f"palm '{p_}' needs {tw_:.0f} degrees of forearm twist"}
-                        for tw_, p_ in ok[:3]]
-
-            want = neutral if k["palm"] == "neutral" else palm_vec[k["palm"]](f, o, u)
-            if _perp(want, fa).length < math.sin(math.radians(15.0)):
-                refuse("palm_along_forearm", "The palm would face along the forearm: no forearm twist does that.",
-                       "use another palm, or bend the wrist (wrist_bend_deg)", palm_fixes())
-                continue
-            n = _perp(want, fa).normalized()
-            twist = s * _signed_angle(neutral, n, fa)
-            if abs(twist) > MAX_TWIST_DEG:
-                refuse("forearm_twisted", f"That palm needs {abs(twist):.0f} degrees of forearm twist "
-                       f"(at most {MAX_TWIST_DEG:.0f} from thumb-up).", "change palm or elbow_deg", palm_fixes(),
-                       twist_deg=round(twist, 1), max_twist_deg=MAX_TWIST_DEG)
-                continue
-            if len(problems) > n_before:
+            res = key_pose(off, "hand" in k)
+            if res is None:
                 continue
             offsets.append(off)
-            a = fa.copy()
-            bend, side_ = k["wrist_bend_deg"], k["wrist_side_deg"]
-            if abs(bend) > 1e-9:
-                q = Quaternion(a.cross(n), math.radians(bend))
-                a, n = q @ a, q @ n
-            if abs(side_) > 1e-9:
-                q = Quaternion(n, math.radians(-s * side_))
-                a = q @ a
-            r_hand = _frame_of(a, n) @ rest_basis_inv @ rest_hand  # armature space
-            key_orient.append((hinge.forearm_frame(sh, elbow, sh + axis * dist, e).inverted() @ r_hand).to_quaternion())
+            key_orient.append(res[0])
         if problems:  # every key's problem at once (nothing heavy was computed yet)
             raise _refusal(problems)
         # 2. the way in and out are keys too: the arm's own animation where the window starts and ends (so the arm
@@ -668,7 +865,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                 d = {b: [1.0, 0.0, 0.0, 0.0] for b in chain}
             deltas.append(d)
             samples.append({"t": t, "d": d, "edge": edge, "seg": seg, "pose": pose,
-                            "pts": (sh.copy(), elbow_pt.copy(), (sh + axis * dist).copy())})
+                            "pts": (sh.copy(), elbow_pt.copy(), (sh + axis * dist).copy()),
+                            "hand_m": Matrix.Translation(sh + axis * dist) @ r_hand.to_4x4()})
             between = keys[0]["seconds"] - 1e-6 <= t <= keys[-1]["seconds"] + 1e-6
             kept = {b: pbs[b].matrix_basis.copy() for b in chain}
             try:
@@ -779,6 +977,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             problems.extend(hits_by_seg[s_] for s_ in sorted(hits_by_seg))
             if problems:
                 raise _refusal(problems)
+        # 3c. schema 1.21: the hand never goes into an object of the scene (a cup, a table) on its way: a palm_on key
+        #     touches its object, it does not enter it
+        into = _hand_into_objects(samples, keys, first_real, key_index)
+        if into:
+            raise _refusal(into)
     finally:
         for con in muted:
             con.mute = False
@@ -790,4 +993,5 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                        "max_step_deg_per_frame": round(max_step["deg"], 2),
                        "body_checked_samples": len(checked), "samples": len(times), "chest": chest.name if chest else None,
                        "followers_not_body": sorted(followers)[:20], "measured_on": "evaluated_pose",
-                       "forward_world": [round(c, 6) for c in (mw.to_3x3() @ fwd0).normalized()]}}
+                       "forward_world": [round(c, 6) for c in (mw.to_3x3() @ fwd0).normalized()],
+                       **({"palm_on": palm_reports} if palm_reports else {})}}

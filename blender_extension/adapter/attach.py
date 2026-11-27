@@ -143,6 +143,16 @@ def set_muted(character_id: str, muted: bool) -> None:
                 con.mute = muted
 
 
+def held_window(obj: bpy.types.Object) -> tuple[float, float]:
+    """When the hand holds the object, in seconds (release None: to the end)."""
+    info = json.loads(obj[PROP])
+    t0 = float(info.get("seconds", 0.0))
+    rel = info.get("release_seconds")
+    if rel is None and info.get("release_frame") is not None:
+        rel = _seconds(float(info["release_frame"]))
+    return t0, float("inf") if rel is None else float(rel)
+
+
 def attached_objects(character_id: str) -> list[bpy.types.Object]:
     out = []
     for obj in bpy.data.objects:
@@ -283,7 +293,7 @@ def attach(character_id: str, spec: dict[str, Any]) -> list[dict[str, Any]]:
         world_grasp = obj.matrix_world.copy()
         hand_grasp = arm.matrix_world @ arm.pose.bones[spec["bone"]].matrix
         obj[PROP] = json.dumps({"character_id": character_id, "bone": spec["bone"], "seconds": spec["seconds"],
-                                "original": original})
+                                "release_seconds": spec.get("release_seconds"), "original": original})
         obj.parent = None
         obj.matrix_parent_inverse = Matrix.Identity(4)
         obj.matrix_basis = Matrix.Identity(4) if parent is not None else world_ref
@@ -307,6 +317,23 @@ def attach(character_id: str, spec: dict[str, Any]) -> list[dict[str, Any]]:
             _key(obj, FROM, grasp_frame, 0.0)
         _key(obj, HAND, before, 0.0)
         _key(obj, HAND, grasp_frame, 1.0)
+        if spec.get("release_seconds") is not None:
+            # schema 1.20 (hold_object): let go where the hand leaves it. The hand stops driving it at the release
+            # frame and from there the object's own transform is where it was let go (constant keys).
+            release = _frame(float(spec["release_seconds"]))
+            bpy.context.view_layer.update()
+            _set_frame(release)
+            world_release = obj.matrix_world.copy()
+            basis_before = obj.matrix_basis.copy()
+            _key(obj, HAND, release, 0.0)
+            for frame, m in ((before, basis_before), (release, world_release)):
+                obj.matrix_basis = m
+                obj.keyframe_insert(data_path="location", frame=frame)
+                obj.keyframe_insert(data_path="rotation_quaternion" if obj.rotation_mode == "QUATERNION" else
+                                    "rotation_axis_angle" if obj.rotation_mode == "AXIS_ANGLE" else "rotation_euler",
+                                    frame=frame)
+                obj.keyframe_insert(data_path="scale", frame=frame)
+            obj.matrix_basis = basis_before
         action = obj.animation_data.action
         action.name = f"MB_attach_{obj.name}"[:63]
         action[OWNED] = True

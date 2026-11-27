@@ -61,5 +61,32 @@ class CompactResponseTest(unittest.TestCase):
         self.assertIn("plan_id", tools["motionbridge_capture_frame"]["inputSchema"]["properties"])
 
 
+
+class LeanToolsTests(unittest.TestCase):
+    def test_lean_is_the_default_and_small(self):
+        import os
+        os.environ.pop("MOTIONBRIDGE_TOOLS", None)
+        server = mcp.Server()
+        self.assertEqual(server.profile, "lean")
+        self.assertEqual([t["name"] for t in server.tools],
+                         ["motionbridge_scene", "motionbridge_guide", "motionbridge_do", "motionbridge_batch",
+                          "motionbridge_read_joints", "motionbridge_capture_frame"])
+        self.assertLess(len(json.dumps(server.tools)), len(json.dumps(mcp.build_tools())) / 10)
+        self.assertEqual(len(mcp.Server("full").tools), len(mcp.build_tools()))
+
+    def test_guide_lists_every_field_with_defaults(self):
+        text = mcp.guide_text("walk")
+        for field in ("start_seconds", "step_length", "lean_deg", "footfalls"):
+            self.assertIn(f"- {field} (", text)
+        self.assertIn("default 0.65", text)
+        self.assertIn("needs character_id", text)
+
+    def test_lean_response_shrinks_layer_records(self):
+        rec = {"operation_id": "w", "kind": "walk", "side": "body", "chain": ["a", "b"],
+               "keys": [{"seconds": 0.0, "bones": {"a": [1, 0, 0, 0]}}, {"seconds": 1.0, "bones": {"a": [1, 0, 0, 0]}}]}
+        out = mcp.lean_response({"status": "ok", "data": {"reaches": [rec]}})
+        self.assertEqual(out["data"]["reaches"], [{"operation_id": "w", "kind": "walk", "side": "body",
+                                                   "seconds": [0.0, 1.0], "bones": 2}])
+
 if __name__ == "__main__":
     unittest.main()
