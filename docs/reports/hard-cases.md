@@ -32,9 +32,12 @@ As distâncias estão em pernas: 0,01 perna é cerca de 1 cm numa pessoa de 1,70
 |---|---|---|---|---|
 | **Copo** | ✅ pegou, levou à boca, devolveu | ❌ recusa: não pegou o copo | ✅ pegou, mas o antebraço estala 81° em dois quadros | ❌ recusa: não pegou o copo |
 | **Sentar** | ✅ sentado (folga 0,001) | ⚠️ paira 0,019 acima do assento; o corpo sai de cima dos pés antes de encostar | ✅ sentado (folga 0) | ⚠️ paira 0,031; mãos atravessam o assento (0,043); sai de cima dos pés em 13 quadros |
-| **Palmas** | ✅ 3 palmas, sem atravessar; mão esquerda gira de 32 a 42° por quadro na descida do T | ⚠️ 3 palmas, mãos atravessam 0,078 | ⚠️ 3 palmas, mãos atravessam 0,068 | ❌ 1 palma (as mãos ficam juntas), atravessam 0,07 |
+| **Palmas** | ✅ 3 palmas, sem atravessar; mão esquerda gira de 32 a 42° por quadro na descida do T | ✅ 3 palmas, sem atravessar (0,003)\* | ✅ 3 palmas, sem atravessar\* | ❌ 1 palma (as mãos ficam juntas), atravessam 0,016\* |
 
 Pés plantados, sem deslizar e sem afundar, em todas as 12. Joelho invertido em nenhuma.
+
+\* Remedido depois do teste (ciclo 26): a primeira versão desta tabela dizia que as mãos atravessavam 0,078, 0,068
+e 0,07. Era erro do medidor (veja "Correção: o medidor das palmas").
 
 ### Tempo e custo
 
@@ -68,7 +71,7 @@ Com o plugin, cada falha tem uma causa concreta:
 
 Sem o plugin, as duas IAs mediram a distância da malha por conta própria. Por isso acertaram sem atravessar o copo nem
 a cadeira. Mesmo assim, também erraram coisas que o plugin pegaria: os estalos do Codex no copo e do Claude nas palmas,
-e as mãos que se atravessam nas palmas do Codex.
+e as mãos grudadas, que se atravessam um pouco, no Codex com plugin.
 
 ## O que fazer (passo 4)
 Em ordem de ganho:
@@ -96,9 +99,20 @@ sozinha, então o resultado "pegou" do Claude e do Codex sem o plugin não prova
 Na versão 0.24.0, com um copo de tamanho real (8 cm × 11 cm), o `hold_object` aceita a pegada por cima e recusa o
 copo grande. Para comparar de novo, a cena precisa do copo de tamanho real.
 
+## Correção: o medidor das palmas (ciclo 26)
+O medidor decidia se um ponto da mão estava dentro da outra pela normal da face mais próxima. Perto de quinas isso
+erra: um ponto logo fora de uma quina fica atrás do plano de uma das faces e conta como dentro. A mão do Mimic é feita
+de peças com quinas, então o erro aparecia em quase toda palma.
+- **Como achei:** no ciclo 26, o medidor acusou 0,074 perna nas palmas feitas com o plugin. Conferi ponto por ponto
+  com o voto de três raios, o mesmo teste que o plugin usa para objetos. Todos os pontos acusados a mais de 1 mm tinham
+  zero de três raios dizendo "dentro". O render mostrou as mãos só encostando.
+- **Remedido com o voto:** Claude com plugin 0,003; Codex sem plugin 0; Codex com plugin 0,016 (as mãos grudadas,
+  cerca de 4 mm); Claude sem plugin continua 0. A tabela já mostra os valores novos.
+- **Copo e sentar não mudam:** usam medidas analíticas (cilindro, caixa), e a checagem de braço no corpo dá o mesmo.
+- **Mesma causa da limitação antiga:** a checagem de braço dentro do tronco, que acusava o teto (0,1) sem confirmação
+  nas imagens, usava o mesmo teste. Com o voto, dá 0 em todas, menos 0,008 no Codex sem plugin no sentar.
+
 ## Limitações
 - **Uma execução por versão, e a variação é grande.** Na caminhada, execuções iguais do Codex variaram 30%.
-- **A checagem de braço dentro do tronco não é confiável.** Ela acusou o teto (0,1) nos dois "sentar" do Codex e no
-  Claude com plugin nas palmas. Não confirmei isso nas imagens, então ficou fora da tabela.
 - **Um caso de contato que o plugin cobre não foi testado:** o chapéu, que ele pega pela aba. Foi uma escolha. O teste
   procurava os pontos fracos.

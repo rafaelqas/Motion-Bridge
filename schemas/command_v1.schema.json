@@ -3037,15 +3037,32 @@
               "palm_on": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "object"
+                "oneOf": [
+                  {
+                    "required": [
+                      "object"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "hand"
+                    ]
+                  }
                 ],
-                "description": "Schema 1.21. Instead of hand or point: the palm's face goes against this object, on the side the palm faces (the key's palm and wrist bends say which way), aimed at the object's middle plus offset. The plugin finds the wrist from the skin. Then close_fingers at that time.",
+                "description": "Schema 1.21. Instead of hand or point: the palm's face goes against this object, on the side the palm faces (the key's palm and wrist bends say which way), aimed at the object's middle plus offset. The plugin finds the wrist from the skin. Then close_fingers at that time. Schema 1.23: or {hand: the other side}: the palm against the other hand's palm as it is animated at that time (pose that arm first): a clap, hands pressed together.",
                 "properties": {
                   "object": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255
+                  },
+                  "hand": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right"
+                    ],
+                    "description": "Schema 1.23: the other hand (not this arm's): the palm against its palm."
                   },
                   "gap": {
                     "type": "number",
@@ -3057,7 +3074,7 @@
                   "offset": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Aim this far from the object's middle, in arm lengths, chest frame (up: higher on the object).",
+                    "description": "Aim this far from the object's middle (or the other palm's middle), in arm lengths, chest frame (up: higher on the object).",
                     "properties": {
                       "forward": {
                         "type": "number",

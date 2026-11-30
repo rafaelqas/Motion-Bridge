@@ -531,6 +531,32 @@ corrimão, uma forma que ninguém previu), a IA conduz e o plugin cuida do que e
 - **Ordem:** solte (`release_seconds`) e abra os dedos antes de o braço ir embora. O `move_arm` recusa a mão
   atravessando um objeto da cena no caminho (`hand_into_object`), com os dedos como estão na hora.
 
+## Mão com mão: bater palmas (`move_arm` com `palm_on` `{hand}`, contrato 1.23)
+
+Uma chave do `move_arm` com `palm_on: {hand: "right"}` põe a palma contra a palma da outra mão, como ela está animada
+naquela hora. Primeiro pose a outra mão, depois a que bate:
+
+```json
+{"operation": "move_arm", "payload": {"side": "right", "in_seconds": 1.0, "output": "commit", "keys": [
+  {"seconds": 1.2, "hand": {"forward": 0.6, "out": -0.2, "up": -0.05}, "palm": "in", "elbow": "down"},
+  {"seconds": 3.4, "hand": {"forward": 0.6, "out": -0.2, "up": -0.05}, "palm": "in", "elbow": "down"}]}}
+{"operation": "move_arm", "payload": {"side": "left", "in_seconds": 1.0, "output": "commit", "keys": [
+  {"seconds": 1.5, "hand": {"forward": 0.55, "out": 0.15, "up": -0.05}, "palm": "in", "elbow": "down"},
+  {"seconds": 1.85, "palm_on": {"hand": "right"}, "palm": "in", "elbow": "down"},
+  {"seconds": 2.2, "hand": {"forward": 0.55, "out": 0.15, "up": -0.05}, "palm": "in", "elbow": "down"},
+  {"seconds": 2.55, "palm_on": {"hand": "right"}, "palm": "in", "elbow": "down"}]}}
+```
+
+- **O encontro é exato:** a palma vai até a pele da outra mão. Se uma parte entraria (palmas inclinadas: uma quina
+  entra primeiro), a mão recua o mínimo para nada ficar dentro. `report.palm_on` traz `palm_gap`, `backed_off` e
+  `palms_angle_deg`, o ângulo entre as palmas (0: chapadas uma na outra). Para fechar o ângulo, use `wrist_side_deg`
+  ou `wrist_bend_deg`.
+- **Uma mão nunca atravessa a outra** no caminho (`hand_into_hand`), em qualquer `move_arm`. A recusa diz entre quais
+  chaves e o que fazer.
+- **Ver sem render:** `read_joints` com `contacts` traz a folga entre as mãos (`{part: "hand_left", body_part:
+  "hand_right", gap}`) quando estão a menos de 0,15 perna.
+- No Mimic, as 3 palmas acima saem com as mãos encostando (folga de 0,0003 perna) e nada dentro.
+
 ## Sentar num objeto da cena (`pose_joints` com `contacts` `{seat}`, contrato 1.22)
 
 A IA dá a pose: quanto o quadril vai para trás, a inclinação do tronco, as coxas, os braços. O plugin acha a altura
@@ -570,6 +596,8 @@ armature) e em comprimentos de perna:
 - **`contacts`:** cada parte do corpo a menos de 0,15 perna de um objeto, com a folga do ponto de pele mais próximo
   (negativa: dentro) e onde fica esse ponto.
 - **`objects`:** a caixa (`min`, `max`) de cada objeto da cena a até uma perna do corpo.
+- **Entre as mãos (1.23):** em `contacts`, `{part: "hand_left", body_part: "hand_right", gap, at}` quando estão a
+  menos de 0,15 perna.
 
 Exemplo real (Mimic sentado numa cadeira alta para as pernas dele): a coxa encosta (`gap` 0,0025) em frente −0,175,
 que é a borda da frente da caixa da cadeira; o quadril está 0,146 acima do assento; o joelho (0,586) fica abaixo do

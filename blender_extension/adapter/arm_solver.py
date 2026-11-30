@@ -33,6 +33,7 @@ from typing import Any
 
 import bpy
 from mathutils import Matrix, Quaternion, Vector
+import numpy as np
 
 from ..vendor_core.motionbridge_core import armpose
 from ..vendor_core.motionbridge_core.errors import MBError
@@ -249,7 +250,7 @@ def _payload_key(k: dict[str, Any]) -> dict[str, Any]:
         out["hand"] = _hand_dict(Vector(k["hand"]))
     elif "palm_on" in k:
         po = k["palm_on"]
-        out["palm_on"] = {"object": po["object"], "gap": po["gap"],
+        out["palm_on"] = {**({"hand": po["hand"]} if "hand" in po else {"object": po["object"]}), "gap": po["gap"],
                           "offset": {"forward": po["offset"][0], "out": po["offset"][1], "up": po["offset"][2]}}
     else:
         out["point"] = list(k["point"])
@@ -414,36 +415,73 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     shoulder_piece = shoulder_set - set(subtree)
     joint_radius = 0.3 * reach
 
+    cross_topo: dict[str, Any] = {}
+
+    def _topo(mo):
+        """Which faces of this mesh are the arm's segments, which are body, which are the shoulder's piece (kept only
+        away from the joint): read once (the armature deforms the mesh, it does not change its faces)."""
+        if mo.name not in cross_topo:
+            dom = dominant[mo.name]
+            a_f, a_o, b_f, b_o, p_f, p_o = [], [], [], [], [], []
+            for poly in mo.data.polygons:
+                vs = poly.vertices[:]
+                g = dom[vs[0]]
+                if g in segments and all(dom[i] in segments for i in vs):
+                    a_f.append(vs)
+                    a_o.append(g)
+                elif g is not None and g not in not_body and all(dom[i] not in not_body for i in vs):
+                    b_f.append(vs)
+                    b_o.append(g)
+                elif g in shoulder_piece and all(dom[i] in shoulder_piece for i in vs):
+                    p_f.append(vs)
+                    p_o.append(g)
+
+            def packed(faces):
+                used = sorted({i for f_ in faces for i in f_})
+                remap = {v: j for j, v in enumerate(used)}
+                return np.array(used, dtype=np.int64), [[remap[i] for i in f_] for f_ in faces]
+            cross_topo[mo.name] = (packed(a_f), a_o, packed(b_f), b_o, p_f, p_o)
+        return cross_topo[mo.name]
+
     def crossings() -> dict[str, set[str]]:
         """Per arm segment bone, the body bones whose surface it intersects at the current pose."""
         dg = bpy.context.evaluated_depsgraph_get()
-        joint = mw @ pbs[upper.name].head
+        joint = np.array(mw @ pbs[upper.name].head, dtype=np.float64)
         joint_r = joint_radius * scale
         av, ap, aowner, bv, bp, bowner = [], [], [], [], [], []
+
+        def add(verts, faces, vlist, flist):
+            base = len(vlist)
+            vlist.extend(verts)
+            flist.extend(faces if base == 0 else [[i + base for i in f_] for f_ in faces])
+
         for mo in meshes:
             dom = dominant[mo.name]
             ev = mo.evaluated_get(dg)
             me = ev.to_mesh()
             try:
-                if len(me.vertices) != len(dom):
+                n = len(me.vertices)
+                if n != len(dom) or len(me.polygons) != len(mo.data.polygons):
                     continue
-                m = ev.matrix_world
-                co = [m @ v.co for v in me.vertices]
-                amap, bmap = {}, {}
-                for poly in me.polygons:
-                    g = dom[poly.vertices[0]]
-                    if g in segments and all(dom[i] in segments for i in poly.vertices):
-                        idx = [amap.setdefault(i, len(av) + len(amap)) for i in poly.vertices]
-                        ap.append(idx)
-                        aowner.append(g)
-                    elif g is not None and ((g not in not_body and all(dom[i] not in not_body for i in poly.vertices))
-                                            or (g in shoulder_piece and all(dom[i] in shoulder_piece for i in poly.vertices)
-                                                and all((co[i] - joint).length > joint_r for i in poly.vertices))):
-                        idx = [bmap.setdefault(i, len(bv) + len(bmap)) for i in poly.vertices]
-                        bp.append(idx)
-                        bowner.append(g)
-                av.extend(co[i] for i in sorted(amap, key=amap.get))
-                bv.extend(co[i] for i in sorted(bmap, key=bmap.get))
+                (a_idx, a_faces), a_o, (b_idx, b_faces), b_o, p_f, p_o = _topo(mo)
+                co = np.empty(n * 3, dtype=np.float64)
+                me.vertices.foreach_get("co", co)
+                m = np.array(ev.matrix_world, dtype=np.float64)
+                co = co.reshape(n, 3) @ m[:3, :3].T + m[:3, 3]
+                if a_faces:
+                    add(co[a_idx].tolist(), a_faces, av, ap)
+                    aowner.extend(a_o)
+                if b_faces:
+                    add(co[b_idx].tolist(), b_faces, bv, bp)
+                    bowner.extend(b_o)
+                if p_f:  # the shoulder's piece, away from the joint
+                    far = np.linalg.norm(co - joint, axis=1) > joint_r
+                    keep = [(f_, g) for f_, g in zip(p_f, p_o) if all(far[i] for i in f_)]
+                    if keep:
+                        used = sorted({i for f_, _g in keep for i in f_})
+                        remap = {v: j for j, v in enumerate(used)}
+                        add(co[np.array(used, dtype=np.int64)].tolist(), [[remap[i] for i in f_] for f_, _g in keep], bv, bp)
+                        bowner.extend(g for _f, g in keep)
             finally:
                 ev.to_mesh_clear()
         if not ap or not bp:
@@ -455,27 +493,96 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
 
     palm_cache: dict[str, Any] = {}
 
-    def palm_face_local() -> tuple[Vector, Vector] | None:
+    def palm_face_local(bone: str = hand, normal: Vector = n0) -> tuple[Vector, Vector] | None:
         """The middle of the palm's face and the palm normal, in the hand bone's rest frame (from the skin: the hand's
         vertices on the palm side)."""
-        if "v" not in palm_cache:
-            rinv = bones[hand].matrix_local.inverted()
-            n_l = (rinv.to_3x3() @ n0).normalized()
+        if bone not in palm_cache:
+            rinv = bones[bone].matrix_local.inverted()
+            n_l = (rinv.to_3x3() @ normal).normalized()
             pts = []
             for mo in meshes:
                 m_ = to_arm @ mo.matrix_world
-                pts.extend(rinv @ (m_ @ v.co) for v, g in zip(mo.data.vertices, dominant[mo.name]) if g == hand)
+                pts.extend(rinv @ (m_ @ v.co) for v, g in zip(mo.data.vertices, dominant[mo.name]) if g == bone)
             if not pts:
-                palm_cache["v"] = None
+                palm_cache[bone] = None
             else:
                 c = sum(pts, Vector()) / len(pts)
                 top = max((p - c).dot(n_l) for p in pts)
                 face = [p for p in pts if (p - c).dot(n_l) >= 0.5 * top]
-                palm_cache["v"] = (sum(face, Vector()) / len(face), n_l)
-        return palm_cache["v"]
+                palm_cache[bone] = (sum(face, Vector()) / len(face), n_l)
+        return palm_cache[bone]
+
+    # schema 1.23: the other hand (its skin, as animated), for a palm against its palm and for one hand never going
+    # through the other
+    other = request.get("other_hand") or {}
+    o_hand = other.get("hand_bone") if other.get("hand_bone") and other["hand_bone"] in bones else None
+    o_set = ({o_hand} | {b.name for b in bones[o_hand].children_recursive}) if o_hand else set()
+    o_n0 = Vector(other["palm_normal"]) if other.get("palm_normal") else Vector((0.0, 0.0, -1.0))
+    o_topo: dict[str, tuple[Any, list[list[int]]]] = {}  # per mesh: the other hand's vertex indices, its faces
+    if o_hand:
+        for mo in meshes:
+            dom = dominant[mo.name]
+            idx = [i for i, g in enumerate(dom) if g in o_set]
+            if not idx:
+                continue
+            remap = {v: j for j, v in enumerate(idx)}
+            faces = [[remap[v] for v in p.vertices] for p in mo.data.polygons if all(v in remap for v in p.vertices)]
+            if faces:
+                o_topo[mo.name] = (np.array(idx, dtype=np.int64), faces)
+    o_cache: dict[float, Any] = {}
+
+    def other_hand_surface():
+        """The other hand's skin at the current frame (armature space): (BVH, low corner, high corner), or None."""
+        t_ = scene.frame_current + scene.frame_subframe
+        if t_ in o_cache:
+            return o_cache[t_]
+        dg = bpy.context.evaluated_depsgraph_get()
+        vs, fs = [], []
+        for mo in meshes:
+            if mo.name not in o_topo:
+                continue
+            idx, faces = o_topo[mo.name]
+            ev = mo.evaluated_get(dg)
+            me = ev.to_mesh()
+            try:
+                n = len(me.vertices)
+                if n != len(dominant[mo.name]):
+                    continue
+                co = np.empty(n * 3, dtype=np.float64)
+                me.vertices.foreach_get("co", co)
+                m_ = np.array(to_arm @ ev.matrix_world, dtype=np.float64)
+                pts = co.reshape(n, 3)[idx] @ m_[:3, :3].T + m_[:3, 3]
+                base = len(vs)
+                vs.extend(map(Vector, pts.tolist()))
+                fs.extend([[base + v for v in f_] for f_ in faces])
+            finally:
+                ev.to_mesh_clear()
+        out = None
+        if vs and fs:
+            out = (BVHTree.FromPolygons(vs, fs), Vector(tuple(min(c) for c in zip(*vs))),
+                   Vector(tuple(max(c) for c in zip(*vs))))
+        if len(o_cache) > 64:
+            o_cache.clear()
+        o_cache[t_] = out
+        return out
+
+    def skin_depth(bvh, pts, tol: float, limit: float) -> float:
+        """How deep the deepest point is inside the other hand's skin, within ``limit`` of it. The 3-ray vote, not the
+        faces' normals: a robot's hand is made of pieces whose normals are not to be trusted, and a ray leaving
+        through the cut at the wrist is outvoted by the other two."""
+        from .meshgeom import is_inside
+        deepest = 0.0
+        for p in pts:
+            loc, _n, _i, d = bvh.find_nearest(p, limit)
+            if loc is None or d <= max(tol, deepest):
+                continue
+            if is_inside(bvh, p):
+                deepest = d
+        return deepest
 
     palm_reports: list[dict[str, Any]] = []
     shape_cache: dict[float, list[Vector]] = {}
+    hand_idx: dict[str, Any] = {}
 
     def k_index(k) -> int:
         return next(i_ for i_, kk in enumerate(keys) if kk is k)
@@ -486,20 +593,29 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if t_ not in shape_cache:
             dg = bpy.context.evaluated_depsgraph_get()
             inv = pbs[hand].matrix.inverted()
-            pts: list[Vector] = []
+            parts = []
             for mo in meshes:
                 dom = dominant[mo.name]
+                if mo.name not in hand_idx:
+                    hand_idx[mo.name] = np.array([i for i, g in enumerate(dom) if g in hand_set], dtype=np.int64)
+                idx = hand_idx[mo.name]
+                if not len(idx):
+                    continue
                 ev = mo.evaluated_get(dg)
                 me = ev.to_mesh()
                 try:
-                    if len(me.vertices) != len(dom):
+                    n = len(me.vertices)
+                    if n != len(dom):
                         continue
-                    m_ = to_arm @ ev.matrix_world
-                    pts.extend(inv @ (m_ @ v.co) for v, g in zip(me.vertices, dom) if g in hand_set)
+                    co = np.empty(n * 3, dtype=np.float64)
+                    me.vertices.foreach_get("co", co)
+                    m_ = np.array(inv @ to_arm @ ev.matrix_world, dtype=np.float64)
+                    parts.append(co.reshape(n, 3)[idx] @ m_[:3, :3].T + m_[:3, 3])
                 finally:
                     ev.to_mesh_clear()
+            pts = np.concatenate(parts) if parts else np.zeros((0, 3))
             step_ = max(1, len(pts) // 400)
-            shape_cache[t_] = pts[::step_]
+            shape_cache[t_] = [Vector(p) for p in pts[::step_].tolist()]
         return shape_cache[t_]
 
     def _hand_into_objects(samples, keys, first_real, key_index) -> list[dict[str, Any]]:
@@ -557,35 +673,85 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                     break
         return [found[k_] for k_ in sorted(found)]
 
+    def _hand_into_hand(samples, key_index) -> list[dict[str, Any]]:
+        if not o_topo:
+            return []
+        tol = 0.01 * reach  # the same graze as against objects
+        oside = other.get("side", "other")
+        found: dict[int, dict[str, Any]] = {}
+        for smp in samples:
+            if smp["edge"] or smp["seg"] in found:
+                continue
+            if (smp["pose"][o_hand].translation - smp["pts"][2]).length > 0.75 * reach:
+                continue  # the wrists too far apart for the hands to touch
+            _frame(scene, smp["t"])
+            got = other_hand_surface()
+            if got is None:
+                continue
+            bvh, lo_o, hi_o = got
+            pts = [smp["hand_m"] @ q for q in hand_shape_local()]
+            lo_h = Vector(tuple(min(c) for c in zip(*pts)))
+            hi_h = Vector(tuple(max(c) for c in zip(*pts)))
+            if any(lo_h[i] > hi_o[i] + tol or hi_h[i] < lo_o[i] - tol for i in range(3)):
+                continue
+            deepest = skin_depth(bvh, pts, tol, 0.08 * reach)
+            if deepest > 0.0:
+                found[smp["seg"]] = {
+                    "field": "payload.keys", "reason": "hand_into_hand",
+                    "message": f"This hand would go {deepest * scale:.3g} into the {oside} hand.",
+                    "seconds": round(smp["t"], 4), "depth": round(deepest * scale, 5),
+                    "between_keys": key_index(smp["seg"]),
+                    "action": f"meet it with a key palm_on {{hand: '{oside}'}} at that time, or keep this hand "
+                              "farther from it there", "fixes": []}
+        return [found[k_] for k_ in sorted(found)]
+
     def _palm_on_offset(k, f, o, u, B, sh, key_pose):
         """schema 1.20: the wrist offset (chest frame, arm lengths) that puts the palm's face ``gap`` from the object,
         on the side the palm faces, aimed at the object's middle (plus ``offset``). The palm's direction is the key's
         own (palm, wrist bends): the palm is put where it then faces the object. None: no side faces it; a dict: a
         problem."""
         po = k["palm_on"]
-        obj = bpy.data.objects.get(po["object"])
-        if obj is None or obj.type != "MESH":
-            return {"reason": "object_not_found", "message": f"No mesh object named {po['object']!r}.",
-                    "action": "name a mesh object of the scene", "fixes": []}
         pf = palm_face_local()
         if pf is None:
             return {"reason": "no_palm_vertices", "message": "No palm vertices (weighted to the hand bone).",
                     "action": "use hand or point", "fixes": []}
         p_loc, n_loc = pf
-        dg = bpy.context.evaluated_depsgraph_get()
-        ev = obj.evaluated_get(dg)
-        me = ev.to_mesh()
-        try:
-            m_ = to_arm @ ev.matrix_world
-            verts = [m_ @ v.co for v in me.vertices]
-            bvh = BVHTree.FromPolygons(verts, [p.vertices[:] for p in me.polygons])
-        finally:
-            ev.to_mesh_clear()
-        if not verts:
-            return None
-        lo_ = Vector(tuple(min(c) for c in zip(*verts)))
-        hi_ = Vector(tuple(max(c) for c in zip(*verts)))
-        centre = (lo_ + hi_) / 2 + B @ Vector(po["offset"]) * reach
+        if "hand" in po:  # schema 1.23: the other hand's palm, as animated at this time
+            got = other_hand_surface() if o_hand else None
+            o_pf = palm_face_local(o_hand, o_n0) if o_hand else None
+            if got is None or o_pf is None:
+                return {"reason": "other_hand_not_mapped", "message": f"The {po['hand']} hand's skin is not known.",
+                        "action": "calibrate that hand, or use hand / point", "fixes": []}
+            bvh, lo_, hi_ = got
+            o_m = pbs[o_hand].matrix
+            centre = o_m @ o_pf[0] + B @ Vector(po["offset"]) * reach
+            o_normal = (o_m.to_3x3() @ o_pf[1]).normalized()
+
+            def depth_of(pts, tol):
+                return skin_depth(bvh, pts, tol, 0.08 * reach)
+        else:
+            obj = bpy.data.objects.get(po["object"])
+            if obj is None or obj.type != "MESH":
+                return {"reason": "object_not_found", "message": f"No mesh object named {po['object']!r}.",
+                        "action": "name a mesh object of the scene", "fixes": []}
+            dg = bpy.context.evaluated_depsgraph_get()
+            ev = obj.evaluated_get(dg)
+            me = ev.to_mesh()
+            try:
+                m_ = to_arm @ ev.matrix_world
+                verts = [m_ @ v.co for v in me.vertices]
+                bvh = BVHTree.FromPolygons(verts, [p.vertices[:] for p in me.polygons])
+            finally:
+                ev.to_mesh_clear()
+            if not verts:
+                return None
+            lo_ = Vector(tuple(min(c) for c in zip(*verts)))
+            hi_ = Vector(tuple(max(c) for c in zip(*verts)))
+            centre = (lo_ + hi_) / 2 + B @ Vector(po["offset"]) * reach
+            o_normal = None
+
+            def depth_of(pts, tol):
+                return inside_depth(bvh, pts, tol)
         big = (hi_ - lo_).length + reach
         gap = po["gap"] * reach + 0.0015 * reach  # a hair off the surface: touching, never inside
         wrist = centre - (centre - sh).normalized() * (0.15 * reach)
@@ -610,20 +776,51 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         # surface (the thumb's root sinks into a cup). Back the hand off along the palm normal until nothing is in.
         local = hand_shape_local()
         pushed = 0.0
+        base = None  # where the backing off started: (wrist, direction)
+
+        def depth_at(off_):
+            res_ = key_pose(off_, False, refuse=lambda *a, **kw: None, n_before=len(problems))
+            if res_ is None:
+                return None, None
+            return depth_of([res_[2] + res_[1] @ q for q in local], 1e-4 * reach), res_
+
         for _it in range(8):
-            res = key_pose(off, False, refuse=lambda *a, **kw: None, n_before=len(problems))
+            depth, res = depth_at(off)
             if res is None:
                 break
             _q, r_h, wrist_now = res
             d = (r_h @ n_loc).normalized()
-            depth = inside_depth(bvh, [wrist_now + r_h @ q for q in local], 1e-4 * reach)
             if depth <= 0.0:
                 break
+            if base is None:
+                base = (wrist_now.copy(), d.copy())
             step = depth + 0.0015 * reach
             pushed += step
             off = B.inverted() @ ((wrist_now - d * step - sh) / reach)
-        palm_reports.append({"key": k_index(k), "object": po["object"], "backed_off": round(pushed * scale, 5),
-                             "palm_gap": round((po["gap"] * reach + 0.0015 * reach + pushed) * scale, 5)})
+        if base is not None and pushed > 0.0:
+            # the steps overshoot (a tilted palm: its corner goes in first): the least backing off with nothing in
+            w0, d0 = base
+            lo_s, hi_s = 0.0, pushed
+            if (depth_at(B.inverted() @ ((w0 - d0 * hi_s - sh) / reach))[0] or 0.0) <= 0.0:
+                for _it in range(8):
+                    mid = 0.5 * (lo_s + hi_s)
+                    dm, _r = depth_at(B.inverted() @ ((w0 - d0 * mid - sh) / reach))
+                    if dm is not None and dm <= 0.0:
+                        hi_s = mid
+                    else:
+                        lo_s = mid
+                hi_s = min(pushed, hi_s + 0.001 * reach)  # a hair off the surface
+                off = B.inverted() @ ((w0 - d0 * hi_s - sh) / reach)
+                pushed = hi_s
+        rep_ = {"key": k_index(k), **({"hand": po["hand"]} if "hand" in po else {"object": po["object"]}),
+                "backed_off": round(pushed * scale, 5),
+                "palm_gap": round((po["gap"] * reach + 0.0015 * reach + pushed) * scale, 5)}
+        if o_normal is not None:  # raw: how squarely the palms face each other (0: flat against each other)
+            res = key_pose(off, False, refuse=lambda *a, **kw: None, n_before=len(problems))
+            if res is not None:
+                d_now = (res[1] @ n_loc).normalized()
+                rep_["palms_angle_deg"] = round(math.degrees(d_now.angle(-o_normal)), 1)
+        palm_reports.append(rep_)
         return off
 
     muted = []
@@ -736,8 +933,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             if "palm_on" in k:  # schema 1.20: find the wrist that puts the palm's face against the object
                 off = _palm_on_offset(k, f, o, u, B, sh, key_pose)
                 if off is None:
-                    refuse("palm_on_misses", f"No side of {k['palm_on']['object']!r} faces this palm from there.",
-                           "another palm direction, or an offset that aims at the object")
+                    what = (f"the {k['palm_on']['hand']} hand" if "hand" in k["palm_on"]
+                            else repr(k["palm_on"]["object"]))
+                    refuse("palm_on_misses", f"No side of {what} faces this palm from there.",
+                           "another palm direction, or an offset that aims at it")
                     continue
                 if isinstance(off, dict):
                     problems.append(dict(off, field=field, key=i, seconds=k["seconds"]))
@@ -975,13 +1174,13 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                         pbs[b].matrix_basis = m
                     bpy.context.view_layer.update()
             problems.extend(hits_by_seg[s_] for s_ in sorted(hits_by_seg))
-            if problems:
-                raise _refusal(problems)
         # 3c. schema 1.21: the hand never goes into an object of the scene (a cup, a table) on its way: a palm_on key
         #     touches its object, it does not enter it
-        into = _hand_into_objects(samples, keys, first_real, key_index)
-        if into:
-            raise _refusal(into)
+        problems.extend(_hand_into_objects(samples, keys, first_real, key_index))
+        # 3d. schema 1.23: one hand never goes through the other (a clap meets, it does not cross)
+        problems.extend(_hand_into_hand(samples, key_index))
+        if problems:  # the body, the objects and the other hand at once
+            raise _refusal(problems)
     finally:
         for con in muted:
             con.mute = False

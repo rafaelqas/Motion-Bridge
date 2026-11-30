@@ -913,6 +913,53 @@ class _Geometry:
                 while b is not None and b.name not in bone_joint:
                     b = b.parent
                 self.part_of.append(bone_joint[b.name] if b is not None else None)
+        # schema 1.23: the two hands' skins (vertex positions in Skin.points() order, the faces of each hand)
+        self.hands: dict[str, tuple[Any, list[list[int]]]] = {}
+        hand_joints = {j["name"] for j in self.joints if j["type"] == "hand"}
+        if self.skin is not None and len(hand_joints) == 2:
+            import numpy as np
+            part_ids = {pj: {i for i, p in enumerate(self.part_of) if p == pj} for pj in hand_joints}
+            base = 0
+            per: dict[str, tuple[list[int], list[list[int]]]] = {pj: ([], []) for pj in hand_joints}
+            for mo in meshes:
+                grp = self.skin.groups[mo.name]
+                for pj in hand_joints:
+                    mine = np.nonzero(np.isin(grp, list(part_ids[pj])))[0]
+                    if not len(mine):
+                        continue
+                    idx, faces = per[pj]
+                    remap = {int(v): len(idx) + j for j, v in enumerate(mine)}
+                    idx.extend(base + int(v) for v in mine)
+                    faces.extend([remap[v] for v in p.vertices] for p in mo.data.polygons
+                                 if all(v in remap for v in p.vertices))
+                base += len(grp)
+            self.hands = {pj: (np.array(idx, dtype=np.int64), faces) for pj, (idx, faces) in per.items() if faces}
+
+    def hand_contact(self, skin_pts) -> list[dict[str, Any]]:
+        """The gap between the two hands (schema 1.23): the nearest point of one hand to the other hand's skin
+        (negative: that deep inside it, by the 3-ray vote). Only when they are within NEAR."""
+        from mathutils.bvhtree import BVHTree
+        from .meshgeom import is_inside
+        if len(self.hands) != 2:
+            return []
+        co = skin_pts[0]
+        (pa, (ia, _fa)), (pb, (ib, fb)) = sorted(self.hands.items())
+        if max(ia.max(), ib.max()) >= len(co):
+            return []
+        bvh = BVHTree.FromPolygons([Vector(c) for c in co[ib].tolist()], fb)
+        near = NEAR * self.unit
+        best = None
+        for c in co[ia].tolist():
+            p = Vector(c)
+            loc, _n, _i, d = bvh.find_nearest(p, near)
+            if loc is None:
+                continue
+            gap = -d if (d > 0.002 * self.unit and is_inside(bvh, p)) else d
+            if best is None or gap < best[0]:
+                best = (gap, p)
+        if best is None:
+            return []
+        return [{"part": pa, "body_part": pb, "gap": round(best[0] / self.unit, 4), "at": self.local(best[1])}]
 
     def local(self, w: Vector) -> list[float]:
         d = w - self.origin
@@ -938,7 +985,7 @@ class _Geometry:
                 out["contacts"] = [{"part": c["part"], "object": c["object"], "gap": round(c["gap"] / self.unit, 4),
                                     "at": self.local(c["at"])}
                                    for c in near_parts(self.objects, t, skin_pts, self.part_of, NEAR * self.unit,
-                                                       0.002 * self.unit)]
+                                                       0.002 * self.unit)] + self.hand_contact(skin_pts)
             if obj:
                 boxes = {}
                 for name, corners in object_boxes(self.objects, t, skin_pts, OBJECTS_WITHIN * self.unit):

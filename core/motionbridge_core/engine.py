@@ -686,7 +686,7 @@ class Engine:
                 "inspect_rig", "rig_detection", "rig_calibration", "hand_curl", "hand_spread", "thumb_opposition",
                 "hand_relax", "hand_gestures", "sequence_gestures", "preview_static", "preview_live", "commit_actions",
                 "timeline_conflicts", "timeline_blend", "timeline_schedule_after", "profile_migration", "validation",
-                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts", "repair", "finger_contact", "hold_release", "palm_on", "seat_contact", "body_vs_objects", "body_readouts",
+                "grasp_object", "arm_reach", "mesh_contact", "object_attachment", "look_at", "body_layer", "point_at", "touch", "move_hips", "planted_feet", "move_torso", "body_gestures", "walk", "walk_footfalls", "walk_ground", "foot_contact", "move_arm", "run", "crossing_feet", "jump", "run_ramp", "legs_mesh_check", "running_jump", "jump_ground", "curved_run_up", "one_foot_landing", "take_off_choice", "gather_control", "fix_suggestions", "on_impossible", "joint_sliders", "declared_contacts", "repair", "finger_contact", "hold_release", "palm_on", "seat_contact", "body_vs_objects", "body_readouts", "hand_to_hand",
             ],
             "operations": {"available": list(AVAILABLE_OPERATIONS), "planned": dict(PLANNED_OPERATIONS)},
             "controls": {
@@ -1504,6 +1504,23 @@ class Engine:
         side_doc = profile["sides"][side]
         tm = self.backend.time_map()
         bases = [rt.finger(side, f).joints[0].bone for f in FINGERS if f != "thumb" and rt.finger(side, f) is not None]
+        # schema 1.23: a palm against the other hand's palm (a clap): that hand must be the other side's, and mapped
+        other = "left" if side == "right" else "right"
+        o_doc = (profile.get("sides") or {}).get(other) or {}
+        # the other hand, when mapped, goes to the host always: one hand never goes through the other
+        other_hand = ({"side": other, "hand_bone": o_doc["hand_bone"], "palm_normal": o_doc.get("palm_normal_armature")}
+                      if o_doc.get("hand_bone") else None)
+        for i, k in enumerate(ctx.payload["keys"]):
+            want = (k.get("palm_on") or {}).get("hand")
+            if want is None:
+                continue
+            if want != other:
+                raise MBError("INVALID_PARAMETER", f"palm_on hand must be the other hand ({other!r}): this is the "
+                              f"{side} arm.", {"field": f"payload.keys[{i}].palm_on.hand", "reason": "palm_on_own_hand",
+                                               "key": i, "action": f"palm_on {{hand: {other!r}}}"})
+            if other_hand is None:
+                raise MBError("RIG_NOT_CALIBRATED", f"The {other} hand is not mapped: its palm is not known.",
+                              {"side": other, "reason": "other_hand_not_mapped", "action": "run_calibration"})
         op = ctx.operation_id or f"arm_{side}_" + hashlib.sha256(
             json.dumps(ctx.payload["keys"], sort_keys=True).encode("utf-8")).hexdigest()[:8]
         self._cancel_character_preview(ctx, cid)
@@ -1521,7 +1538,8 @@ class Engine:
             return self.backend.solve_arm_pose({
                 "character_id": cid, "side": side, "hand_bone": side_doc["hand_bone"], "finger_bases": bases,
                 "palm_normal": side_doc.get("palm_normal_armature"), "keys": keys, "times": times,
-                "after": "hold" if hold else "return", "forward": self._forward_of(cid)})
+                "after": "hold" if hold else "return", "forward": self._forward_of(cid),
+                **({"other_hand": other_hand} if other_hand else {})})
 
         state0, _c0 = self._committed(cid)
         others = [r for r in self._state_reaches(state0) if r["operation_id"] != op and r["side"] == side]

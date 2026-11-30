@@ -3,6 +3,44 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.26.0] — 2026-11-27 (ciclo 26: mão com mão)
+
+### Adicionado
+- **`move_arm` com `palm_on` `{hand}`** (contrato 1.23): a palma contra a palma da outra mão, como ela está animada
+  naquela hora. Primeiro se pose uma mão; a outra bate nela.
+  - **O encontro é exato:** a palma vai até a pele da outra mão. Se uma parte entraria (palmas inclinadas: uma quina
+    entra primeiro), a mão recua o mínimo para nada ficar dentro.
+  - **`report.palm_on`** traz `palm_gap`, `backed_off` e `palms_angle_deg`, o ângulo entre as palmas, para a IA
+    acertar com `wrist_side_deg` ou `wrist_bend_deg`.
+- **`move_arm` recusa uma mão atravessando a outra** (`hand_into_hand`) no caminho, em qualquer movimento de braço.
+  Medido na pele das duas mãos, com o voto de três raios.
+- **`read_joints` `contacts` traz a folga entre as duas mãos** (`{part: "hand_left", body_part: "hand_right", gap,
+  at}`), quando estão a menos de 0,15 perna.
+
+### Mudado
+- **O recuo do `palm_on` agora é o mínimo.** Antes, os passos de recuo passavam do ponto quando a palma estava
+  inclinada; agora uma bisseção acha o menor recuo sem nada dentro. Vale também para objetos (o copo).
+- **As recusas de corpo, objeto e outra mão saem juntas,** numa resposta só. Antes, a do corpo escondia as outras.
+
+### Corrigido
+- **O `move_arm` ficou cerca de 8 vezes mais rápido em personagens de malha grande.** A checagem do braço contra o
+  corpo percorria a malha inteira em Python, duas vezes por amostra. No Mimic (65 mil vértices), um braço levava
+  141 s e agora leva 17 s, com o mesmo resultado (as mesmas 79 amostras checadas). Era o *timeout* do `move_arm` com
+  os dois braços que apareceu nos casos difíceis.
+- **O medidor dos casos difíceis contava mãos atravessando onde elas só encostavam.** Ele usava a normal da face mais
+  próxima, que erra perto de quinas, e a mão do Mimic é cheia de quinas. Com o voto de três raios, as palmas das IAs
+  passam de 0,078 / 0,068 / 0,07 perna para 0,003 / 0 / 0,016. O relatório `docs/reports/hard-cases.md` foi
+  corrigido e explica a conta.
+
+### Verificado
+- **Mimic batendo 3 palmas** na cena dos casos difíceis, só com `move_arm`: a mão direita parada na frente do peito,
+  a esquerda com `palm_on` `{hand: "right"}`. Pelo medidor corrigido: 3 palmas contadas, interpenetração 0,002 perna
+  (cerca de 2 mm), folga mínima 0,001, sem estalos, nenhum braço no corpo. A `read_joints` mostra folga de 0,0003 perna
+  nas palmas e 0,14 com as mãos afastadas. Nos renders, as mãos se tocam na base da palma e os dedos abrem em V
+  (palmas a 12°), o que a IA pode fechar com o punho.
+- **Testes:** 140 de unidade, 136 de contrato (4 novos), 101 de integração no Blender (2 novos), MCP ponta a ponta
+  30/30. A suíte de integração inteira, que usa muito o `move_arm`, passou com a checagem nova de corpo.
+
 ## [0.25.0] — 2026-11-27 (ciclo 25: sentar, com o assento como contato)
 
 ### Adicionado

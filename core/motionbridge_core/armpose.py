@@ -83,8 +83,12 @@ def check_keys(keys: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         elif k.get("palm_on") is not None:  # schema 1.20: the palm against an object (the host finds the wrist)
             po = k["palm_on"]
             at = po.get("offset") or {}
-            kk["palm_on"] = {"object": str(po["object"]), "gap": float(po.get("gap", 0.0)),
+            kk["palm_on"] = {"gap": float(po.get("gap", 0.0)),
                              "offset": (float(at.get("forward", 0.0)), float(at.get("out", 0.0)), float(at.get("up", 0.0)))}
+            if po.get("hand") is not None:  # schema 1.23: the other hand's palm
+                kk["palm_on"]["hand"] = str(po["hand"])
+            else:
+                kk["palm_on"]["object"] = str(po["object"])
         else:
             kk["point"] = [float(c) for c in k["point"]]
         out.append(kk)
