@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-PLUGIN_VERSION = "0.26.0"
+PLUGIN_VERSION = "0.28.0"
 """SemVer of the distributable extension."""
 
 ENGINE_VERSION = "0.18.0"
 """Version of the pose/curve solver. Recorded in every operation and baked artifact."""
 
-SCHEMA_VERSION = "1.23"
+SCHEMA_VERSION = "1.25"
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 23
+SCHEMA_MINOR = 25
 """JSON command/response contract version (independent from the plugin version).
 1.1 adds spread, thumb opposition, relax, new gestures and the blend/schedule_after policies;
 every 1.0 command is still valid and means the same thing.
@@ -51,7 +51,13 @@ palm against an object): finger contact as controls, not only inside grasp_objec
 1.22: pose_joints contacts {seat} rest the hips on a scene object (the height found on the skin: no gap, never inside;
 the seat carries the body), and pose_joints refuses the skin going into a scene object (body_into_object).
 1.23: move_arm keys palm_on {hand}: the palm against the other hand's palm as animated (a clap), and move_arm
-refuses one hand going through the other (hand_into_hand)."""
+refuses one hand going through the other (hand_into_hand).
+1.24: move_arm report.held (the tilt of what the hand holds, per key and its maximum) and keys held_upright (the
+hand turns about the wrist so the held object stands; held_not_upright when the wrist cannot); close_fingers stops
+each finger at the other objects near the hand too (a table under the cup), report other_objects_checked.
+1.25: close_fingers searches the thumb's opposition finely and reports thumb_opposes_fingers and
+thumb_vs_fingers_dot (warning THUMB_NOT_OPPOSED when the thumb touches but not across from the fingers).
+"""
 
 PROFILE_SCHEMA_VERSION = "1.1"
 """Rig profile document version. 1.1 adds optional spread/opposition/relax calibration."""

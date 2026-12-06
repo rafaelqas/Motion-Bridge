@@ -3034,6 +3034,11 @@
                 "default": false,
                 "description": "true: the arm flows through this key without stopping (curved path); false: it arrives and stops."
               },
+              "held_upright": {
+                "type": "boolean",
+                "default": false,
+                "description": "Schema 1.24. While this hand holds an object (hold_object): turn the hand about the wrist so the object stands as it stood when picked up (a cup stays upright). Refused (held_not_upright) when the wrist or the forearm twist cannot do it. report.held gives the tilt either way."
+              },
               "palm_on": {
                 "type": "object",
                 "additionalProperties": false,

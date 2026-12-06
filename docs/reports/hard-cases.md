@@ -2,6 +2,8 @@
 
 **Blender e SO:** Blender 5.3.0, Windows 10 Pro 10.0.19045. **Data:** 26/11/2026.
 
+> Segunda rodada, com o plugin 0.26.0: [hard-cases-r26.md](hard-cases-r26.md).
+
 ## O teste
 Três tarefas com contato, cada uma nas quatro versões. São as mesmas versões do teste da caminhada:
 - **1:** Claude sem o plugin;

@@ -75,6 +75,8 @@ def check_keys(keys: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
               "palm": k.get("palm") or ARM_DEFAULTS["palm"],
               "wrist_bend_deg": float(k.get("wrist_bend_deg", 0.0)), "wrist_side_deg": float(k.get("wrist_side_deg", 0.0)),
               "pass_through": bool(k.get("pass_through", False))}
+        if k.get("held_upright"):  # schema 1.24: the object this hand holds stands as it stood when picked up
+            kk["held_upright"] = True
         if kk["palm"] not in PALMS:
             raise MBError("INVALID_PARAMETER", f"palm must be one of {', '.join(PALMS)}.", {"field": f"{field}.palm", "key": i})
         if k.get("hand") is not None:

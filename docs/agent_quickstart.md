@@ -531,6 +531,39 @@ corrimão, uma forma que ninguém previu), a IA conduz e o plugin cuida do que e
 - **Ordem:** solte (`release_seconds`) e abra os dedos antes de o braço ir embora. O `move_arm` recusa a mão
   atravessando um objeto da cena no caminho (`hand_into_object`), com os dedos como estão na hora.
 
+### O copo em pé (`held_upright`, contrato 1.24)
+
+O objeto preso gira com a mão. Ao levar um copo à boca, a mão sobe, gira e inclina o copo. Duas leituras e um
+controle cuidam disso:
+
+- **`hold_object.report.tilt`** diz quanto o objeto inclina enquanto o braço o leva, como está animado
+  (`max_deg`, `at`). Acima de 10°, vem o aviso `HELD_TILTS`.
+- **`move_arm.report.held`** diz a inclinação em cada chave (`tilt_deg`) e a maior ao longo do caminho.
+- **`held_upright: true` numa chave** gira a mão em volta do punho para o objeto ficar como estava quando foi pego.
+  Entre duas chaves assim, o copo continua em pé. Vale para o objeto do `hold_object` e também para o objeto de uma
+  chave `palm_on` anterior no mesmo `move_arm`. Assim dá para planejar o braço inteiro antes do `hold_object`.
+- **Se o punho não alcança** (giro do antebraço acima de 100°, punho fora da faixa), a chave é recusada com
+  `held_not_upright`. As correções já foram testadas: outra posição da mão (mais baixa, mais à frente), outra palma ou
+  outro cotovelo. Com `on_impossible: "adjust"`, a primeira correção é aplicada.
+- **Já fez o `hold_object` e o copo inclinou?** Remova o `move_arm` (`remove_animation`) e mande de novo com
+  `held_upright`. O `hold_object` continua valendo.
+
+```json
+{"seconds": 2.9, "hand": {"forward": 0.55, "out": -0.2, "up": 0.1}, "palm": "in", "elbow": "out", "held_upright": true}
+```
+
+No Mimic, levando o copo à boca, a inclinação cai de 26° para 0,3°.
+
+**Os dedos também param nos outros objetos.** Perto da base do copo, a ponta de um dedo encontra a mesa antes do
+copo. O `close_fingers` para o dedo ali (`stopped_by: "Table"`) em vez de deixá-lo entrar no tampo.
+`report.other_objects_checked` lista os objetos conferidos.
+
+**O polegar oposto aos dedos (contrato 1.25).** Quem segura um copo põe o polegar do lado oposto aos dedos. O
+`close_fingers` procura a oposição do polegar que chega lá. `report.thumb_opposes_fingers` diz se chegou, e
+`thumb_vs_fingers_dot`, o quanto as superfícies se opõem (−1: frente a frente). Se o polegar toca, mas noutro lugar
+(em cima da borda), vem o aviso `THUMB_NOT_OPPOSED`. Daquela posição da mão, nenhuma oposição alcança o lado oposto:
+mude a mão de lugar e feche de novo. Acontece quando a mão é grande para o objeto.
+
 ## Mão com mão: bater palmas (`move_arm` com `palm_on` `{hand}`, contrato 1.23)
 
 Uma chave do `move_arm` com `palm_on: {hand: "right"}` põe a palma contra a palma da outra mão, como ela está animada

@@ -246,6 +246,8 @@ def _payload_key(k: dict[str, Any]) -> dict[str, Any]:
     out = {"seconds": k["seconds"], "palm": k["palm"], "wrist_bend_deg": k["wrist_bend_deg"],
            "wrist_side_deg": k["wrist_side_deg"], "pass_through": k["pass_through"],
            "elbow": {"forward": k["elbow"][0], "out": k["elbow"][1], "up": k["elbow"][2]}}
+    if k.get("held_upright"):
+        out["held_upright"] = True
     if "hand" in k:
         out["hand"] = _hand_dict(Vector(k["hand"]))
     elif "palm_on" in k:
@@ -581,6 +583,87 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         return deepest
 
     palm_reports: list[dict[str, Any]] = []
+    # schema 1.24: what this hand holds (hold_object) while the keys run: the object turns with the hand, so its
+    # tilt is raw data per key and per sample, and held_upright keeps it standing as it stood when picked up
+    held_objs: list[dict[str, Any]] = []
+    mw3 = mw.to_3x3().normalized()
+    world_up = Vector((0.0, 0.0, 1.0))
+    try:
+        from . import attach as attach_mod
+        import json as _json
+        for ob_ in attach_mod.attached_objects(request["character_id"]):
+            info_ = _json.loads(ob_[attach_mod.PROP])
+            if info_.get("bone") != hand:
+                continue
+            w0_, w1_ = attach_mod.held_window(ob_)
+            if w1_ <= times[0] or w0_ > times[-1]:
+                continue
+            saved_ = scene.frame_current
+            attach_mod.set_muted(request["character_id"], True)  # how it stood on its own when picked up
+            try:
+                _frame(scene, w0_)
+                up_local_ = (ob_.matrix_world.to_3x3().normalized().inverted() @ world_up).normalized()
+            finally:
+                attach_mod.set_muted(request["character_id"], False)
+            # well inside the hold (at its first instant the switch to the hand may not have happened yet)
+            _frame(scene, w0_ + min(0.1, 0.5 * (w1_ - w0_)))
+            rel_ = (mw3 @ _rot3(pbs[hand].matrix)).inverted() @ ob_.matrix_world.to_3x3().normalized()
+            scene.frame_set(saved_)
+            held_objs.append({"object": ob_.name, "window": (w0_, w1_), "rel": rel_, "up_local": up_local_})
+    except Exception as exc_:  # noqa: BLE001 - a broken attachment never blocks the arm: no tilt data then
+        if os.environ.get("MB_TRACE_ARM"):
+            print("ARMDBG held", exc_)
+        held_objs = []
+
+    grips: list[dict[str, Any]] = []  # the palm_on {object} keys, in time: what this hand would carry after each
+
+    def held_at(t_: float) -> dict[str, Any] | None:
+        for h_ in held_objs:
+            if h_["window"][0] - 1e-6 <= t_ < h_["window"][1]:
+                # the hold binds the object to the hand as this arm puts it there at the hold's start (the binding is
+                # taken again at commit): the palm_on key on it at or before then says how it sits in the hand
+                g_ = [x_ for x_ in grips if x_["object"] == h_["object"] and x_["seconds"] <= h_["window"][0] + 1e-3]
+                return dict(h_, rel=g_[-1]["rel"], up_local=g_[-1]["up_local"]) if g_ else h_
+        before = [g_ for g_ in grips if g_["seconds"] < t_ - 1e-6]
+        return before[-1] if before else None
+
+    def tilt_of(h_: dict[str, Any], r_hand_arm: Matrix) -> tuple[float, Vector]:
+        """The held object's tilt (degrees from standing) with the hand at this armature-space rotation."""
+        up_w = (mw3 @ r_hand_arm @ h_["rel"]) @ h_["up_local"]
+        return math.degrees(up_w.angle(world_up, 0.0)), up_w
+
+    held_reports: list[dict[str, Any]] = []
+
+    def _wrist_bad(r_hand_arm: Matrix, fa: Vector, neutral: Vector) -> bool:
+        """True when this hand rotation is beyond the forearm twist or the wrist's range."""
+        fr = r_hand_arm @ rest_hand.inverted() @ _frame_of(a0, n0)
+        a2, n2 = fr.col[0].normalized(), fr.col[1].normalized()
+        n_tw = _perp(fa.rotation_difference(a2).inverted() @ n2, fa).normalized()
+        tw2 = s * _signed_angle(neutral, n_tw, fa)
+        bend2 = math.degrees(math.atan2(a2.dot(n_tw), a2.dot(fa)))
+        side2 = -s * math.degrees(math.asin(max(-1.0, min(1.0, a2.dot(n_tw.cross(fa))))))
+        return abs(tw2) > MAX_TWIST_DEG or not -70.0 <= bend2 <= 80.0 or not -35.0 <= side2 <= 20.0
+
+    def stand_up(r_hand_arm: Matrix, up_w: Vector, fa: Vector, neutral: Vector) -> tuple[Matrix, float, float, float, list[str]]:
+        """The least turn of the hand about the wrist that stands the held object up: the new hand rotation, the
+        forearm twist and wrist bend/side it needs, and what of that is out of range."""
+        rw = up_w.rotation_difference(world_up).to_matrix()
+        r_new = mw3.inverted() @ rw @ mw3 @ r_hand_arm
+        fr = r_new @ rest_hand.inverted() @ _frame_of(a0, n0)
+        a2, n2 = fr.col[0].normalized(), fr.col[1].normalized()
+        n_un = fa.rotation_difference(a2).inverted() @ n2
+        n_tw = _perp(n_un, fa).normalized()
+        tw2 = s * _signed_angle(neutral, n_tw, fa)
+        bend2 = math.degrees(math.atan2(a2.dot(n_tw), a2.dot(fa)))
+        side2 = -s * math.degrees(math.asin(max(-1.0, min(1.0, a2.dot(n_tw.cross(fa))))))
+        bad = []
+        if abs(tw2) > MAX_TWIST_DEG:
+            bad.append(f"{abs(tw2):.0f} degrees of forearm twist (at most {MAX_TWIST_DEG:.0f})")
+        if not -70.0 <= bend2 <= 80.0:
+            bad.append(f"a wrist bend of {bend2:.0f} degrees (-70..80)")
+        if not -35.0 <= side2 <= 20.0:
+            bad.append(f"a wrist side of {side2:.0f} degrees (-35..20)")
+        return r_new, tw2, bend2, side2, bad
     shape_cache: dict[float, list[Vector]] = {}
     hand_idx: dict[str, Any] = {}
 
@@ -829,6 +912,10 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if con is not None and not con.mute:
             con.mute = True
             muted.append(con)
+    # schema 1.24: the objects this character holds are read where they are on their own (a cup the hand will pick
+    # up stands on the table at the palm_on key, whatever this arm did before), as grasp_object reads them
+    from . import attach as _attach_mod
+    _attach_mod.set_muted(request["character_id"], True)
     saved = scene.frame_current
     deltas, wrist_err, elbow_err, twists, checked = [], [], [], [], []
     max_step = {"deg": 0.0, "at": None}
@@ -928,6 +1015,57 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                     q = Quaternion(n, math.radians(-s * side_))
                     a = q @ a
                 r_hand = _frame_of(a, n) @ rest_basis_inv @ rest_hand  # armature space
+                h_ = held_at(k["seconds"])
+                if h_ is not None:
+                    tilt_, up_w = tilt_of(h_, r_hand)
+                    rep_h = {"key": i, "object": h_["object"], "tilt_deg": round(tilt_, 1),
+                             **({"held_from_key": h_["from_key"]} if "from_key" in h_ else {})}
+                    if k.get("held_upright") and tilt_ > 0.5:
+                        r_new, tw2, bend2, side2, bad = stand_up(r_hand, up_w, fa, neutral)
+                        if bad:
+                            if k.get("_probe"):
+                                return None
+                            # verified fixes: another palm or elbow with which the object does stand up here
+                            fx = []
+                            for what, val in [("palm", p_) for p_ in armpose.PALMS if p_ != k["palm"]] + \
+                                    [("elbow", e_) for e_ in ELBOW_TRY if armpose.ELBOWS[e_] != tuple(k["elbow"])]:
+                                kt = dict(k, _probe=True, **{what: armpose.ELBOWS[val] if what == "elbow" else val})
+                                if key_pose(off, by_hand, refuse=lambda *a_, **kw_: None, k=kt,
+                                            n_before=len(problems)) is not None:
+                                    fx.append({"set": {f"keys[{i}].{what}": val},
+                                               "why": f"{what} '{val}' lets the wrist stand it up"})
+                                if len(fx) >= 3:
+                                    break
+                            if by_hand and len(fx) < 3:  # the hand lower or more forward: the forearm less steep
+                                for dv in [Vector((0.0, 0.0, -0.08 * j_)) for j_ in (1, 2, 3, 4)] + \
+                                        [Vector((0.08 * j_, 0.0, -0.08 * j_)) for j_ in (1, 2, 3)]:
+                                    off2 = off + dv
+                                    if off2.length > 0.98:
+                                        off2 = off2.normalized() * 0.98
+                                    if key_pose(off2, by_hand, refuse=lambda *a_, **kw_: None, k=dict(k, _probe=True),
+                                                n_before=len(problems)) is not None:
+                                        fx.append({"set": {f"keys[{i}].hand": _hand_dict(off2)},
+                                                   "why": "the hand there lets the wrist stand it up"})
+                                        break
+                            refuse("held_not_upright", f"Standing {h_['object']!r} up at this key needs "
+                                   + " and ".join(bad) + f"; it would stay {tilt_:.0f} degrees tilted.",
+                                   "another palm (the palm facing in or down turns the wrist less), the hand lower or "
+                                   "farther out, or drop held_upright and accept the tilt",
+                                   fx + [{"set": {f"keys[{i}].held_upright": False},
+                                          "why": f"the object tilts {tilt_:.0f} degrees here"}],
+                                   object=h_["object"], tilt_deg=round(tilt_, 1), twist_deg=round(tw2, 1),
+                                   wrist_bend_deg=round(bend2, 1), wrist_side_deg=round(side2, 1))
+                            return None
+                        r_hand = r_new
+                        rep_h.update(tilt_deg=round(tilt_of(h_, r_hand)[0], 1), upright=True,
+                                     wrist={"twist_deg": round(tw2, 1), "bend_deg": round(bend2, 1),
+                                            "side_deg": round(side2, 1)})
+                    if k.get("_probe") or ("from_key" in h_ and not k.get("held_upright")):
+                        pass
+                    elif not any(x_["key"] == i for x_ in held_reports):
+                        held_reports.append(rep_h)
+                    else:
+                        held_reports[:] = [rep_h if x_["key"] == i else x_ for x_ in held_reports]
                 return (hinge.forearm_frame(sh, elbow, sh + axis * dist, e).inverted() @ r_hand).to_quaternion(), r_hand, wrist
 
             if "palm_on" in k:  # schema 1.20: find the wrist that puts the palm's face against the object
@@ -949,6 +1087,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             res = key_pose(off, "hand" in k)
             if res is None:
                 continue
+            if "palm_on" in k and "object" in k["palm_on"] and k["palm_on"]["object"] in bpy.data.objects:
+                ob_g = bpy.data.objects[k["palm_on"]["object"]]  # as it stands at this key (the scene is at it)
+                rot_g = ob_g.matrix_world.to_3x3().normalized()
+                grips.append(dict(object=ob_g.name, seconds=k["seconds"], from_key=i,
+                                  rel=(mw3 @ res[1]).inverted() @ rot_g,
+                                  up_local=(rot_g.inverted() @ world_up).normalized()))
             offsets.append(off)
             key_orient.append(res[0])
         if problems:  # every key's problem at once (nothing heavy was computed yet)
@@ -976,7 +1120,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             ext.append(anim_key(times[0]))
         for k, off, q in zip(keys, offsets, key_orient):
             ext.append({"seconds": k["seconds"], "pass_through": k["pass_through"], "off": off,
-                        "elbow": k["elbow"], "orient": q})
+                        "elbow": k["elbow"], "orient": q, "upright": bool(k.get("held_upright")),
+                        "grip": "palm_on" in k and "object" in k["palm_on"]})
         if not hold and times[-1] - keys[-1]["seconds"] > 1e-6:
             ext.append(anim_key(times[-1]))
         for x in ext:  # the roll of each bone about its own axis: the animation's at the edges, the hinge's at keys
@@ -1035,6 +1180,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         # 3a. per sample: the wrist along an arc about the shoulder (direction slerped, distance eased), the elbow and
         #     the hand interpolated, solved, applied and measured (no mesh yet: the light checks first)
         samples = []
+        held_max: dict[str, tuple[float, float]] = {}
         for t in times:
             _frame(scene, t)
             pose = {pb.name: pb.matrix.copy() for pb in pbs}
@@ -1056,6 +1202,31 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             elbow_pt = sh + axis * (len_u * math.cos(ang)) + e * (len_u * math.sin(ang))
             qk = ext[seg]["orient"] if ou <= 0.0 else ext[seg]["orient"].slerp(ext[seg + 1]["orient"], ou)
             r_hand = hinge.forearm_frame(sh, elbow_pt, sh + axis * dist, e) @ qk.to_matrix()
+            h_ = held_at(t)
+            nxt = ext[seg + 1] if seg + 1 < len(ext) else ext[seg]
+            stands = [x_.get("upright") or x_.get("grip") for x_ in (ext[seg], nxt)]
+            asked = ext[seg].get("upright") or nxt.get("upright")
+            if h_ is not None and "from_key" in h_ and not asked:
+                h_ = None  # planned before hold_object: the grip only counts where the agent asked to stand it up
+            if h_ is not None and asked and all(stands) and ou > 0.0:
+                fa_s = ((sh + axis * dist) - elbow_pt).normalized()
+                neutral_s = s * axis.cross(e)
+                tl_, up_s = tilt_of(h_, r_hand)
+                if tl_ > 0.5:
+                    r_try, _tw, _bd, _sd, bad_s = stand_up(r_hand, up_s, fa_s, neutral_s)
+                    if not bad_s:
+                        r_hand = r_try
+                    else:  # as far as the wrist goes
+                        lo_f, hi_f = 0.0, 1.0
+                        q0_, q1_ = r_hand.to_quaternion(), r_try.to_quaternion()
+                        for _it in range(8):
+                            mid_f = 0.5 * (lo_f + hi_f)
+                            r_mid = q0_.slerp(q1_, mid_f).to_matrix()
+                            if _wrist_bad(r_mid, fa_s, neutral_s):
+                                hi_f = mid_f
+                            else:
+                                lo_f = mid_f
+                        r_hand = q0_.slerp(q1_, lo_f).to_matrix()
             solved = hinge.solve(pose, sh, elbow_pt, sh + axis * dist, e, r_hand, (c["tu"], c["tl"]))
             d = {b: list(_basis_q(pbs[b]).inverted() @ solved[b]) for b in chain}
             edge = (t == times[0] and first_real == 1) or (t == times[-1] and not hold and ext[-1]["seconds"] == t
@@ -1063,6 +1234,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             if edge:  # the window's edges are the animation itself: exactly no change (no solver round-off)
                 d = {b: [1.0, 0.0, 0.0, 0.0] for b in chain}
             deltas.append(d)
+            if h_ is not None and not edge:
+                tl_ = tilt_of(h_, r_hand)[0]
+                cur = held_max.get(h_["object"])
+                if cur is None or tl_ > cur[0]:
+                    held_max[h_["object"]] = (tl_, t)
             samples.append({"t": t, "d": d, "edge": edge, "seg": seg, "pose": pose,
                             "pts": (sh.copy(), elbow_pt.copy(), (sh + axis * dist).copy()),
                             "hand_m": Matrix.Translation(sh + axis * dist) @ r_hand.to_4x4()})
@@ -1184,6 +1360,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     finally:
         for con in muted:
             con.mute = False
+        _attach_mod.set_muted(request["character_id"], False)
         scene.frame_set(saved)
     return {"chain": chain, "rotation_modes": {b: pbs[b].rotation_mode for b in chain}, "deltas": deltas,
             "report": {"arm_length": round(reach * scale, 5), "max_wrist_error": round(max(wrist_err, default=0.0), 6),
@@ -1193,4 +1370,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
                        "body_checked_samples": len(checked), "samples": len(times), "chest": chest.name if chest else None,
                        "followers_not_body": sorted(followers)[:20], "measured_on": "evaluated_pose",
                        "forward_world": [round(c, 6) for c in (mw.to_3x3() @ fwd0).normalized()],
-                       **({"palm_on": palm_reports} if palm_reports else {})}}
+                       **({"palm_on": palm_reports} if palm_reports else {}),
+                       **({"held": [dict({"object": o_,
+                                          "keys": sorted([x_ for x_ in held_reports if x_["object"] == o_],
+                                                         key=lambda x_: x_["key"])},
+                                         **({"max_tilt_deg": round(held_max[o_][0], 1),
+                                             "at": round(held_max[o_][1], 4)} if o_ in held_max else {}))
+                                    for o_ in sorted(set(held_max) | {x_["object"] for x_ in held_reports})]}
+                          if (held_max or held_reports) else {})}}

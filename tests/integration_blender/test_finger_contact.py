@@ -99,14 +99,21 @@ class FingerContactInBlenderTests(BlenderTestCase):
 
     def test_close_hold_carry_and_release(self):
         self.assertOk(self.place_palm())
-        data = self.assertOk(execute("close_fingers", {"side": "right", "object": "Bar", "seconds": 1.4,
-                                                       "close_seconds": 0.3, "output": "commit"},
-                                     character_id="RigA", operation_id="close_r"))
+        resp_c = execute("close_fingers", {"side": "right", "object": "Bar", "seconds": 1.4,
+                                           "close_seconds": 0.3, "output": "commit"},
+                         character_id="RigA", operation_id="close_r")
+        data = self.assertOk(resp_c)
         rep = data["close_fingers"]["report"]
         self.assertTrue(rep["touching"], json.dumps(rep)[:800])
         for f, v in rep["fingers"].items():
             if v["touching"]:
                 self.assertEqual(v["stopped_by"], "object", (f, v))
+        # schema 1.25: whether the thumb ends across from the fingers, and a warning when it touches but does not
+        self.assertIn("thumb_opposes_fingers", rep)
+        codes = [w["code"] for w in resp_c.get("warnings", [])]
+        if rep["fingers"].get("thumb", {}).get("touching") and not rep["thumb_opposes_fingers"] \
+                and rep["holds"]:
+            self.assertIn("THUMB_NOT_OPPOSED", codes)
         bpy.context.scene.frame_set(int(frame_of(1.6)))
         self.assertLess(self.bar_depth(), 0.012 * self.arm_len, "a closed finger went into the bar")
         resp = execute("hold_object", {"side": "right", "object": "Bar", "seconds": 1.5, "output": "commit"},

@@ -1073,7 +1073,8 @@ class Engine:
 
     def _op_close_fingers(self, ctx: Ctx) -> dict[str, Any]:
         """Close fingers until they touch an object (schema 1.20): the agent places the hand (move_arm, palm_on), the
-        host closes each named finger from open until it meets the object's mesh, the body or the curl the agent
+        host closes each named finger from open until it meets the object's mesh, another object near the hand (schema
+        1.24), the body or the curl the agent
         allows, and measures the result on the skin. A finger pose clip: the fingers close over close_seconds,
         ending at seconds, and stay so until another hand pose."""
         payload = ctx.payload
@@ -1119,6 +1120,16 @@ class Engine:
             ctx.warn("NOT_A_HOLD", "The fingers touch but do not hold the object (no two contacts push from opposite "
                      "sides); hold_object would be refused.", {"why_not": report.get("why_not"),
                                                                 "touching": report.get("touching")})
+        elif report.get("thumb_opposes_fingers") is False and (report.get("fingers", {}).get("thumb") or {}).get("touching"):
+            th = report["fingers"]["thumb"]
+            ctx.warn("THUMB_NOT_OPPOSED", "The thumb touches the object but not across from the fingers (it lands on "
+                     "a face that faces " + str(th.get("surface_faces")) + "): the palm and the fingers hold it, not "
+                     "the hand's grip.",
+                     {"thumb": th, "thumb_vs_fingers_dot": report.get("thumb_vs_fingers_dot"),
+                      "action": "from this hand placement no thumb opposition reaches the far side (often a hand big "
+                                "for the object: the thumb passes over it); place the hand so the object sits between "
+                                "thumb and fingers (lower on it, or turned), close again and read "
+                                "thumb_opposes_fingers"})
         result = self._plan_or_commit(ctx, cid, profile, rt, clips, payload["output"], dict(payload, profile_source="saved"))
         result["close_fingers"] = {"operation_id": op, "object": payload["object"], "side": side, "curls": curls,
                                    "thumb_opposition": spec.get("thumb_opposition"), "report": report}
@@ -1174,7 +1185,14 @@ class Engine:
         record = {"operation_id": op, "side": side, "object": payload["object"], "chain": [], "rotation_modes": {},
                   "arm_mode": "hold", "keys": [{"seconds": round(t, 6), "bones": {}}, {"seconds": round(end, 6), "bones": {}}],
                   "grasp_seconds": round(t, 6), "attach": attach,
-                  "report": {"touching": m.get("touching"), "opposed_pairs": m.get("opposed_pairs"), "parts": m.get("parts")}}
+                  "report": {"touching": m.get("touching"), "opposed_pairs": m.get("opposed_pairs"), "parts": m.get("parts"),
+                             **({"tilt": m["tilt"]} if m.get("tilt") else {})}}
+        if (m.get("tilt") or {}).get("max_deg", 0.0) > 10.0:
+            ctx.warn("HELD_TILTS", f"Carried as the arm is animated, {payload['object']!r} tilts up to "
+                     f"{m['tilt']['max_deg']:g} degrees (at {m['tilt']['at']:g} s).",
+                     {"tilt": m["tilt"], "action": "to keep it standing: remove that move_arm (remove_animation) and "
+                                                   "send it again with held_upright true on the keys that carry it; "
+                                                   "this hold stays"})
         record["hash"] = reach_hash(record)
         result = self._plan_or_commit(ctx, cid, profile, rt, [], payload["output"], dict(payload, profile_source="saved"),
                                       [record])
@@ -1542,7 +1560,9 @@ class Engine:
                 **({"other_hand": other_hand} if other_hand else {})})
 
         state0, _c0 = self._committed(cid)
-        others = [r for r in self._state_reaches(state0) if r["operation_id"] != op and r["side"] == side]
+        # a hold (hold_object) poses no bone: the arm moves under it (schema 1.24: a fix was refused for running into it)
+        others = [r for r in self._state_reaches(state0) if r["operation_id"] != op and r["side"] == side
+                  and r.get("arm_mode") != "hold"]
 
         def fits(p: dict[str, Any]) -> bool:
             """The window of these keys does not run into another operation of this arm (a fix lengthening the way

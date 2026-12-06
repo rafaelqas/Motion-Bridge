@@ -79,6 +79,28 @@ class _Hand:
             proj = [(p - c).dot(self.palm_n) for p in palm]
             top = max(proj)
             self.palm_face = [p for p, d in zip(palm, proj) if d >= 0.5 * top]
+        # schema 1.24: the other objects near the hand (a table under the cup): a closing finger stops at them too
+        self.others: list[tuple[str, ObjectShape, Matrix]] = []
+        from .aim_solver import _deforming_meshes
+        own = set(_deforming_meshes(arm))
+        hand_w = arm.matrix_world @ self.model.pose[self.hand]
+        centre = hand_w.translation
+        radius = 2.5 * self.finger_len * self.scale_world
+        for ob in bpy.context.scene.objects:
+            if ob.type != "MESH" or ob == obj or ob in own or ob.get("motionbridge_owned") or ob.hide_get() \
+                    or not ob.visible_get():
+                continue
+            corners = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+            lo = Vector(tuple(min(c[i] for c in corners) for i in range(3)))
+            hi = Vector(tuple(max(c[i] for c in corners) for i in range(3)))
+            gap = Vector(tuple(max(lo[i] - centre[i], 0.0, centre[i] - hi[i]) for i in range(3))).length
+            if gap > radius:
+                continue
+            try:
+                shape = ObjectShape(arm, ob)
+            except MBError:
+                continue
+            self.others.append((ob.name, shape, shape.to_arm.inverted() @ self.model.pose[self.hand]))
 
     # -- measuring -----------------------------------------------------------------------------------------------
     def _nearest(self, points_hand: list[Vector]) -> tuple[float, Vector | None, Vector | None]:
@@ -100,6 +122,7 @@ class _Hand:
     def _first(self, sweep: list[tuple[float, list[Vector]]]) -> dict[str, Any]:
         """Where a finger closing along ``sweep`` first meets the object or the body."""
         prev_o = prev_b = None
+        prev_x: dict[str, list[Vector]] = {}
         to_arm = self.model.pose[self.hand]
         for step, (c, pts) in enumerate(sweep):
             local = [self.inv @ p for p in pts]
@@ -113,6 +136,17 @@ class _Hand:
                 return {"step": 0, "curl": c, "by": "object", "at_open": True}
             if crossed or d_obj <= self.eps:
                 return {"step": step, "curl": c, "by": "object"}
+            for name, shape, inv in self.others:  # another object in the way: the finger stops at it
+                lx = [inv @ p for p in pts]
+                d_x = min(shape.nearest(p)[0] for p in lx)
+                if step == 0:
+                    if d_x <= self.eps:
+                        depth = inside_depth(shape.bvh, lx, self.eps * 0.5) * self.scale_world
+                        if depth > 0:
+                            return {"step": 0, "curl": c, "by": name, "start_inside": True, "depth": round(depth, 5)}
+                elif d_x <= self.eps or any(shape.crossed(a, b) for a, b in zip(prev_x[name], lx)):
+                    return {"step": step, "curl": c, "by": name}
+                prev_x[name] = lx
             if self.body is not None:
                 mapped = [to_arm @ p for p in pts[::2]]
                 d_b = min(self.body.nearest(p)[0] for p in mapped)
@@ -140,9 +174,13 @@ class _Hand:
                 aa = [to_arm @ p for p in a]
                 return min(self.body.nearest(p)[0] for p in bb) > self.eps * 0.5 and \
                     not any(self.body.crossed(x, y) for x, y in zip(aa[::2], bb[::2]))
-            la, lb = [self.inv @ p for p in a], [self.inv @ p for p in b]
-            return min(self.shape.nearest(p)[0] for p in lb) > self.eps * 0.5 and \
-                not any(self.shape.crossed(x, y) for x, y in zip(la, lb))
+            shape, inv = self.shape, self.inv
+            for name, sh_, inv_ in self.others:
+                if name == by:
+                    shape, inv = sh_, inv_
+            la, lb = [inv @ p for p in a], [inv @ p for p in b]
+            return min(shape.nearest(p)[0] for p in lb) > self.eps * 0.5 and \
+                not any(shape.crossed(x, y) for x, y in zip(la, lb))
 
         for _ in range(8):
             mid = (lo + hi) / 2
@@ -174,11 +212,16 @@ class _Hand:
         opposed = sorted(((a, b, round(dot, 3)) for a, b, dot in pairs if dot < OPPOSED_DOT), key=lambda x: x[2])
         touching = sorted(k for k, v in parts.items() if v["touching"])
         holds = bool(opposed)
+        # schema 1.25: the thumb against the long fingers (a palm and fingers can hold with the thumb on top, which
+        # is not how a hand holds a cup): the most opposed pair, and whether it opposes
+        t_dots = [normals["thumb"].dot(normals[f]) for f in normals if "thumb" in normals and f not in ("thumb", "palm")]
+        thumb_vs = round(min(t_dots), 3) if t_dots else None
         why = None
         if not holds:
             why = ("nothing_touches" if not touching else "one_contact" if len(touching) == 1 else "contacts_same_side")
         return {"parts": parts, "touching": touching, "holds": holds,
                 "opposed_pairs": [[a, b, dot] for a, b, dot in opposed[:4]], "why_not": why,
+                "thumb_vs_fingers": thumb_vs,
                 "eps_world": round(self.eps * 1.5 * self.scale_world, 5)}
 
     def palm_to_object(self) -> dict[str, Any] | None:
@@ -220,14 +263,17 @@ def close(request: dict[str, Any]) -> dict[str, Any]:
                               {"field": "payload.seconds", "reason": "palm_inside_object", "palm": info,
                                "action": "move the hand out first (move_arm key palm_on with a gap), then close"})
         opp_given = request.get("thumb_opposition")
-        candidates = [float(opp_given)] if opp_given is not None else [0.0, 0.1] + list(OPPOSITIONS)
+        # schema 1.25: the thumb swings round the object with its opposition, so it is searched finely (a coarse
+        # step jumps from over the rim to inside it and misses the far side)
+        candidates = [float(opp_given)] if opp_given is not None else [i / 20 for i in range(21)]
         results: dict[str, dict[str, Any]] = {}
         refused: list[dict[str, Any]] = []
         for f in [x for x in wanted if x != "thumb"]:
             top = float(wanted[f].get("max_curl", 1.0))
             first = hand._first(hand._sweep(f, candidates[0], top, True))
             if first.get("start_inside"):
-                refused.append({"finger": f, "reason": "finger_inside_object", "depth": first.get("depth")})
+                refused.append({"finger": f, "reason": "finger_inside_object", "depth": first.get("depth"),
+                                "object": obj.name if first["by"] == "object" else first["by"]})
                 continue
             curl = first["curl"]
             if first["by"] != "max_curl" and first["step"] > 0:
@@ -252,7 +298,9 @@ def close(request: dict[str, Any]) -> dict[str, Any]:
                 curls["thumb"] = curl
                 m = hand.measure(curls, opp)
                 # the opposition that touches and opposes the others most (a hold), else the one that touches
-                score = (0 if m["holds"] else 1, 0 if first["by"] == "object" else 1,
+                tv = m.get("thumb_vs_fingers")
+                score = (0 if tv is not None and tv < OPPOSED_DOT else 1, 0 if m["holds"] else 1,
+                         0 if first["by"] == "object" else 1, tv if tv is not None else 1.0,
                          m["opposed_pairs"][0][2] if m["opposed_pairs"] else 0.0, m["parts"]["thumb"]["gap"])
                 if best is None or score < best[0]:
                     best = (score, opp, curl, first["by"])
@@ -262,8 +310,9 @@ def close(request: dict[str, Any]) -> dict[str, Any]:
                 opposition = best[1]
                 results["thumb"] = {"curl": best[2], "stopped_by": best[3]}
         if refused:
-            raise MBError("INVALID_PARAMETER", f"{', '.join(r['finger'] for r in refused)} already inside {obj.name!r} "
-                          "with the hand open at this time.",
+            into = sorted({r.get("object") or obj.name for r in refused})
+            raise MBError("INVALID_PARAMETER", f"{', '.join(r['finger'] for r in refused)} already inside "
+                          f"{', '.join(repr(x) for x in into)} with the hand open at this time.",
                           {"field": "payload.seconds", "reason": "finger_inside_object",
                            "fingers": [r["finger"] for r in refused], "inside": refused, "palm": hand.palm_to_object(),
                            "action": "move the hand back from the object (move_arm key palm_on with a gap), then close"})
@@ -274,7 +323,11 @@ def close(request: dict[str, Any]) -> dict[str, Any]:
             v["curl"] = curls[f]
         report = {"fingers": results, "palm": m["parts"].get("palm"), "touching": m["touching"], "holds": m["holds"],
                   "opposed_pairs": m["opposed_pairs"], "why_not": m["why_not"], "eps_world": m["eps_world"],
+                  **({"thumb_opposes_fingers": m["thumb_vs_fingers"] is not None
+                      and m["thumb_vs_fingers"] < OPPOSED_DOT, "thumb_vs_fingers_dot": m["thumb_vs_fingers"]}
+                     if "thumb" in results else {}),
                   "palm_to_object": hand.palm_to_object(), "verified_on": "skinned_mesh",
+                  "other_objects_checked": [n for n, _s, _i in hand.others],
                   "elapsed_s": round(time.time() - started, 3)}
         return {"curls": curls, "opposition": round(opposition, 4), "report": report}
     finally:
@@ -292,6 +345,25 @@ def check_hold(request: dict[str, Any]) -> dict[str, Any]:
         hand = _Hand(request, arm, obj)
         m = hand.measure(None, None)
         m["palm_to_object"] = hand.palm_to_object()
+        # schema 1.24: the object turns with the hand: its tilt from how it stands now, over the hold as animated
+        hb = request["hand_bone"]
+        h0 = arm.matrix_world @ arm.pose.bones[hb].matrix
+        rel_r = h0.to_3x3().normalized().inverted() @ obj.matrix_world.to_3x3().normalized()
+        up_l = (obj.matrix_world.to_3x3().normalized().inverted() @ Vector((0.0, 0.0, 1.0))).normalized()
+        f0 = _frame_at(request["seconds"])
+        f1 = _frame_at(request["release_seconds"]) if request.get("release_seconds") is not None \
+            else float(scene.frame_end)
+        worst = (0.0, request["seconds"])
+        fr = math.floor(f0) + 1
+        while fr <= f1:
+            _set(float(fr))
+            hm = (arm.matrix_world @ arm.pose.bones[hb].matrix).to_3x3().normalized()
+            ang = math.degrees(((hm @ rel_r) @ up_l).angle(Vector((0.0, 0.0, 1.0)), 0.0))
+            if ang > worst[0]:
+                worst = (ang, (fr - scene.frame_start) * scene.render.fps_base / scene.render.fps)
+            fr += 1
+        m["tilt"] = {"max_deg": round(worst[0], 1), "at": round(worst[1], 4)}
+        _set(_frame_at(request["seconds"]))
         if request.get("release_seconds") is not None:
             hand_hold = arm.matrix_world @ arm.pose.bones[request["hand_bone"]].matrix
             in_hand = hand_hold.inverted() @ obj.matrix_world

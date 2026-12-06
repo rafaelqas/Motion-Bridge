@@ -3,6 +3,61 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem SemVer.
 O contrato JSON tem versão própria (`schema_version` 1.1; comandos 1.0 continuam válidos).
 
+## [0.28.0] — 2026-12-06 (ciclo 28: o polegar oposto aos dedos)
+
+### Corrigido
+- **O `close_fingers` procura a oposição do polegar em passos de 0,05** (antes: 0, 0,1, 0,25, 0,5, 0,75 e 1). O
+  polegar gira em volta do objeto conforme a oposição sobe, e o passo grande pulava de "por cima da borda" para
+  "dentro do copo" sem passar pelo lado oposto. Entre as oposições, vence a que põe o polegar do lado oposto aos dedos;
+  antes vencia a que segurava, e a palma com os dedos já contava como segurar.
+
+### Adicionado
+- **`close_fingers` `report.thumb_opposes_fingers` e `thumb_vs_fingers_dot`** (contrato 1.25), dado bruto: se o
+  polegar termina do lado oposto aos dedos, e o quanto as superfícies que eles tocam se opõem (−1: frente a frente).
+- **Aviso `THUMB_NOT_OPPOSED`** quando o polegar toca o objeto, mas não do lado oposto aos dedos (no copo do Mimic, em
+  cima da borda). Diz para que lado a superfície tocada aponta e o que fazer.
+
+### Verificado
+- No copo dos casos difíceis, com a mão onde o Claude a pôs, nenhuma oposição leva o polegar ao lado oposto: a mão do
+  Mimic é grande para um copo de 8 cm e o polegar passa por cima. Agora o relatório diz isso (`THUMB_NOT_OPPOSED`), em
+  vez de dar a pegada como boa. Com a mão por cima do copo, o polegar alcança o lado oposto (as superfícies se opõem
+  em −0,79), mas a ponta dos dedos bate na mesa antes.
+- Testes de integração de mãos no Blender passam (dedos, copo em pé, pegada, mãos, mão com mão, braço).
+
+## [0.27.0] — 2026-12-06 (ciclo 27: o copo em pé e os dedos na mesa)
+
+### Adicionado
+- **`move_arm` `held_upright`** (contrato 1.24), numa chave: a mão gira em volta do punho para o objeto que ela
+  carrega ficar como estava quando foi pego. Um copo fica em pé.
+  - Vale também **entre duas chaves assim**, amostra por amostra. Se o punho não alcança no meio do caminho, o
+    objeto fica o mais em pé que o punho deixa.
+  - O objeto carregado é o do `hold_object` ou o de uma chave `palm_on {object}` anterior no mesmo `move_arm`. Assim a
+    IA pode planejar o braço inteiro antes do `hold_object`, como as IAs fizeram nos casos difíceis.
+  - **Recusa `held_not_upright`** quando o giro do antebraço ou o punho não dão conta. As correções já foram testadas:
+    a mão mais baixa ou mais à frente, outra palma ou outro cotovelo.
+- **`move_arm` `report.held`**, dado bruto: a inclinação do objeto carregado em cada chave (`tilt_deg`, e com
+  `held_upright` também o punho usado) e a maior ao longo do caminho.
+- **`hold_object` `report.tilt`**: quanto o objeto inclina enquanto o braço o leva, como está animado. Acima de 10°,
+  vem o aviso `HELD_TILTS`, que diz o que fazer.
+- **`close_fingers` para cada dedo também nos outros objetos perto da mão** (a mesa embaixo do copo). O `stopped_by`
+  dá o nome do objeto, e o `report.other_objects_checked` lista os que foram conferidos. Se um dedo já começa dentro
+  de um deles, a recusa `finger_inside_object` diz qual.
+
+### Corrigido
+- **O `move_arm` lê os objetos presos como estão sozinhos** (como o `grasp_object` já fazia). Antes, refazer o braço
+  depois do `hold_object` lia o copo onde a mão sem a camada do braço o deixava, e a chave `palm_on` errava.
+- **As correções do `move_arm` não esbarram mais no `hold_object`.** O hold não move osso, mas contava como outra
+  operação do mesmo braço, e toda correção (`adjust`) era recusada por "cair em cima" dele.
+
+### Verificado
+- **Mimic com o copo**, refazendo os passos do Claude com plugin nos casos difíceis, agora com `held_upright` nas
+  chaves que levam o copo à boca. Pelo medidor dos casos difíceis, a inclinação máxima caiu de 25,7° para 0,3°, sem
+  estalos, sem o copo soltar ou escorregar, e ele termina no lugar. O dedo mínimo, que antes podia entrar no tampo,
+  agora para na mesa. Os dois caminhos foram testados: o braço inteiro antes do `hold_object`, e remover o
+  `move_arm` depois do `hold_object` e mandar de novo.
+- **Testes:** 140 de unidade, 138 de contrato (2 novos), 103 de integração no Blender (2 novos), MCP ponta a ponta
+  30/30.
+
 ## [0.26.0] — 2026-11-27 (ciclo 26: mão com mão)
 
 ### Adicionado
